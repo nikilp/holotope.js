@@ -779,7 +779,10 @@ event loop which advances to certified first impact before using the same
 manifold solver. Compact pairs are pruned by conservative swept AABBs, and each
 event scan retains broadphase diagnostics; the exhaustive provider remains the
 differential reference. Its result explicitly reports prescribed-motion and
-cast-uncertainty fallbacks; the discrete default is unchanged.
+cast-uncertainty fallbacks, and lists in `unconsumedEventPairIds` every pair
+whose own event solve did not respond; any of these makes the substep
+`partial`. Reporting does not change motion: an unconsumed pair may still pass
+through. The discrete default is unchanged.
 
 `RigidTrajectory4` makes an R4 screw path an explicit reusable value rather
 than an assumption hidden inside a solver. `convexRigidCast4()` and

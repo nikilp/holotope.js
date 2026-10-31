@@ -264,11 +264,29 @@ the selected cast and actual pose advance consume those same plans. After
 response changes dynamic momentum, only the remainder is replanned; prescribed
 motion continues on its authored path. Ordinary `stepWorld()` advances the same
 kinematic bodies once per discrete substep. The continuous result is `partial`
-whenever velocity-only prescribed motion or an indeterminate cast falls back;
-an exhausted event budget reports the unadvanced remainder. Centered glomes
-use the exact analytic linear lane. Supported dynamic and kinematic hyperboxes,
-polytopes, and offset glomes use rigid casts, and the legacy angular-fallback
-list remains empty for those trajectories.
+whenever velocity-only prescribed motion or an indeterminate cast falls back,
+or when a recorded event was not consumed; an exhausted event budget reports
+the unadvanced remainder and takes precedence.
+
+An event is consumed when its own pair responds in the solve at the event
+pose: `event.solve.pairs` contains `event.pairId` with `responded === true`.
+Another pair's contact in that solve does not count, and a later response does
+not clear an earlier miss. Each pair with an unconsumed event is listed once in
+the substep's sorted `unconsumedEventPairIds`. This is reporting only. Poses,
+velocities and impulses are exactly what they would be without it, so an
+unconsumed pair can still pass through within the substep; `responded` means
+a response route produced constraints, not that penetration was prevented.
+
+A detected impact goes unconsumed when the manifold at the event pose still
+sees the pair as separated (for example, a cast `distanceTolerance` wider than
+the manifold's contact tolerance) or when the pair has no response route, as
+for a glome and a general vertex polytope. The remainder of that substep is
+then not protected, because the follow-up scan skips a pair that starts inside
+its contact band (an initial overlap or a zero-time impact).
+
+Centered glomes use the exact analytic linear lane. Supported dynamic and
+kinematic hyperboxes, polytopes, and offset glomes use rigid casts, and the
+legacy angular-fallback list remains empty for those trajectories.
 
 Compact candidates are pruned with swept axis-aligned bounds. For a starting
 box `[min,max]` and complete translation `d`, `sweptBoundsN()` takes the hull of

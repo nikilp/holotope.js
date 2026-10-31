@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### `@holotope/physics` — changed
+
+- **`stepWorldContinuous` reports events whose own pair did not respond.**
+  Each `ContactPipelineContinuousSubstep4` gains a readonly
+  `unconsumedEventPairIds`: the sorted, deduplicated pairs for which a
+  recorded event's solve at the event pose did not contain that pair with
+  `responded === true`. A non-empty list makes the substep `partial`;
+  `event-limit` still takes precedence, and the world-step status aggregates as
+  before. Consumption is judged per pair — another pair's contact in the same
+  solve does not count — and a later response does not clear an earlier miss.
+  This tightens what `complete` means: previously it excluded only an exhausted
+  event budget, prescribed-motion or angular fallback and indeterminate casts,
+  and those results honoured that documented meaning. A spinning hyperbox whose
+  certified impact meets a still-separated manifold (cast band wider than the
+  SAT contact tolerance), the same against a plane, and a glome against a
+  general vertex polytope (no response route) were reported `complete` while
+  passing through; they are now `partial` and list the pair. Reporting only:
+  poses, velocities, momenta, impulses, events and casts are bitwise
+  unchanged, so those bodies still pass through. Fast linear continuous
+  contacts that respond are unaffected and remain `complete`. Two rotational
+  tests that asserted or implied a caught tunnel are retitled and now expect
+  `partial`.
+
 ## v0.0.23
 
 All five packages are synchronized at `0.0.23`. This is a patch release: the

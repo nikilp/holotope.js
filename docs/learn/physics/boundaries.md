@@ -131,6 +131,11 @@ The test suite pins:
   sweep-and-prune and the exhaustive continuous provider in a distractor scene;
 - explicit legacy velocity-only fallback plus bounded event-limit remainder
   without a fabricated continuous guarantee;
+- per-pair event-consumption reporting: rotational hyperbox/plane and
+  hyperbox/hyperbox events and a glome/general-polytope event whose own pair
+  does not respond are listed and make the substep `partial`, with motion
+  unchanged; an unrelated responding pair does not count, and a later response
+  does not clear an earlier unconsumed event;
 - pose-pair trajectory/rate differentials, absolute kinematic suffix plans,
   continuous segment chaining and overrun refusal, local compact-collider pose
   synchronization, discrete substep advancement, translating and pure-spin

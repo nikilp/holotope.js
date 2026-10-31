@@ -535,6 +535,18 @@ export interface ContactPipelineContinuousSubstep4 {
   readonly angularFallbackPairIds: readonly string[];
   readonly kinematicFallbackPairIds: readonly string[];
   readonly indeterminatePairIds: readonly string[];
+  /**
+   * Pairs with at least one recorded event whose own solve did not respond.
+   *
+   * After each event the pipeline looks up `event.pairId` in that event's
+   * `solve.pairs`; a missing entry or `responded === false` lists the pair
+   * here and makes the substep `partial`. A later response does not remove
+   * an entry, and contacts of other pairs never count as consumption.
+   * Reporting only: the pose, velocity and impulse sequence is unchanged, so
+   * an unconsumed pair may still pass through within the substep.
+   * Sorted and deduplicated.
+   */
+  readonly unconsumedEventPairIds: readonly string[];
 }
 
 export interface ContactPipelineContinuousWorldStep4 {
@@ -870,6 +882,7 @@ export class ContactPipeline4 {
       const angularFallbackPairIds = new Set<string>();
       const kinematicFallbackPairIds = new Set<string>();
       const indeterminatePairIds = new Set<string>();
+      const unconsumedEventPairIds = new Set<string>();
       const sweptBroadphase: BroadphaseDiagnosticsN[] = [];
       let castPairs = 0;
       let advancedDt = 0;
@@ -919,6 +932,12 @@ export class ContactPipeline4 {
           cast: scan.impact.cast,
           solve
         });
+        // Consumption is per pair: another pair's contact in this solve does
+        // not count, and a later response does not clear an earlier miss.
+        const ownPair = solve.pairs.find(({ id }) => id === scan.impact!.pairId);
+        if (ownPair?.responded !== true) {
+          unconsumedEventPairIds.add(scan.impact.pairId);
+        }
 
         // A zero-time event should become an initial contact after this solve.
         // If the response route could not consume it, stop rather than spin.
@@ -942,7 +961,8 @@ export class ContactPipeline4 {
       const hasFallback =
         angularFallbackPairIds.size > 0 ||
         kinematicFallbackPairIds.size > 0 ||
-        indeterminatePairIds.size > 0;
+        indeterminatePairIds.size > 0 ||
+        unconsumedEventPairIds.size > 0;
       const status: ContactPipelineContinuousStatus4 = eventLimit
         ? 'event-limit'
         : hasFallback
@@ -960,7 +980,8 @@ export class ContactPipeline4 {
         sweptBroadphase,
         angularFallbackPairIds: Array.from(angularFallbackPairIds).sort(compareIds),
         kinematicFallbackPairIds: Array.from(kinematicFallbackPairIds).sort(compareIds),
-        indeterminatePairIds: Array.from(indeterminatePairIds).sort(compareIds)
+        indeterminatePairIds: Array.from(indeterminatePairIds).sort(compareIds),
+        unconsumedEventPairIds: Array.from(unconsumedEventPairIds).sort(compareIds)
       });
     }
     world.clearAccumulators();
