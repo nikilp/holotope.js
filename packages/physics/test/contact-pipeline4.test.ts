@@ -501,6 +501,88 @@ describe('mixed ContactPipeline4', () => {
       expect(substep.status).toBe('partial');
     });
 
+    it('lists an event pair that is absent from its own event solve', () => {
+      // A cast band (1e-6) wider than the solve's broadphase padding (1e-9 by
+      // default) stops the cast where the solve's AABBs no longer overlap, so
+      // the event solve never dispatches the pair at all.
+      const { world, pipeline, target } = spinningThrow();
+      const wideBand = { castOptions: { maxIterations: 96, distanceTolerance: 1e-6 } };
+      const steps = Array.from({ length: 6 }, () => pipeline.stepWorldContinuous(world, 1 / 60, 1, wideBand));
+      const withEvents = steps.flatMap((step, index) => (step.substeps[0]!.events.length > 0 ? [index] : []));
+      expect(withEvents).toEqual([4]);
+      const substep = steps[4]!.substeps[0]!;
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([projectileTarget]);
+      expect(substep.events[0]!.solve.pairs.find(({ id }) => id === projectileTarget)).toBeUndefined();
+      expect(substep.unconsumedEventPairIds).toEqual([projectileTarget]);
+      expect(substep.indeterminatePairIds).toEqual([]);
+      expect(substep.status).toBe('partial');
+      expect(Array.from(target.linearVelocity.data)).toEqual([0, 0, 0, 0]);
+    });
+
+    /** The :252 box at twice the spin dips into its floor twice in one substep. */
+    function doubleDip(maxEventsPerSubstep?: number) {
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
+      const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } });
+      const box = body([0, 0, 0, 1]);
+      box.setAngularVelocityWorld(new BivectorN(4, [0, 0, 2 * Math.PI, 0, 0, 0]));
+      // An unrelated glome meets a fixed glome at t = 0.5, between the dips.
+      const glome = body([24, 0, 0, 5], [10, 0, 0, 0]);
+      world.addBody(box).addBody(glome);
+      pipeline
+        .addCollider(new HyperboxCollider4({ id: 'body', halfExtents: [1.5, 0.2, 0.2, 0.2], participant: box, material: { friction: 0 } }))
+        .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 0, 0, 1], material: { friction: 0 } }))
+        .addCollider(dynamicGlome('g', glome, { radius: 0.5 }))
+        .addCollider(new GlomeCollider4({ id: 'h', center: [30, 0, 0, 5], radius: 0.5, material: { friction: 0 } }));
+      return pipeline.stepWorldContinuous(world, 1, 1, {
+        ...tuned,
+        ...(maxEventsPerSubstep === undefined ? {} : { maxEventsPerSubstep })
+      });
+    }
+
+    it('lists a pair once when several of its events go unconsumed around a responding event', () => {
+      const floorPair = contactPairId4('body', 'floor');
+      const glomePair = contactPairId4('g', 'h');
+      const substep = doubleDip().substeps[0]!;
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([floorPair, glomePair, floorPair]);
+      expect(substep.events.map(ownPairResponded)).toEqual([false, true, false]);
+      expect(substep.unconsumedEventPairIds).toEqual([floorPair]);
+      expect(substep.status).toBe('partial');
+    });
+
+    it('keeps event-limit precedence while reporting the unconsumed pair', () => {
+      const floorPair = contactPairId4('body', 'floor');
+      const result = doubleDip(1);
+      const substep = result.substeps[0]!;
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([floorPair]);
+      expect(substep.unconsumedEventPairIds).toEqual([floorPair]);
+      expect(substep.status).toBe('event-limit');
+      expect(result.status).toBe('event-limit');
+      expect(substep.remainingDt).toBeGreaterThan(0);
+    });
+
+    it('sorts unconsumed pairs by id rather than by event order', () => {
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
+      const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } });
+      const fast = body([0, -10, 0, 1]);
+      fast.setAngularVelocityWorld(new BivectorN(4, [0, 0, Math.PI, 0, 0, 0]));
+      const slow = body([0, 10, 0, 1]);
+      slow.setAngularVelocityWorld(new BivectorN(4, [0, 0, Math.PI / 2, 0, 0, 0]));
+      world.addBody(fast).addBody(slow);
+      pipeline
+        .addCollider(new HyperboxCollider4({ id: 'zz', halfExtents: [1.5, 0.2, 0.2, 0.2], participant: fast, material: { friction: 0 } }))
+        .addCollider(new HyperboxCollider4({ id: 'aa', halfExtents: [1.5, 0.2, 0.2, 0.2], participant: slow, material: { friction: 0 } }))
+        .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 0, 0, 1], material: { friction: 0 } }));
+      const substep = pipeline.stepWorldContinuous(world, 1, 1, tuned).substeps[0]!;
+      const zzFloor = contactPairId4('zz', 'floor');
+      const aaFloor = contactPairId4('aa', 'floor');
+      // The faster box's event comes first, but its pair id sorts last.
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([zzFloor, aaFloor]);
+      expect(substep.events.map(ownPairResponded)).toEqual([false, false]);
+      expect([zzFloor, aaFloor].sort()).toEqual([aaFloor, zzFloor]);
+      expect(substep.unconsumedEventPairIds).toEqual([aaFloor, zzFloor]);
+      expect(substep.status).toBe('partial');
+    });
+
     it('reports the glome/general-polytope event that has no response route', () => {
       const glome = new RigidBody4({
         mass: 1,
