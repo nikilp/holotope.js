@@ -265,8 +265,11 @@ response changes dynamic momentum, only the remainder is replanned; prescribed
 motion continues on its authored path. Ordinary `stepWorld()` advances the same
 kinematic bodies once per discrete substep. The continuous result is `partial`
 whenever velocity-only prescribed motion or an indeterminate cast falls back,
-or when a recorded event was not consumed; an exhausted event budget reports
-the unadvanced remainder and takes precedence.
+when a recorded event was not consumed, or when an unprotected rotating
+hyperbox remainder could not be certified; an exhausted event budget reports
+the unadvanced remainder and takes precedence. A `partial` substep still
+advances its full interval exactly as it would otherwise: nothing is halted,
+retried or rewound.
 
 An event is consumed when its own pair responds in the solve at the event
 pose: `event.solve.pairs` contains `event.pairId` with `responded === true`.
@@ -277,12 +280,42 @@ velocities and impulses are exactly what they would be without it, so an
 unconsumed pair can still pass through within the substep; `responded` means
 a response route produced constraints, not that penetration was prevented.
 
-A detected impact goes unconsumed when the manifold at the event pose still
-sees the pair as separated (for example, a cast `distanceTolerance` wider than
-the manifold's contact tolerance) or when the pair has no response route, as
-for a glome and a general vertex polytope. The remainder of that substep is
-then not protected, because the follow-up scan skips a pair that starts inside
-its contact band (an initial overlap or a zero-time impact).
+A rotating cast stops anywhere within its `distanceTolerance` band, while the
+exact hyperbox routes call a pair touching only within their own contact
+tolerance (`1e-12` by default). For a hyperbox/hyperbox or hyperbox/hyperplane
+event that the event solve would see as separated, the pipeline measures the
+real gap at the event pose: the larger of the SAT separation and the GJK
+distance for two boxes, or the exact support distance to a plane. The cast's
+own reported distance is not used; a rotating cast reports zero anywhere
+inside its band. If the gap is at most
+`min(castOptions.distanceTolerance, contactBridgeGap)` (`contactBridgeGap`
+defaults to `1e-8`, the box manifold's own vertex merge band), the pair is
+admitted to that solve and treated as touching at exactly the measured gap. The
+contact lies on the real separating axis with zero depth, and its anchors keep
+the gap. A zero-depth contact gets no positional bias, so with restitution at
+most 1 its normal impulse cannot add energy. Other contacts in the same solve
+that carry Baumgarte bias can. Larger gaps, including any deliberate
+`targetDistance` standoff, are never bridged.
+
+A detected impact still goes unconsumed when its gap exceeds that cap or the
+pair has no response route, as for a glome and a general vertex polytope.
+
+Whether or not an event was consumed, the follow-up scan skips a pair that
+starts inside its contact band (an initial overlap or a zero-time impact), so
+CCD does not protect that pair while it advances. For rotating
+hyperbox/hyperbox and hyperbox/hyperplane pairs, the pipeline then checks the
+segment it actually advances. The check is read-only. The signed distance
+changes no faster than the sum of each moving side's
+`RigidTrajectory4.pointSpeedBound` at its bounding radius, and SAT and plane
+distances are exact while overlapping. Interval bisection therefore either
+certifies that the depth never exceeds its depth at the segment start by more
+than the solver's `penetrationSlop`, or finds a deeper pose, or spends
+`remainderCheckEvaluations` (default 1024). The last two list the pair in
+`uncertifiedRemainderPairIds` and make the substep `partial`. The check bounds
+growth during unprotected motion, not depth already present when the segment
+starts. It does not stop the motion, so a listed pair may well have
+penetrated. Glome, polytope and non-rotating pairs are not checked, and
+neither are kinematic velocity-only fallbacks, which are already reported.
 
 Centered glomes use the exact analytic linear lane. Supported dynamic and
 kinematic hyperboxes, polytopes, and offset glomes use rigid casts, and the

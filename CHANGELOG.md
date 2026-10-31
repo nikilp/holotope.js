@@ -24,6 +24,29 @@
   contacts that respond are unaffected and remain `complete`. Two rotational
   tests that asserted or implied a caught tunnel are retitled and now expect
   `partial`.
+- **Rotating hyperbox events within a small measured gap now respond.** A
+  contact-band event of a hyperbox/hyperbox or hyperbox/hyperplane pair that
+  the event solve would see as separated has its real gap measured at the event
+  pose (SAT and GJK, or the exact plane distance; never the cast's reported
+  distance). If that gap is at most
+  `min(castOptions.distanceTolerance, contactBridgeGap)`, the pair is admitted
+  to the event solve and solved as touching at that gap, with zero depth on its
+  real separating axis. The new option `contactBridgeGap` defaults to `1e-8`
+  (`0` disables it). This changes motion: a spinning box that previously swept
+  through a floor now rebounds from it. Larger gaps, and every `targetDistance`
+  standoff, are not bridged and keep the old behaviour.
+- **Unprotected rotating hyperbox motion is checked.** Each
+  `ContactPipelineContinuousSubstep4` gains a readonly
+  `uncertifiedRemainderPairIds`. When CCD skips a rotating hyperbox/hyperbox or
+  hyperbox/hyperplane pair because it starts inside its contact band, the
+  segment the pipeline advances is checked read-only, with a certified
+  Lipschitz bound and exact SAT or plane distances. The pair is listed, and the
+  substep made `partial`, if it may get deeper than its starting depth plus the
+  solver's `penetrationSlop`, or if the new `remainderCheckEvaluations` budget
+  (default 1024) runs out. This is reporting only: the motion is unchanged, so
+  fast rotation can still carry a listed pair deep into another.
+  Previously-unconsumed spinning throws therefore now usually report their
+  event as consumed and their remainder as uncertified.
 
 ## v0.0.23
 

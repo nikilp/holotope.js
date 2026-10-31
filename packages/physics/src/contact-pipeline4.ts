@@ -23,8 +23,11 @@ import {
   type HyperplaneLinearCastOptionsN,
   type HyperplaneLinearCastResultN
 } from './linear-cast.js';
+import { gjkDistance } from './gjk.js';
+import { hyperboxSat4 } from './hyperbox-sat4.js';
 import {
   convexRigidCast4,
+  supportShapeBoundingRadius4,
   supportShapeHyperplaneRigidCast4,
   type ConvexRigidCastResult4,
   type HyperplaneRigidCastResult4,
@@ -497,6 +500,29 @@ export interface ContactPipelineContinuousOptions4 {
   readonly angularVelocityTolerance?: number;
   /** Conservative-advancement policy for compact/compact casts. */
   readonly castOptions?: ConvexLinearCastOptionsN;
+  /**
+   * Largest gap, in world units, at which a contact-band event's own
+   * hyperbox/hyperbox or hyperbox/hyperplane pair is solved as touching.
+   *
+   * A rotating cast stops anywhere within its `distanceTolerance` band, while
+   * the exact hyperbox routes call a pair touching only within their own
+   * contact tolerance. When the event solve would see the pair as separated,
+   * its gap is measured at the event pose (SAT separation and GJK distance,
+   * or the exact plane distance) and, if it is at most
+   * `min(castOptions.distanceTolerance, contactBridgeGap)`, the pair is
+   * admitted to that solve and treated as touching on its real separating
+   * axis with zero depth; the anchors keep the measured gap. Default `1e-8`,
+   * the hyperbox manifold's default vertex merge band, so a bridged contact
+   * is never offset by more than that manifold already ignores. `0` turns the
+   * bridge off. `targetDistance` is never bridged.
+   */
+  readonly contactBridgeGap?: number;
+  /**
+   * Signed-distance evaluations one uncertified remainder check may spend.
+   * Default 1024; must be a positive integer. Running out lists the pair in
+   * `uncertifiedRemainderPairIds`.
+   */
+  readonly remainderCheckEvaluations?: number;
 }
 
 export type ContactPipelineContinuousStatus4 =
@@ -547,6 +573,23 @@ export interface ContactPipelineContinuousSubstep4 {
    * Sorted and deduplicated.
    */
   readonly unconsumedEventPairIds: readonly string[];
+  /**
+   * Rotating hyperbox/hyperbox and hyperbox/hyperplane pairs whose advanced
+   * motion could not be certified while CCD was not protecting them.
+   *
+   * A pair that starts a scan inside its contact band (an initial overlap or
+   * a zero-time impact) gets no impact event, so the substep advances it
+   * unprotected. For a rotating hyperbox pair the pipeline then checks the
+   * segment it actually advances, read-only, with a Lipschitz bound on the
+   * signed distance (`RigidTrajectory4.pointSpeedBound` of each side's
+   * bounding radius) and exact SAT or plane distances. The pair is listed,
+   * and the substep made `partial`, when the depth may exceed its depth at
+   * the segment start by more than the solver's `penetrationSlop`, or when
+   * `remainderCheckEvaluations` runs out first. Listing does not stop, retry
+   * or rewind anything: the motion is exactly what it would have been. Other
+   * shape families are not checked. Sorted and deduplicated.
+   */
+  readonly uncertifiedRemainderPairIds: readonly string[];
 }
 
 export interface ContactPipelineContinuousWorldStep4 {
@@ -671,6 +714,17 @@ export class ContactPipeline4 {
   }
 
   solve(dt: number): ContactPipelineResult4 {
+    return this.solveWithEvent(dt, null);
+  }
+
+  /**
+   * The discrete solve, optionally bridging one continuous event's pair.
+   * With `bridge === null` this is exactly `solve()`; see `bridgeEvent`.
+   */
+  private solveWithEvent(
+    dt: number,
+    bridge: BridgedEvent4 | null
+  ): ContactPipelineResult4 {
     if (!Number.isFinite(dt) || dt <= 0) {
       throw new Error('ContactPipeline4.solve: dt must be finite and positive');
     }
@@ -698,6 +752,14 @@ export class ContactPipeline4 {
     for (const finite of compact) {
       for (const plane of hyperplanes) candidates.push(canonicalColliderPair(finite, plane));
     }
+    if (
+      bridge &&
+      !candidates.some(([left, right]) => contactPairId4(left.id, right.id) === bridge.pairId)
+    ) {
+      // A bridged pair is within its measured gap; padding narrower than that
+      // gap must not hide it from its own event solve.
+      candidates.push(canonicalColliderPair(bridge.colliderA, bridge.colliderB));
+    }
     candidates.sort(compareColliderPairs);
 
     const compactPossiblePairs = unorderedPairCount(compact.length);
@@ -721,17 +783,26 @@ export class ContactPipeline4 {
       }
     }
     const requests: NarrowphaseDispatchRequestN[] = admitted.map(
-      ([colliderA, colliderB]) => ({
-        pairId: contactPairId4(colliderA.id, colliderB.id),
-        shapeA: colliderA.shape,
-        shapeB: colliderB.shape,
-        mode: 'best',
-        hyperboxOptions: this.hyperboxContactOptions,
-        smoothContactOptions: this.smoothContactOptions,
-        mixedContactOptions: this.mixedContactOptions,
-        polytopeOptions: this.polytopeContactOptions,
-        polytopeHyperplaneOptions: this.polytopeHyperplaneContactOptions
-      })
+      ([colliderA, colliderB]) => {
+        const pairId = contactPairId4(colliderA.id, colliderB.id);
+        const gap = bridge && bridge.pairId === pairId ? bridge.gap : null;
+        return {
+          pairId,
+          shapeA: colliderA.shape,
+          shapeB: colliderB.shape,
+          mode: 'best',
+          // Touching up to exactly the measured gap, for this pair only.
+          hyperboxOptions: gap === null
+            ? this.hyperboxContactOptions
+            : { ...this.hyperboxContactOptions, contactTolerance: gap },
+          smoothContactOptions: this.smoothContactOptions,
+          mixedContactOptions: gap === null
+            ? this.mixedContactOptions
+            : { ...this.mixedContactOptions, tolerance: gap },
+          polytopeOptions: this.polytopeContactOptions,
+          polytopeHyperplaneOptions: this.polytopeHyperplaneContactOptions
+        };
+      }
     );
     const dispatched = this.narrowphaseDispatcher.dispatchBatch(requests);
     const pairById = new Map(
@@ -883,6 +954,7 @@ export class ContactPipeline4 {
       const kinematicFallbackPairIds = new Set<string>();
       const indeterminatePairIds = new Set<string>();
       const unconsumedEventPairIds = new Set<string>();
+      const uncertifiedRemainderPairIds = new Set<string>();
       const sweptBroadphase: BroadphaseDiagnosticsN[] = [];
       let castPairs = 0;
       let advancedDt = 0;
@@ -905,7 +977,15 @@ export class ContactPipeline4 {
         for (const id of scan.angularFallbackPairIds) angularFallbackPairIds.add(id);
         for (const id of scan.kinematicFallbackPairIds) kinematicFallbackPairIds.add(id);
         for (const id of scan.indeterminatePairIds) indeterminatePairIds.add(id);
+        const certify = (fraction: number): void => {
+          for (const pair of scan.inBandRotatingPairs) {
+            if (!this.certifyRemainder(pair, posePlans, fraction, resolved)) {
+              uncertifiedRemainderPairIds.add(pair.pairId);
+            }
+          }
+        };
         if (!scan.impact) {
+          certify(1);
           applyContinuousPosePlans4(posePlans, 1);
           advancedDt += remainingDt;
           remainingDt = 0;
@@ -919,12 +999,16 @@ export class ContactPipeline4 {
         const fraction = scan.impact.cast.time!;
         const eventDt = Math.max(0, Math.min(remainingDt, remainingDt * fraction));
         if (eventDt > 0) {
+          certify(fraction);
           applyContinuousPosePlans4(posePlans, fraction);
           advancedDt += eventDt;
           remainingDt -= eventDt;
           this.sync();
         }
-        const solve = this.solve(requestedDt);
+        const solve = this.solveWithEvent(
+          requestedDt,
+          this.bridgeEvent(scan.impact, resolved)
+        );
         events.push({
           pairId: scan.impact.pairId,
           time: advancedDt,
@@ -962,7 +1046,8 @@ export class ContactPipeline4 {
         angularFallbackPairIds.size > 0 ||
         kinematicFallbackPairIds.size > 0 ||
         indeterminatePairIds.size > 0 ||
-        unconsumedEventPairIds.size > 0;
+        unconsumedEventPairIds.size > 0 ||
+        uncertifiedRemainderPairIds.size > 0;
       const status: ContactPipelineContinuousStatus4 = eventLimit
         ? 'event-limit'
         : hasFallback
@@ -981,7 +1066,8 @@ export class ContactPipeline4 {
         angularFallbackPairIds: Array.from(angularFallbackPairIds).sort(compareIds),
         kinematicFallbackPairIds: Array.from(kinematicFallbackPairIds).sort(compareIds),
         indeterminatePairIds: Array.from(indeterminatePairIds).sort(compareIds),
-        unconsumedEventPairIds: Array.from(unconsumedEventPairIds).sort(compareIds)
+        unconsumedEventPairIds: Array.from(unconsumedEventPairIds).sort(compareIds),
+        uncertifiedRemainderPairIds: Array.from(uncertifiedRemainderPairIds).sort(compareIds)
       });
     }
     world.clearAccumulators();
@@ -1050,6 +1136,7 @@ export class ContactPipeline4 {
     const angularFallbackPairIds = new Set<string>();
     const kinematicFallbackPairIds = new Set<string>();
     const indeterminatePairIds = new Set<string>();
+    const inBandRotatingPairs: InBandPair4[] = [];
     let castPairs = 0;
     let impact: ContinuousImpact4 | null = null;
     const normalizedEventTolerance = Math.min(
@@ -1146,6 +1233,14 @@ export class ContactPipeline4 {
           indeterminatePairIds.add(pairId);
           continue;
         }
+        const startsInBand =
+          cast.status === 'initial-overlap' ||
+          (cast.status === 'impact' &&
+            cast.time !== null &&
+            cast.time <= normalizedEventTolerance);
+        if (startsInBand && requiresRigidCast && isHyperboxRoutePair4(colliderA, colliderB)) {
+          inBandRotatingPairs.push({ pairId, colliderA, colliderB });
+        }
         if (
           cast.status !== 'impact' ||
           cast.time === null ||
@@ -1157,17 +1252,118 @@ export class ContactPipeline4 {
           (Math.abs(cast.time - impact.cast.time!) <= normalizedEventTolerance &&
             compareIds(pairId, impact.pairId) < 0)
         ) {
-          impact = { pairId, cast };
+          impact = { pairId, colliderA, colliderB, cast };
         }
     }
     return {
       impact,
+      inBandRotatingPairs,
       castPairs,
       broadphase,
       angularFallbackPairIds: Array.from(angularFallbackPairIds),
       kinematicFallbackPairIds: Array.from(kinematicFallbackPairIds),
       indeterminatePairIds: Array.from(indeterminatePairIds)
     };
+  }
+
+  /**
+   * The bridge decision for one contact-band event, at the event pose.
+   *
+   * Applies only to hyperbox/hyperbox and hyperbox/hyperplane pairs that the
+   * unbridged route would call separated. The gap is measured, never taken
+   * from the cast: the larger of the SAT separation and the GJK distance for
+   * two boxes (SAT alone can under-report a vertex/vertex gap), or the exact
+   * support distance to a plane. A gap above
+   * `min(castOptions.distanceTolerance, contactBridgeGap)` is not bridged.
+   */
+  private bridgeEvent(
+    impact: ContinuousImpact4,
+    options: ResolvedContinuousOptions4
+  ): BridgedEvent4 | null {
+    const { cast, colliderA, colliderB } = impact;
+    if (cast.status !== 'impact' || cast.reason !== 'contact-band') return null;
+    if (!isHyperboxRoutePair4(colliderA, colliderB)) return null;
+    const cap = Math.min(
+      options.castOptions.distanceTolerance ?? 1e-12,
+      options.contactBridgeGap
+    );
+    let gap: number;
+    if (colliderA instanceof HyperboxCollider4 && colliderB instanceof HyperboxCollider4) {
+      const sat = hyperboxSat4(colliderA.shape, colliderB.shape, this.hyperboxContactOptions);
+      if (sat.status !== 'separated') return null;
+      const gjk = gjkDistance(colliderA.shape, colliderB.shape);
+      if (gjk.status === 'iteration-limit') return null;
+      gap = gjk.intersects ? sat.separation : Math.max(sat.separation, gjk.distance);
+    } else {
+      const box = (colliderA instanceof HyperboxCollider4 ? colliderA : colliderB) as HyperboxCollider4;
+      const plane = (colliderA instanceof HyperboxCollider4 ? colliderB : colliderA).shape as HyperplaneColliderN;
+      gap = hyperboxPlaneDistance4(box.shape, plane);
+      if (gap <= (this.mixedContactOptions.tolerance ?? 1e-12)) return null;
+    }
+    if (!(gap <= cap)) return null;
+    return { pairId: impact.pairId, colliderA, colliderB, gap };
+  }
+
+  /**
+   * Read-only certificate that an in-band rotating hyperbox pair does not
+   * penetrate beyond budget over `[0, fraction]` of the frozen plans.
+   *
+   * sigma(t), the signed distance (negative = depth), changes no faster than
+   * L = sum of each moving side's `pointSpeedBound(boundingRadius)`, so on
+   * [a, b] it is at least (sigma(a) + sigma(b) - L (b - a)) / 2. Intervals
+   * are bisected until every one is certified against
+   * `-(max(0, -sigma(0)) + penetrationSlop)`, an evaluated pose is deeper than
+   * that (box SAT and plane distances are exact when overlapping), or the
+   * evaluation budget runs out. Only the last two return false. Fresh support
+   * shapes are posed from the plans; no body, collider, cache or plan is
+   * touched.
+   */
+  private certifyRemainder(
+    pair: InBandPair4,
+    plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
+    fraction: number,
+    options: ResolvedContinuousOptions4
+  ): boolean {
+    if (!(fraction > 0)) return true;
+    const { colliderA, colliderB } = pair;
+    let lipschitz = 0;
+    for (const collider of [colliderA, colliderB]) {
+      if (!isCompactCollider(collider) || !ownsColliderPose(collider.participant)) continue;
+      const plan = plans.get(collider.participant);
+      if (!plan) return false;
+      const radius = supportShapeBoundingRadius4(collider.shape, plan.trajectory.start.position);
+      if (radius === null) return false;
+      lipschitz += plan.trajectory.pointSpeedBound(radius);
+    }
+    const sigma = (time: number): number => {
+      if (colliderA instanceof HyperboxCollider4 && colliderB instanceof HyperboxCollider4) {
+        return hyperboxSat4(
+          hyperboxShapeAt4(colliderA, plans, time),
+          hyperboxShapeAt4(colliderB, plans, time),
+          this.hyperboxContactOptions
+        ).signedAxisDistance;
+      }
+      const box = (colliderA instanceof HyperboxCollider4 ? colliderA : colliderB) as HyperboxCollider4;
+      const plane = (colliderA instanceof HyperboxCollider4 ? colliderB : colliderA).shape as HyperplaneColliderN;
+      return hyperboxPlaneDistance4(hyperboxShapeAt4(box, plans, time), plane);
+    };
+    const start = sigma(0);
+    const end = sigma(fraction);
+    let evaluations = 2;
+    const floor = -(Math.max(0, -start) + this.solver.penetrationSlop);
+    if (end < floor) return false;
+    const pending: [number, number, number, number][] = [[0, fraction, start, end]];
+    while (pending.length > 0) {
+      const [a, b, sa, sb] = pending.pop()!;
+      if ((sa + sb - lipschitz * (b - a)) / 2 >= floor) continue;
+      if (evaluations >= options.remainderCheckEvaluations) return false;
+      const middle = (a + b) / 2;
+      const sm = sigma(middle);
+      evaluations++;
+      if (sm < floor) return false;
+      pending.push([middle, b, sm, sb], [a, middle, sa, sm]);
+    }
+    return true;
   }
 
   reset(): void {
@@ -1182,20 +1378,66 @@ interface ResolvedContinuousOptions4 {
   readonly timeTolerance: number;
   readonly angularVelocityTolerance: number;
   readonly castOptions: ConvexLinearCastOptionsN;
+  readonly contactBridgeGap: number;
+  readonly remainderCheckEvaluations: number;
 }
 
 interface ContinuousImpact4 {
   readonly pairId: string;
+  readonly colliderA: ContactCollider4;
+  readonly colliderB: ContactCollider4;
   readonly cast: ContactPipelineContinuousCast4;
+}
+
+interface InBandPair4 {
+  readonly pairId: string;
+  readonly colliderA: ContactCollider4;
+  readonly colliderB: ContactCollider4;
+}
+
+interface BridgedEvent4 {
+  readonly pairId: string;
+  readonly colliderA: ContactCollider4;
+  readonly colliderB: ContactCollider4;
+  /** Measured event-pose gap; the pair's route treats it as touching. */
+  readonly gap: number;
 }
 
 interface ContinuousImpactScan4 {
   readonly impact: ContinuousImpact4 | null;
+  readonly inBandRotatingPairs: readonly InBandPair4[];
   readonly castPairs: number;
   readonly broadphase: BroadphaseDiagnosticsN;
   readonly angularFallbackPairIds: readonly string[];
   readonly kinematicFallbackPairIds: readonly string[];
   readonly indeterminatePairIds: readonly string[];
+}
+
+function isHyperboxRoutePair4(colliderA: ContactCollider4, colliderB: ContactCollider4): boolean {
+  const boxA = colliderA instanceof HyperboxCollider4;
+  const boxB = colliderB instanceof HyperboxCollider4;
+  return (boxA && (boxB || isHyperplaneContactCollider(colliderB))) ||
+    (boxB && isHyperplaneContactCollider(colliderA));
+}
+
+/** Exact signed distance from a box to the allowed side of a plane. */
+function hyperboxPlaneDistance4(box: HyperboxSupportShape4, plane: HyperplaneColliderN): number {
+  const support = box.support(plane.normal.clone().multiplyScalar(-1));
+  return plane.normal.dot(support.point) - plane.offset;
+}
+
+/** A fresh box shape at normalized plan time `time`, as sync would pose it. */
+function hyperboxShapeAt4(
+  collider: HyperboxCollider4,
+  plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
+  time: number
+): HyperboxSupportShape4 {
+  const participant = collider.participant;
+  if (!ownsColliderPose(participant)) return collider.shape;
+  const plan = plans.get(participant)!;
+  const pose = plan.trajectory.poseAt(time);
+  const root = new TransformN(4, (pose.rotation as Rotor4).clone().normalize(), pose.position);
+  return new HyperboxSupportShape4(collider.shape.halfExtents, root.compose(collider.localTransform));
 }
 
 function sweptColliderBounds4(
@@ -1416,11 +1658,25 @@ function resolveContinuousOptions(
       );
     }
   }
+  const contactBridgeGap = options.contactBridgeGap ?? 1e-8;
+  if (!Number.isFinite(contactBridgeGap) || contactBridgeGap < 0) {
+    throw new Error(
+      'ContactPipeline4.stepWorldContinuous: contactBridgeGap must be finite and non-negative'
+    );
+  }
+  const remainderCheckEvaluations = options.remainderCheckEvaluations ?? 1024;
+  if (!Number.isSafeInteger(remainderCheckEvaluations) || remainderCheckEvaluations < 1) {
+    throw new Error(
+      'ContactPipeline4.stepWorldContinuous: remainderCheckEvaluations must be a positive integer'
+    );
+  }
   return {
     maxEventsPerSubstep,
     timeTolerance,
     angularVelocityTolerance,
-    castOptions
+    castOptions,
+    contactBridgeGap,
+    remainderCheckEvaluations
   };
 }
 
