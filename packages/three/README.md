@@ -28,11 +28,11 @@ with this package re-exporting the types.
 
 ## Tested three.js compatibility
 
-`three` is a peer dependency; this source declares **`>=0.184.0 <0.187.0`**.
+`three` is a peer dependency; this source declares **`>=0.184.0 <0.188.0`**.
 Each published version declares the range it was released with, which can be
-narrower than the source's until the next release: `@holotope/three@0.0.22` on
-npm declares `>=0.184.0 <0.186.0`, so install it with a `three` inside that
-range, such as `0.185.1`. `npm view @holotope/three@<version> peerDependencies`
+narrower than the source's until the next release: `@holotope/three@0.0.23` on
+npm declares `>=0.184.0 <0.187.0`, so install it with a `three` inside that
+range, such as `0.186.0`. `npm view @holotope/three@<version> peerDependencies`
 shows any published version's own range.
 The source range is *tested*, not inferred from semver, and it is not a promise
 about revisions that do not exist yet.
@@ -56,6 +56,7 @@ be read as a per-patch guarantee.
 | **0.185.0** | P57 | passes | WebGL2 + WebGPU | passes |
 | **0.185.1** | **CI, every run** | passes | WebGL2 + WebGPU | passes |
 | **0.186.0** | **CI, every run** | passes | WebGL2 + WebGPU | passes |
+| **0.187.0** | **CI, every run** | passes | WebGL2 + WebGPU, headless only — foreground admission pending (see below) | passes |
 
 The r183 patches are excluded from the supported range for a **declaration
 packaging** reason rather than a runtime one, and because a supported range
@@ -72,7 +73,22 @@ the other `*GPU` adapters) have **no WebGL fallback** and cannot have one —
 compute shaders have none — so a WebGL2 tick never covers them. No Firefox,
 Safari, Windows, discrete-GPU or mobile configuration has been exercised.
 
-`0.186.0` is the exact reproducibility reference — the version this repository
+The `0.187.0` row is the exception, and it says so: its render evidence comes
+from headless Chromium 153 only, on two configurations: SwiftShader (WebGL2,
+and a WebGPU fallback adapter) and the Apple M4 Pro GPU (ANGLE Metal for
+WebGL2, and a `metal-3` WebGPU adapter). On both, the adapters and the
+showcase render, and the compared scenes agree with `0.186.0` except as noted
+below. A foreground browser admission like the other rows' has not been run,
+and neither has Firefox, Safari, Windows or mobile.
+Two upstream behaviours differ from `0.186.0`. Requesting both
+`logarithmicDepthBuffer` and `reversedDepthBuffer` now gives reversed depth
+only, with a warning: that combination drew inverted occlusion in `0.186.0`,
+built-in materials included, and the adapters follow the renderer. Lit node
+materials have a rewritten lighting path, so lit pixels can differ from
+`0.186.0`. In the compared scenes, directly lit node materials were
+pixel-identical and environment-lit ones (PMREM) were not.
+
+`0.187.0` is the exact reproducibility reference — the version this repository
 develops, bundles, and runs packed-consumer conformance on. The no-build CDN
 example is pinned differently, on purpose: it imports this adapter as
 published, so it uses the `three` that jsDelivr resolves the published version
@@ -80,8 +96,8 @@ against, which follows the peer range that version was published with. A peer *w
 objects, and widening the first does not move the second; this anchor moved
 because the reference was deliberately advanced, not to follow the range.
 
-CI drives the matrix (`0.184.0`, `0.185.1`, `0.186.0` — one representative per
-claimed minor) from freshly packed artifacts on every run —
+CI drives the matrix (`0.184.0`, `0.185.1`, `0.186.0`, `0.187.0` — one
+representative per claimed minor) from freshly packed artifacts on every run —
 `pnpm check:three-compat` — and drives **both columns** at each revision: a
 live runtime lifecycle *and* a strict TypeScript
 compile of a composition of both entry points against that revision's own

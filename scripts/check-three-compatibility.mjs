@@ -83,7 +83,9 @@ if (minimum === undefined) {
  * below rather than trusting the list, so a range narrowed past one of these
  * fails loudly instead of quietly driving a revision it no longer claims.
  */
-const RETAINED_REVISIONS = ['0.185.1'];
+// 0.186.0, not 0.186.1, represents 0.186.x: no `@types/three@0.186.1` is
+// published, and each row requires declarations of the same version.
+const RETAINED_REVISIONS = ['0.185.1', '0.186.0'];
 
 const REVISIONS = [...new Set([minimum, ...RETAINED_REVISIONS, reference])];
 

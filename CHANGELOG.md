@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### `@holotope/three` — compatibility
+
+- **This source's `three` peer range is `>=0.184.0 <0.188.0`**, widened from
+  the `>=0.184.0 <0.187.0` that `0.0.23` declares. No adapter source changed;
+  published versions keep the range they were released with.
+- `pnpm check:three-compat` now drives one representative per claimed minor:
+  `0.184.0`, `0.185.1`, `0.186.0` and `0.187.0`, from freshly packed artifacts,
+  through the runtime and strict-TypeScript columns. `0.186.0` stays as the
+  r186 representative because no `@types/three@0.186.1` is published. Other
+  patch releases are claimed on their minor's representative.
+- The development, showcase and packed-consumer reference moves to
+  `three@0.187.0` and `@types/three@0.187.0`.
+- r187's render evidence is headless only: Chromium 153 on SwiftShader and on
+  the Apple M4 Pro GPU (ANGLE Metal WebGL2, `metal-3` WebGPU). The foreground
+  browser admission that earlier rows had has not been run for it.
+- Behaviour to know about, from upstream rather than from this package:
+  requesting both `logarithmicDepthBuffer` and `reversedDepthBuffer` now yields
+  reversed depth only, with a warning (in r186 that combination inverted
+  occlusion for built-in materials and the adapters alike); and lit node
+  materials have a rewritten lighting path, so lit pixels can differ from r186.
+  In the compared scenes, directly lit node materials were pixel-identical and
+  environment-lit ones (PMREM) were not.
+
 ## v0.0.23
 
 All five packages are synchronized at `0.0.23`. This is a patch release: the
