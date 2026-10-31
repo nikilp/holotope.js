@@ -14,16 +14,26 @@
   patch releases are claimed on their minor's representative.
 - The development, showcase and packed-consumer reference moves to
   `three@0.187.0` and `@types/three@0.187.0`.
-- r187's render evidence is headless only: Chromium 153 on SwiftShader and on
-  the Apple M4 Pro GPU (ANGLE Metal WebGL2, `metal-3` WebGPU). The foreground
-  browser admission that earlier rows had has not been run for it.
-- Behaviour to know about, from upstream rather than from this package:
-  requesting both `logarithmicDepthBuffer` and `reversedDepthBuffer` now yields
-  reversed depth only, with a warning (in r186 that combination inverted
-  occlusion for built-in materials and the adapters alike); and lit node
-  materials have a rewritten lighting path, so lit pixels can differ from r186.
-  In the compared scenes, directly lit node materials were pixel-identical and
-  environment-lit ones (PMREM) were not.
+- r187 was admitted under the README's existing render rule. It rendered from
+  freshly packed artifacts in a GPU-backed headless Chrome shell
+  (`chrome-headless-shell` 153) on an Apple M4 Pro: ANGLE Metal for WebGL2 and
+  `metal-3` for WebGPU. Both WebGL2 and WebGPU products ran, with CPU, GPU and
+  oracle checks. The scenes also ran on SwiftShader from the workspace build.
+  No headed (foreground) window, human or native input, Firefox, Safari,
+  Windows, discrete GPU or mobile configuration was exercised.
+- Upstream behaviour changes to know about (from three.js, not from this
+  package):
+  - Requesting both `logarithmicDepthBuffer` and `reversedDepthBuffer` now
+    yields reversed depth only, with a warning. In r186 that combination
+    inverted occlusion for built-in materials and the adapters alike.
+  - Lit pixels can differ from r186 for both node and classic materials,
+    including the adapters' default surface materials such as
+    `ProjectedSurface3D`'s. The compared scenes were sphere grids across
+    metalness and roughness 0.05–1, and the adapters' lit surfaces, under
+    direct, hemisphere and PMREM light. PMREM-lit materials of both families
+    changed visibly. Directly lit scenes matched exactly, except highlights on
+    roughness-0.05 spheres, which shifted by up to 24/255. Hemisphere light
+    changed by at most 1/255. Other lighting setups were not compared.
 
 ## v0.0.23
 

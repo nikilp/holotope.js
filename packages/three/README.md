@@ -56,7 +56,7 @@ be read as a per-patch guarantee.
 | **0.185.0** | P57 | passes | WebGL2 + WebGPU | passes |
 | **0.185.1** | **CI, every run** | passes | WebGL2 + WebGPU | passes |
 | **0.186.0** | **CI, every run** | passes | WebGL2 + WebGPU | passes |
-| **0.187.0** | **CI, every run** | passes | WebGL2 + WebGPU, headless only — foreground admission pending (see below) | passes |
+| **0.187.0** | **CI, every run** | passes | WebGL2 + WebGPU (packed; GPU-backed headless Chrome, Apple M4 Pro — see below) | passes |
 
 The r183 patches are excluded from the supported range for a **declaration
 packaging** reason rather than a runtime one, and because a supported range
@@ -73,20 +73,39 @@ the other `*GPU` adapters) have **no WebGL fallback** and cannot have one —
 compute shaders have none — so a WebGL2 tick never covers them. No Firefox,
 Safari, Windows, discrete-GPU or mobile configuration has been exercised.
 
-The `0.187.0` row is the exception, and it says so: its render evidence comes
-from headless Chromium 153 only, on two configurations: SwiftShader (WebGL2,
-and a WebGPU fallback adapter) and the Apple M4 Pro GPU (ANGLE Metal for
-WebGL2, and a `metal-3` WebGPU adapter). On both, the adapters and the
-showcase render, and the compared scenes agree with `0.186.0` except as noted
-below. A foreground browser admission like the other rows' has not been run,
-and neither has Firefox, Safari, Windows or mobile.
-Two upstream behaviours differ from `0.186.0`. Requesting both
-`logarithmicDepthBuffer` and `reversedDepthBuffer` now gives reversed depth
-only, with a warning: that combination drew inverted occlusion in `0.186.0`,
-built-in materials included, and the adapters follow the renderer. Lit node
-materials have a rewritten lighting path, so lit pixels can differ from
-`0.186.0`. In the compared scenes, directly lit node materials were
-pixel-identical and environment-lit ones (PMREM) were not.
+The `0.187.0` row was admitted under the same rule, with details worth
+stating. It rendered from freshly packed artifacts in a GPU-backed headless
+Chrome shell (`chrome-headless-shell` 153) on an Apple M4 Pro: ANGLE Metal for
+WebGL2, and a `metal-3` WebGPU adapter that is not a fallback adapter. The
+tarballs were installed into an isolated consumer, and every module the page
+loaded was checked byte for byte against them and against `three@0.187.0`.
+Both WebGL2 and WebGPU products rendered, including the compute slicer checked
+against the CPU slicer and raymarched depth checked against an analytic
+occlusion oracle. The same scenes also ran on SwiftShader from the workspace
+build, and the built showcase pages loaded without errors on both
+configurations. No headed (foreground) window,
+human or native input, Firefox, Safari, Windows, discrete GPU or mobile
+configuration was exercised for this row.
+
+Two upstream behaviours differ from `0.186.0`.
+
+- **Log plus reversed depth.** Requesting both `logarithmicDepthBuffer` and
+  `reversedDepthBuffer` now gives reversed depth only, with a warning. That
+  combination drew inverted occlusion in `0.186.0`, built-in materials
+  included, and the adapters follow the renderer.
+- **Lit pixels.** Lit pixels can differ from `0.186.0` for both node materials
+  (`WebGPURenderer`) and classic materials (`WebGLRenderer`), including the
+  adapters' default surface materials such as `ProjectedSurface3D`'s. The
+  compared scenes were grids of spheres across metalness and roughness 0.05–1,
+  and the adapters' lit surfaces, under direct lights, hemisphere light and
+  PMREM environment lighting.
+  - Under PMREM, both material families changed visibly.
+  - Directly lit scenes matched exactly, except the highlights on very smooth
+    (roughness 0.05) spheres, which shifted by up to 24/255.
+  - Hemisphere-only light changed by at most 1/255.
+
+  Other lighting setups were not compared, and whether these changes are
+  improvements is not judged here.
 
 `0.187.0` is the exact reproducibility reference — the version this repository
 develops, bundles, and runs packed-consumer conformance on. The no-build CDN
