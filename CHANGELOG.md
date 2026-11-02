@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+### `@holotope/three` — compatibility
+
+- **This source's `three` peer range is `>=0.184.0 <0.188.0`**, widened from
+  the `>=0.184.0 <0.187.0` that `0.0.23` declares. No adapter source changed;
+  published versions keep the range they were released with.
+- `pnpm check:three-compat` now drives one representative per claimed minor:
+  `0.184.0`, `0.185.1`, `0.186.0` and `0.187.0`, from freshly packed artifacts,
+  through the runtime and strict-TypeScript columns. `0.186.0` stays as the
+  r186 representative because no `@types/three@0.186.1` is published. Other
+  patch releases are claimed on their minor's representative.
+- The development, showcase and packed-consumer reference moves to
+  `three@0.187.0` and `@types/three@0.187.0`.
+- r187 was admitted under the README's existing render rule. It rendered from
+  freshly packed artifacts in a GPU-backed headless Chrome shell
+  (`chrome-headless-shell` 153) on an Apple M4 Pro: ANGLE Metal for WebGL2 and
+  `metal-3` for WebGPU. Both WebGL2 and WebGPU products ran, with CPU, GPU and
+  oracle checks. The scenes also ran on SwiftShader from the workspace build.
+  No headed (foreground) window, human or native input, Firefox, Safari,
+  Windows, discrete GPU or mobile configuration was exercised.
+- Upstream behaviour changes to know about (from three.js, not from this
+  package):
+  - Requesting both `logarithmicDepthBuffer` and `reversedDepthBuffer` now
+    yields reversed depth only, with a warning. In r186 that combination
+    inverted occlusion for built-in materials and the adapters alike.
+  - Lit pixels can differ from r186 for both node and classic materials,
+    including the adapters' default surface materials such as
+    `ProjectedSurface3D`'s. The compared scenes were sphere grids across
+    metalness and roughness 0.05–1, and the adapters' lit surfaces, under
+    direct, hemisphere and PMREM light. PMREM-lit materials of both families
+    changed visibly. Directly lit scenes matched exactly, except highlights on
+    roughness-0.05 spheres, which shifted by up to 24/255. Hemisphere light
+    changed by at most 1/255. Other lighting setups were not compared.
+
 ## v0.0.23
 
 All five packages are synchronized at `0.0.23`. This is a patch release: the

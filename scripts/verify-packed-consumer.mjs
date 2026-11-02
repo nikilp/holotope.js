@@ -59,8 +59,8 @@ const OUT = (() => {
  * separate business of `check:three-compat`.
  */
 const CONSUMER_DEPENDENCIES = {
-  three: '0.186.0',
-  '@types/three': '0.186.0',
+  three: '0.187.0',
+  '@types/three': '0.187.0',
   '@types/node': '^22.15.0',
   typescript: '^5.8.3',
   vite: '^6.3.5'
