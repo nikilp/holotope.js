@@ -507,18 +507,22 @@ export interface ContactPipelineContinuousOptions4 {
    * A rotating cast stops anywhere within its `distanceTolerance` band, while
    * the exact hyperbox routes call a pair touching only within their own
    * contact tolerance. When the event solve would see the pair as separated,
-   * its gap is measured at the event pose (SAT separation and GJK distance,
-   * or the exact plane distance) and, if it is at most
+   * an upper bound on its gap is taken at the event pose: the distance between
+   * GJK's witness points clamped into the two boxes, or the exact plane
+   * distance, plus a declared rounding envelope (64 epsilon times the
+   * coordinate magnitude). If that bound is at most
    * `min(castOptions.distanceTolerance, contactBridgeGap)`, the pair is
    * admitted to that solve and treated as touching on its real separating
-   * axis with zero depth; the anchors keep the measured gap. Default `1e-8`,
-   * the hyperbox manifold's default vertex merge band, so a bridged contact
-   * is never offset by more than that manifold already ignores. `0` turns the
-   * bridge off. `targetDistance` is never bridged.
+   * axis with zero depth; the anchors keep the measured gap. A cap the bound
+   * cannot resolve is refused. Default `1e-8`, the hyperbox manifold's
+   * default vertex merge band, so a bridged contact is never offset by more
+   * than that manifold already ignores. `0` turns the bridge off. A cast with
+   * any positive `targetDistance` is never bridged.
    */
   readonly contactBridgeGap?: number;
   /**
-   * Signed-distance evaluations one uncertified remainder check may spend.
+   * Signed-distance evaluations one remainder check may spend, including the
+   * two at the segment's ends; a budget of 1 can therefore never certify.
    * Default 1024; must be a positive integer. Running out lists the pair in
    * `uncertifiedRemainderPairIds`.
    */
@@ -582,7 +586,9 @@ export interface ContactPipelineContinuousSubstep4 {
    * unprotected. For a rotating hyperbox pair the pipeline then checks the
    * segment it actually advances, read-only, with a Lipschitz bound on the
    * signed distance (`RigidTrajectory4.pointSpeedBound` of each side's
-   * bounding radius) and exact SAT or plane distances. The pair is listed,
+   * bounding radius) and strict SAT or plane distances, computed without the
+   * routes' contact tolerances and lowered by a declared rounding envelope.
+   * The pair is listed,
    * and the substep made `partial`, when the depth may exceed its depth at
    * the segment start by more than the solver's `penetrationSlop`, or when
    * `remainderCheckEvaluations` runs out first. Listing does not stop, retry
@@ -1270,11 +1276,17 @@ export class ContactPipeline4 {
    * The bridge decision for one contact-band event, at the event pose.
    *
    * Applies only to hyperbox/hyperbox and hyperbox/hyperplane pairs that the
-   * unbridged route would call separated. The gap is measured, never taken
-   * from the cast: the larger of the SAT separation and the GJK distance for
-   * two boxes (SAT alone can under-report a vertex/vertex gap), or the exact
-   * support distance to a plane. A gap above
-   * `min(castOptions.distanceTolerance, contactBridgeGap)` is not bridged.
+   * unbridged route would call separated, and never when the cast has a
+   * positive `targetDistance` (a standoff is a gap, not a contact). The
+   * decision uses an upper bound on the true gap, never the cast's distance
+   * or a tolerance-rounded GJK distance: for two boxes, the distance between
+   * GJK's witness points after clamping each into its own box (any point pair
+   * of the two boxes bounds the gap from above); for a plane, the exact
+   * support distance. Both add `geometryRoundingEnvelope4`. The pair is
+   * bridged only if that bound is at most
+   * `min(castOptions.distanceTolerance, contactBridgeGap)`; a cap the bound
+   * cannot resolve is not bridged. The route then accepts the pair as
+   * touching at its own measured separation, which is no larger.
    */
   private bridgeEvent(
     impact: ContinuousImpact4,
@@ -1283,24 +1295,31 @@ export class ContactPipeline4 {
     const { cast, colliderA, colliderB } = impact;
     if (cast.status !== 'impact' || cast.reason !== 'contact-band') return null;
     if (!isHyperboxRoutePair4(colliderA, colliderB)) return null;
+    if ((options.castOptions.targetDistance ?? 0) > 0) return null;
     const cap = Math.min(
       options.castOptions.distanceTolerance ?? 1e-12,
       options.contactBridgeGap
     );
     let gap: number;
+    let gapUpperBound: number;
     if (colliderA instanceof HyperboxCollider4 && colliderB instanceof HyperboxCollider4) {
       const sat = hyperboxSat4(colliderA.shape, colliderB.shape, this.hyperboxContactOptions);
       if (sat.status !== 'separated') return null;
       const gjk = gjkDistance(colliderA.shape, colliderB.shape);
       if (gjk.status === 'iteration-limit') return null;
       gap = gjk.intersects ? sat.separation : Math.max(sat.separation, gjk.distance);
+      const witnessA = clampIntoHyperbox4(colliderA.shape, gjk.closestPointA);
+      const witnessB = clampIntoHyperbox4(colliderB.shape, gjk.closestPointB);
+      gapUpperBound = witnessA.distanceTo(witnessB) +
+        geometryRoundingEnvelope4(colliderA.shape, colliderB.shape);
     } else {
       const box = (colliderA instanceof HyperboxCollider4 ? colliderA : colliderB) as HyperboxCollider4;
       const plane = (colliderA instanceof HyperboxCollider4 ? colliderB : colliderA).shape as HyperplaneColliderN;
       gap = hyperboxPlaneDistance4(box.shape, plane);
       if (gap <= (this.mixedContactOptions.tolerance ?? 1e-12)) return null;
+      gapUpperBound = gap + geometryRoundingEnvelope4(box.shape, plane);
     }
-    if (!(gap <= cap)) return null;
+    if (!(gapUpperBound <= cap)) return null;
     return { pairId: impact.pairId, colliderA, colliderB, gap };
   }
 
@@ -1310,13 +1329,18 @@ export class ContactPipeline4 {
    *
    * sigma(t), the signed distance (negative = depth), changes no faster than
    * L = sum of each moving side's `pointSpeedBound(boundingRadius)`, so on
-   * [a, b] it is at least (sigma(a) + sigma(b) - L (b - a)) / 2. Intervals
-   * are bisected until every one is certified against
-   * `-(max(0, -sigma(0)) + penetrationSlop)`, an evaluated pose is deeper than
-   * that (box SAT and plane distances are exact when overlapping), or the
-   * evaluation budget runs out. Only the last two return false. Fresh support
-   * shapes are posed from the plans; no body, collider, cache or plan is
-   * touched.
+   * [a, b] it is at least (sigma(a) + sigma(b) - L (b - a)) / 2. Geometry is
+   * strict and independent of the routes' contact tolerances: box SAT runs
+   * with `contactTolerance: 0` (exact depth when overlapping, a lower bound on
+   * the gap when separated) and the plane distance is exact; every evaluated
+   * value is lowered by `geometryRoundingEnvelope4`. Intervals are bisected
+   * until every one is certified against
+   * `-(max(0, depth at the start) + penetrationSlop)`, an evaluated pose is
+   * deeper than that, or the evaluation budget runs out. Every evaluation,
+   * the two endpoints included, counts against `remainderCheckEvaluations`,
+   * so a budget of 1 can never certify. Only failures return false. Fresh
+   * support shapes are posed from the plans; no body, collider, cache or plan
+   * is touched.
    */
   private certifyRemainder(
     pair: InBandPair4,
@@ -1335,32 +1359,48 @@ export class ContactPipeline4 {
       if (radius === null) return false;
       lipschitz += plan.trajectory.pointSpeedBound(radius);
     }
-    const sigma = (time: number): number => {
+    let evaluations = 0;
+    // One strict evaluation: the computed signed distance and its rounding
+    // envelope, or null once the evaluation budget is spent.
+    const evaluate = (time: number): { readonly value: number; readonly envelope: number } | null => {
+      if (evaluations >= options.remainderCheckEvaluations) return null;
+      evaluations++;
       if (colliderA instanceof HyperboxCollider4 && colliderB instanceof HyperboxCollider4) {
-        return hyperboxSat4(
-          hyperboxShapeAt4(colliderA, plans, time),
-          hyperboxShapeAt4(colliderB, plans, time),
-          this.hyperboxContactOptions
-        ).signedAxisDistance;
+        const shapeA = hyperboxShapeAt4(colliderA, plans, time);
+        const shapeB = hyperboxShapeAt4(colliderB, plans, time);
+        return {
+          value: hyperboxSat4(shapeA, shapeB, { contactTolerance: 0 }).signedAxisDistance,
+          envelope: geometryRoundingEnvelope4(shapeA, shapeB)
+        };
       }
       const box = (colliderA instanceof HyperboxCollider4 ? colliderA : colliderB) as HyperboxCollider4;
       const plane = (colliderA instanceof HyperboxCollider4 ? colliderB : colliderA).shape as HyperplaneColliderN;
-      return hyperboxPlaneDistance4(hyperboxShapeAt4(box, plans, time), plane);
+      const shape = hyperboxShapeAt4(box, plans, time);
+      return {
+        value: hyperboxPlaneDistance4(shape, plane),
+        envelope: geometryRoundingEnvelope4(shape, plane)
+      };
     };
-    const start = sigma(0);
-    const end = sigma(fraction);
-    let evaluations = 2;
-    const floor = -(Math.max(0, -start) + this.solver.penetrationSlop);
-    if (end < floor) return false;
+    // Lower bound on the true signed distance at an evaluated pose.
+    const lower = (time: number): number | null => {
+      const result = evaluate(time);
+      return result === null ? null : result.value - result.envelope;
+    };
+    const first = evaluate(0);
+    if (first === null) return false;
+    const start = first.value - first.envelope;
+    // The allowance uses the smallest start depth the rounding permits.
+    const startDepth = Math.max(0, -(first.value + first.envelope));
+    const floor = -(startDepth + this.solver.penetrationSlop);
+    const end = lower(fraction);
+    if (end === null || end < floor) return false;
     const pending: [number, number, number, number][] = [[0, fraction, start, end]];
     while (pending.length > 0) {
       const [a, b, sa, sb] = pending.pop()!;
       if ((sa + sb - lipschitz * (b - a)) / 2 >= floor) continue;
-      if (evaluations >= options.remainderCheckEvaluations) return false;
       const middle = (a + b) / 2;
-      const sm = sigma(middle);
-      evaluations++;
-      if (sm < floor) return false;
+      const sm = lower(middle);
+      if (sm === null || sm < floor) return false;
       pending.push([middle, b, sm, sb], [a, middle, sa, sm]);
     }
     return true;
@@ -1424,6 +1464,39 @@ function isHyperboxRoutePair4(colliderA: ContactCollider4, colliderB: ContactCol
 function hyperboxPlaneDistance4(box: HyperboxSupportShape4, plane: HyperplaneColliderN): number {
   const support = box.support(plane.normal.clone().multiplyScalar(-1));
   return plane.normal.dot(support.point) - plane.offset;
+}
+
+/**
+ * Declared absolute rounding envelope for one evaluation of SAT, a support
+ * distance, or a box clamp in R4: 64 machine epsilons times the coordinate
+ * magnitude involved (each box's centre norm plus its summed half extents; a
+ * plane's offset). These evaluations are short sums of products of unit
+ * vectors with coordinates of that magnitude, whose rounding error is a small
+ * multiple of epsilon times it; 64 leaves a wide margin. Away from the
+ * origin it grows: at 1e6 world units it exceeds the default 1e-8 bridge
+ * cap, so such a contact is never bridged.
+ */
+function geometryRoundingEnvelope4(
+  shapeA: HyperboxSupportShape4,
+  shapeB: HyperboxSupportShape4 | HyperplaneColliderN
+): number {
+  const magnitude = (shape: HyperboxSupportShape4 | HyperplaneColliderN): number => {
+    if (shape instanceof HyperplaneColliderN) return Math.abs(shape.offset);
+    let extents = 0;
+    for (const extent of shape.halfExtents) extents += extent;
+    return shape.transform.position.length() + extents;
+  };
+  return 64 * Number.EPSILON * Math.max(1, magnitude(shapeA) + magnitude(shapeB));
+}
+
+/** The closest point of a box to `point`: clamped in the box's own frame. */
+function clampIntoHyperbox4(shape: HyperboxSupportShape4, point: VecN): VecN {
+  const local = shape.transform.inverse().applyToPoint(point);
+  for (let axis = 0; axis < 4; axis++) {
+    const extent = shape.halfExtents[axis]!;
+    local.data[axis] = Math.min(extent, Math.max(-extent, local.data[axis]!));
+  }
+  return shape.transform.applyToPoint(local);
 }
 
 /** A fresh box shape at normalized plan time `time`, as sync would pose it. */

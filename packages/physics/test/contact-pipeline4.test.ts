@@ -757,6 +757,108 @@ describe('mixed ContactPipeline4', () => {
       expect(Array.from(starved.arm.rotation.right)).toEqual(Array.from(generous.arm.rotation.right));
     });
 
+    it('certifies the remainder with strict geometry whatever the route contact tolerance', () => {
+      // A route contactTolerance of 0.3 reports any depth up to 0.3 m as
+      // "touching" at distance 0. The certificate must not inherit that: the
+      // arm still sweeps about 0.26 m into the obstacle after its event.
+      const obstaclePair = contactPairId4('moving', 'obstacle');
+      for (const hyperboxContactOptions of [{}, { contactTolerance: 0.3 }]) {
+        const spinning = body([1, 0, 0, 0]);
+        spinning.setAngularVelocityWorld(new BivectorN(4, [Math.PI, 0, 0, 0, 0, 0]));
+        const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(spinning);
+        const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 }, hyperboxContactOptions })
+          .addCollider(new HyperboxCollider4({ id: 'moving', halfExtents: [0.2, 1.5, 0.2, 0.2], participant: spinning, material: { friction: 0 } }))
+          .addCollider(new HyperboxCollider4({ id: 'obstacle', halfExtents: [0.1, 0.1, 0.1, 0.1], material: { friction: 0 } }));
+        const substep = pipeline.stepWorldContinuous(world, 1, 1, tuned).substeps[0]!;
+        // The configured route still decides the event's contact.
+        expect(substep.events.map(ownPairResponded)).toEqual([true]);
+        expect(substep.uncertifiedRemainderPairIds).toEqual([obstaclePair]);
+        expect(substep.status).toBe('partial');
+      }
+    });
+
+    it('never bridges a positive targetDistance, however small', () => {
+      const floorPair = contactPairId4('body', 'floor');
+      const run = (targetDistance: number) => {
+        const arm = body([0, 0, 0, 1]);
+        arm.setAngularVelocityWorld(new BivectorN(4, [0, 0, Math.PI, 0, 0, 0]));
+        const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(arm);
+        const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } })
+          .addCollider(new HyperboxCollider4({ id: 'body', halfExtents: [1.5, 0.2, 0.2, 0.2], participant: arm, material: { friction: 0 } }))
+          .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 0, 0, 1], material: { friction: 0 } }));
+        const substep = pipeline.stepWorldContinuous(world, 1, 1, {
+          castOptions: { ...tuned.castOptions, targetDistance }
+        }).substeps[0]!;
+        return { substep, arm };
+      };
+      // 1e-11 is below the default bridge cap, but a standoff is still a gap.
+      const standoff = run(1e-11);
+      expect(standoff.substep.events.map(ownPairResponded)).toEqual([false]);
+      expect(standoff.substep.unconsumedEventPairIds).toEqual([floorPair]);
+      expect(standoff.substep.status).toBe('partial');
+      expect(Array.from(standoff.arm.linearVelocity.data)).toEqual([0, 0, 0, 0]);
+      // Control: an explicit zero targetDistance bridges as the default does.
+      const zero = run(0);
+      expect(zero.substep.events.map(ownPairResponded)).toEqual([true]);
+      expect(zero.substep.status).toBe('complete');
+    });
+
+    it('counts every remainder evaluation, endpoints included, against the budget', () => {
+      // A box resting on the floor and turning slowly stays inside its contact
+      // band, so CCD skips it; its two endpoint distances alone certify it.
+      const floorPair = contactPairId4('body', 'floor');
+      const run = (remainderCheckEvaluations: number) => {
+        const resting = body([0, 0, 0, 0.2]);
+        resting.setAngularVelocityWorld(new BivectorN(4, [0, 0, 1e-3, 0, 0, 0]));
+        const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(resting);
+        const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } })
+          .addCollider(new HyperboxCollider4({ id: 'body', halfExtents: [0.2, 0.2, 0.2, 0.2], participant: resting, material: { friction: 0 } }))
+          .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 0, 0, 1], material: { friction: 0 } }));
+        const result = pipeline.stepWorldContinuous(world, 1 / 60, 1, { ...tuned, remainderCheckEvaluations });
+        return { result, resting };
+      };
+      const one = run(1);
+      const two = run(2);
+      expect(one.result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([floorPair]);
+      expect(one.result.status).toBe('partial');
+      expect(two.result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
+      expect(two.result.status).toBe('complete');
+      expect(Array.from(one.resting.position.data)).toEqual(Array.from(two.resting.position.data));
+      expect(Array.from(one.resting.rotation.left)).toEqual(Array.from(two.resting.rotation.left));
+    });
+
+    it('bridges a diagonal corner gap only when a witnessed upper bound fits the cap', () => {
+      // White-box: the event-pose decision for two corner-to-corner boxes whose
+      // true gap is 2 * delta. SAT reports only delta, and GJK's default
+      // tolerance reports zero at the smallest gap; neither may decide.
+      type Bridge = (
+        impact: { pairId: string; colliderA: HyperboxCollider4; colliderB: HyperboxCollider4; cast: { status: string; reason: string } },
+        options: { castOptions: { distanceTolerance: number }; contactBridgeGap: number }
+      ) => unknown;
+      const decide = (delta: number, cap: number): boolean => {
+        const a = new HyperboxCollider4({ id: 'a', halfExtents: [1, 1, 1, 1] });
+        const b = new HyperboxCollider4({
+          id: 'b',
+          halfExtents: [1, 1, 1, 1],
+          transform: new TransformN(4, Rotor4.identity(), new VecN([2 + delta, 2 + delta, 2 + delta, 2 + delta]))
+        });
+        const pipeline = new ContactPipeline4({ hyperboxContactOptions: { contactTolerance: 0 } });
+        const bridge = (pipeline as unknown as { bridgeEvent: Bridge }).bridgeEvent(
+          { pairId: 'a|b', colliderA: a, colliderB: b, cast: { status: 'impact', reason: 'contact-band' } },
+          { castOptions: { distanceTolerance: 1e-6 }, contactBridgeGap: cap }
+        );
+        return bridge !== null;
+      };
+      expect(decide(4e-13, 6e-13)).toBe(false); // true gap 8.0e-13 > cap
+      // 8.0e-13 fits 8.5e-13, but not once the declared rounding envelope
+      // (64 epsilon times the 12-unit coordinate magnitude, about 1.7e-13) is
+      // added: a cap the bound cannot resolve is refused, never guessed.
+      expect(decide(4e-13, 8.5e-13)).toBe(false);
+      expect(decide(4e-13, 1e-12)).toBe(true);
+      expect(decide(4e-9, 1e-8)).toBe(true); // true gap 8e-9
+      expect(decide(6e-9, 1e-8)).toBe(false); // true gap 1.2e-8
+    });
+
     it('validates the bridge cap and remainder budget', () => {
       const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
       const pipeline = new ContactPipeline4();

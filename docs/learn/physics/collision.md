@@ -283,19 +283,25 @@ a response route produced constraints, not that penetration was prevented.
 A rotating cast stops anywhere within its `distanceTolerance` band, while the
 exact hyperbox routes call a pair touching only within their own contact
 tolerance (`1e-12` by default). For a hyperbox/hyperbox or hyperbox/hyperplane
-event that the event solve would see as separated, the pipeline measures the
-real gap at the event pose: the larger of the SAT separation and the GJK
-distance for two boxes, or the exact support distance to a plane. The cast's
-own reported distance is not used; a rotating cast reports zero anywhere
-inside its band. If the gap is at most
+event that the event solve would see as separated, the pipeline bounds the
+real gap from above at the event pose. For two boxes it uses the distance
+between GJK's witness points after clamping each into its own box: any pair of
+points of the two boxes is at least as far apart as the boxes. For a box and a
+plane it uses the exact support distance. Each bound adds a declared rounding
+envelope of 64 machine epsilons times the coordinate magnitude involved. The
+cast's own reported distance, the SAT separation (a lower bound) and GJK's
+tolerance-rounded distance never decide. If the upper bound is at most
 `min(castOptions.distanceTolerance, contactBridgeGap)` (`contactBridgeGap`
 defaults to `1e-8`, the box manifold's own vertex merge band), the pair is
-admitted to that solve and treated as touching at exactly the measured gap. The
-contact lies on the real separating axis with zero depth, and its anchors keep
-the gap. A zero-depth contact gets no positional bias, so with restitution at
+admitted to that solve and treated as touching at its measured separation.
+Otherwise it is refused, including when the cap is too small for the bound to
+resolve. Far from the origin the envelope grows, and at about `1e6` world units
+it exceeds the default cap, so no contact is bridged there. The contact lies on
+the real separating axis with zero depth, and its anchors keep the gap. A zero-depth contact gets no positional bias, so with restitution at
 most 1 its normal impulse cannot add energy. Other contacts in the same solve
-that carry Baumgarte bias can. Larger gaps, including any deliberate
-`targetDistance` standoff, are never bridged.
+that carry Baumgarte bias can. Larger gaps are never bridged, and neither is
+any cast with a positive `targetDistance`, however small: a standoff is a gap
+by request.
 
 A detected impact still goes unconsumed when its gap exceeds that cap or the
 pair has no response route, as for a glome and a general vertex polytope.
@@ -306,11 +312,17 @@ CCD does not protect that pair while it advances. For rotating
 hyperbox/hyperbox and hyperbox/hyperplane pairs, the pipeline then checks the
 segment it actually advances. The check is read-only. The signed distance
 changes no faster than the sum of each moving side's
-`RigidTrajectory4.pointSpeedBound` at its bounding radius, and SAT and plane
-distances are exact while overlapping. Interval bisection therefore either
-certifies that the depth never exceeds its depth at the segment start by more
-than the solver's `penetrationSlop`, or finds a deeper pose, or spends
-`remainderCheckEvaluations` (default 1024). The last two list the pair in
+`RigidTrajectory4.pointSpeedBound` at its bounding radius. The check computes
+it strictly: box SAT with a zero contact tolerance, whatever the routes'
+`hyperboxContactOptions` or `mixedContactOptions` say, and the exact plane
+distance. Both are exact while overlapping, and each value is lowered by the
+same rounding envelope. A route tolerance of 0.3, for example, still lets the
+solver treat a 0.26 m overlap as touching, but the check sees the 0.26 m.
+Interval bisection therefore either certifies that the depth never exceeds its
+depth at the segment start by more than the solver's `penetrationSlop`, or
+finds a deeper pose, or spends `remainderCheckEvaluations` (default 1024). Every
+evaluation counts, the two at the segment's ends included, so a budget of 1
+never certifies. The last two outcomes list the pair in
 `uncertifiedRemainderPairIds` and make the substep `partial`. The check bounds
 growth during unprotected motion, not depth already present when the segment
 starts. It does not stop the motion, so a listed pair may well have

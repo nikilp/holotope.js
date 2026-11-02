@@ -780,11 +780,14 @@ manifold solver. Compact pairs are pruned by conservative swept AABBs, and each
 event scan retains broadphase diagnostics; the exhaustive provider remains the
 differential reference. Its result explicitly reports prescribed-motion and
 cast-uncertainty fallbacks, and lists in `unconsumedEventPairIds` every pair
-whose own event solve did not respond. A rotating hyperbox event whose measured
-gap is within `min(castOptions.distanceTolerance, contactBridgeGap)` (default
-`1e-8`) is solved as a zero-depth touching contact, so it responds. A rotating
-hyperbox pair that CCD skips because it starts inside its contact band gets a
-read-only certified check of the motion it advances. If the check cannot
+whose own event solve did not respond. A rotating hyperbox event whose gap is
+bounded from above, by clamped witness points plus a rounding envelope, within
+`min(castOptions.distanceTolerance, contactBridgeGap)` (default `1e-8`) is
+solved as a zero-depth touching contact, so it responds. A cast with a positive
+`targetDistance` is never bridged. A rotating hyperbox pair that CCD skips
+because it starts inside its contact band gets a read-only certified check of
+the motion it advances, with strict geometry independent of the routes' contact
+tolerances; every evaluation counts against the budget. If the check cannot
 certify that the pair goes no deeper than the solver's `penetrationSlop`
 within `remainderCheckEvaluations`, the pair is listed in
 `uncertifiedRemainderPairIds`. Any of these makes the substep `partial`.

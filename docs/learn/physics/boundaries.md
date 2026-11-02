@@ -145,6 +145,11 @@ The test suite pins:
   rotating pair (hyperbox/hyperbox spin and throw), list an exhausted
   evaluation budget without changing the motion, and leave glome pairs
   unchecked;
+- that certificate's strict geometry under a loose route contact tolerance
+  (0.3), its endpoint evaluations counted against the budget, no bridge for a
+  `targetDistance` as small as 1e-11, and a diagonal corner gap bridged only
+  when its clamped-witness upper bound, plus the rounding envelope, fits the
+  cap;
 - pose-pair trajectory/rate differentials, absolute kinematic suffix plans,
   continuous segment chaining and overrun refusal, local compact-collider pose
   synchronization, discrete substep advancement, translating and pure-spin
