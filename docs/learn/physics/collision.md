@@ -287,21 +287,48 @@ event that the event solve would see as separated, the pipeline bounds the
 real gap from above at the event pose. For two boxes it uses the distance
 between GJK's witness points after clamping each into its own box: any pair of
 points of the two boxes is at least as far apart as the boxes. For a box and a
-plane it uses the exact support distance. Each bound adds a declared rounding
-envelope of 64 machine epsilons times the coordinate magnitude involved. The
-cast's own reported distance, the SAT separation (a lower bound) and GJK's
-tolerance-rounded distance never decide. If the upper bound is at most
-`min(castOptions.distanceTolerance, contactBridgeGap)` (`contactBridgeGap`
-defaults to `1e-8`, the box manifold's own vertex merge band), the pair is
-admitted to that solve and treated as touching at its measured separation.
-Otherwise it is refused, including when the cap is too small for the bound to
-resolve. Far from the origin the envelope grows, and at about `1e6` world units
-it exceeds the default cap, so no contact is bridged there. The contact lies on
-the real separating axis with zero depth, and its anchors keep the gap. A zero-depth contact gets no positional bias, so with restitution at
-most 1 its normal impulse cannot add energy. Other contacts in the same solve
-that carry Baumgarte bias can. Larger gaps are never bridged, and neither is
-any cast with a positive `targetDistance`, however small: a standoff is a gap
-by request.
+plane it uses the exact support distance. The cast's own reported distance,
+the SAT separation (a lower bound) and GJK's tolerance-rounded distance never
+decide.
+
+Each bound adds a declared rounding envelope, `64 * Number.EPSILON * max(1, M)`.
+`M` is the combined magnitude of the two shapes at the event pose: for each box,
+the norm of its world centre plus the sum of its four half extents, and for a
+plane, the absolute value of its offset. It is not a world radius. A large box
+near the origin raises `M` just as a small box far from it does. The pair is
+admitted to that solve, and treated as touching at its measured separation,
+only if
+
+```text
+gap bound + 64 * Number.EPSILON * max(1, M) <= min(castOptions.distanceTolerance, contactBridgeGap)
+```
+
+Otherwise it is refused, including when the effective cap is too small for the
+bound to resolve. Here `gap bound` is the upper bound above. `contactBridgeGap`
+defaults to `1e-8`, the box manifold's own vertex merge band, and
+`castOptions.distanceTolerance` defaults to `1e-12`, so with every default the
+effective cap is `1e-12`. The bridge therefore depends on the effective cap and
+on `M`, not on the default `contactBridgeGap` alone. Bridging stops wherever the
+envelope no longer fits in the cap left over after the gap.
+
+As a rough guide, assuming a gap much smaller than the cap, `M` can reach
+about `cap / (64 * Number.EPSILON)`, roughly `7e13 * cap`. That is about 70
+with every default, and correspondingly more for wider caps. One
+measured case moved the spinning floor box of the tests, together with its
+floor, by `(1, -3, 2, 4)` times a scale. A tuned band of `1e-10` still bridged
+at scale `1e2` but not at `1e3`, and a band of `1e-8` bridged at `1e4` but not
+at `1e6`. A refused event stays unconsumed and its substep `partial`. These
+figures are examples, not bounds for other shapes or poses, and the bridge is
+not translation-invariant.
+The envelope is a declared allowance for rounding, not a formal floating-point
+proof.
+
+The contact lies on the real separating axis with zero depth, and its anchors
+keep the gap. A zero-depth contact gets no positional bias, so with
+restitution at most 1 its normal impulse cannot add energy. Other contacts in
+the same solve that carry Baumgarte bias can. Larger gaps are never bridged,
+and neither is any cast with a positive `targetDistance`, however small: a
+standoff is a gap by request.
 
 A detected impact still goes unconsumed when its gap exceeds that cap or the
 pair has no response route, as for a glome and a general vertex polytope.
