@@ -264,11 +264,101 @@ the selected cast and actual pose advance consume those same plans. After
 response changes dynamic momentum, only the remainder is replanned; prescribed
 motion continues on its authored path. Ordinary `stepWorld()` advances the same
 kinematic bodies once per discrete substep. The continuous result is `partial`
-whenever velocity-only prescribed motion or an indeterminate cast falls back;
-an exhausted event budget reports the unadvanced remainder. Centered glomes
-use the exact analytic linear lane. Supported dynamic and kinematic hyperboxes,
-polytopes, and offset glomes use rigid casts, and the legacy angular-fallback
-list remains empty for those trajectories.
+whenever velocity-only prescribed motion or an indeterminate cast falls back,
+when a recorded event was not consumed, or when an unprotected rotating
+hyperbox remainder could not be certified; an exhausted event budget reports
+the unadvanced remainder and takes precedence. A `partial` substep still
+advances its full interval exactly as it would otherwise: nothing is halted,
+retried or rewound.
+
+An event is consumed when its own pair responds in the solve at the event
+pose: `event.solve.pairs` contains `event.pairId` with `responded === true`.
+Another pair's contact in that solve does not count, and a later response does
+not clear an earlier miss. Each pair with an unconsumed event is listed once in
+the substep's sorted `unconsumedEventPairIds`. This is reporting only. Poses,
+velocities and impulses are exactly what they would be without it, so an
+unconsumed pair can still pass through within the substep; `responded` means
+a response route produced constraints, not that penetration was prevented.
+
+A rotating cast stops anywhere within its `distanceTolerance` band, while the
+exact hyperbox routes call a pair touching only within their own contact
+tolerance (`1e-12` by default). For a hyperbox/hyperbox or hyperbox/hyperplane
+event that the event solve would see as separated, the pipeline bounds the
+real gap from above at the event pose. For two boxes it uses the distance
+between GJK's witness points after clamping each into its own box: any pair of
+points of the two boxes is at least as far apart as the boxes. For a box and a
+plane it uses the exact support distance. The cast's own reported distance,
+the SAT separation (a lower bound) and GJK's tolerance-rounded distance never
+decide.
+
+Each bound adds a declared rounding envelope, `64 * Number.EPSILON * max(1, M)`.
+`M` is the combined magnitude of the two shapes at the event pose: for each box,
+the norm of its world centre plus the sum of its four half extents, and for a
+plane, the absolute value of its offset. It is not a world radius. A large box
+near the origin raises `M` just as a small box far from it does. The pair is
+admitted to that solve, and treated as touching at its measured separation,
+only if
+
+```text
+gap bound + 64 * Number.EPSILON * max(1, M) <= min(castOptions.distanceTolerance, contactBridgeGap)
+```
+
+Otherwise it is refused, including when the effective cap is too small for the
+bound to resolve. Here `gap bound` is the upper bound above. `contactBridgeGap`
+defaults to `1e-8`, the box manifold's own vertex merge band, and
+`castOptions.distanceTolerance` defaults to `1e-12`, so with every default the
+effective cap is `1e-12`. The bridge therefore depends on the effective cap and
+on `M`, not on the default `contactBridgeGap` alone. Bridging stops wherever the
+envelope no longer fits in the cap left over after the gap.
+
+As a rough guide, assuming a gap much smaller than the cap, `M` can reach
+about `cap / (64 * Number.EPSILON)`, roughly `7e13 * cap`. That is about 70
+with every default, and correspondingly more for wider caps. One
+measured case moved the spinning floor box of the tests, together with its
+floor, by `(1, -3, 2, 4)` times a scale. A tuned band of `1e-10` still bridged
+at scale `1e2` but not at `1e3`, and a band of `1e-8` bridged at `1e4` but not
+at `1e6`. A refused event stays unconsumed and its substep `partial`. These
+figures are examples, not bounds for other shapes or poses, and the bridge is
+not translation-invariant.
+The envelope is a declared allowance for rounding, not a formal floating-point
+proof.
+
+The contact lies on the real separating axis with zero depth, and its anchors
+keep the gap. A zero-depth contact gets no positional bias, so with
+restitution at most 1 its normal impulse cannot add energy. Other contacts in
+the same solve that carry Baumgarte bias can. Larger gaps are never bridged,
+and neither is any cast with a positive `targetDistance`, however small: a
+standoff is a gap by request.
+
+A detected impact still goes unconsumed when its gap exceeds that cap or the
+pair has no response route, as for a glome and a general vertex polytope.
+
+Whether or not an event was consumed, the follow-up scan skips a pair that
+starts inside its contact band (an initial overlap or a zero-time impact), so
+CCD does not protect that pair while it advances. For rotating
+hyperbox/hyperbox and hyperbox/hyperplane pairs, the pipeline then checks the
+segment it actually advances. The check is read-only. The signed distance
+changes no faster than the sum of each moving side's
+`RigidTrajectory4.pointSpeedBound` at its bounding radius. The check computes
+it strictly: box SAT with a zero contact tolerance, whatever the routes'
+`hyperboxContactOptions` or `mixedContactOptions` say, and the exact plane
+distance. Both are exact while overlapping, and each value is lowered by the
+same rounding envelope. A route tolerance of 0.3, for example, still lets the
+solver treat a 0.26 m overlap as touching, but the check sees the 0.26 m.
+Interval bisection therefore either certifies that the depth never exceeds its
+depth at the segment start by more than the solver's `penetrationSlop`, or
+finds a deeper pose, or spends `remainderCheckEvaluations` (default 1024). Every
+evaluation counts, the two at the segment's ends included, so a budget of 1
+never certifies. The last two outcomes list the pair in
+`uncertifiedRemainderPairIds` and make the substep `partial`. The check bounds
+growth during unprotected motion, not depth already present when the segment
+starts. It does not stop the motion, so a listed pair may well have
+penetrated. Glome, polytope and non-rotating pairs are not checked, and
+neither are kinematic velocity-only fallbacks, which are already reported.
+
+Centered glomes use the exact analytic linear lane. Supported dynamic and
+kinematic hyperboxes, polytopes, and offset glomes use rigid casts, and the
+legacy angular-fallback list remains empty for those trajectories.
 
 Compact candidates are pruned with swept axis-aligned bounds. For a starting
 box `[min,max]` and complete translation `d`, `sweptBoundsN()` takes the hull of

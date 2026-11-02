@@ -1,8 +1,10 @@
 import {
   BivectorN,
+  MatN,
   Rotor4,
   TransformN,
   VecN,
+  create24Cell,
   createHypercube
 } from '@holotope/core';
 import { describe, expect, it } from 'vitest';
@@ -134,6 +136,8 @@ describe('mixed ContactPipeline4', () => {
     expect(value.position.data[1]).toBeCloseTo(1, 10);
     expect(value.linearVelocity.data[1]).toBeCloseTo(0, 10);
     expect(result.final.contactPairs).toBe(1);
+    expect(result.substeps[0]!.unconsumedEventPairIds).toEqual([]);
+    expect(result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
   });
 
   it('resolves a fast compact/compact impact before either discrete endpoint', () => {
@@ -157,6 +161,8 @@ describe('mixed ContactPipeline4', () => {
     expect(result.substeps[0]!.events[0]!.cast.kind).toBe('convex');
     expect(value.position.data[0]).toBeCloseTo(-2, 9);
     expect(value.linearVelocity.data[0]).toBeCloseTo(0, 9);
+    expect(result.substeps[0]!.unconsumedEventPairIds).toEqual([]);
+    expect(result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
   });
 
   it('matches the exhaustive CCD lane while rejecting distant swept pairs', () => {
@@ -244,12 +250,14 @@ describe('mixed ContactPipeline4', () => {
     expect(result.substeps[0]!.events).toHaveLength(1);
     expect(result.substeps[0]!.events[0]!.solve.constraintCount).toBe(8);
     expect(result.substeps[0]!.angularFallbackPairIds).toEqual([]);
+    expect(result.substeps[0]!.unconsumedEventPairIds).toEqual([]);
+    expect(result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
     expect(value.position.data[1]).toBeCloseTo(1, 6);
     expect(Math.abs(value.linearVelocity.data[1]!)).toBeLessThan(1e-5);
     expect(result.final.pairs[0]!.narrowphase.kind).toBe('deep-manifold');
   });
 
-  it('catches rotational tunneling and retains a bounded impact-event limit', () => {
+  it('consumes a rotational floor impact within the contact bridge, certifies the remainder and retains a bounded impact-event limit', () => {
     const spinning = body([0, 0, 0, 1]);
     spinning.setAngularVelocityWorld(
       new BivectorN(4, [0, 0, Math.PI, 0, 0, 0])
@@ -283,8 +291,24 @@ describe('mixed ContactPipeline4', () => {
     expect(rotational.substeps[0]!.events[0]!.time).toBeGreaterThan(0);
     expect(rotational.substeps[0]!.events[0]!.time).toBeLessThan(0.5);
     expect(rotational.substeps[0]!.angularFallbackPairIds).toEqual([]);
+    // The rigid cast stops 3.5e-11 above the floor, inside its 1e-10 band but
+    // outside the box/plane route's 1e-12 tolerance. The measured gap is within
+    // the bridge cap min(1e-10, 1e-8), so the event solve treats the corner as
+    // touching and it responds. The zero-time follow-up is skipped, and the
+    // certified remainder check shows the receding box never sinks into the
+    // floor, so the substep is complete. Without the bridge (see the
+    // `contactBridgeGap: 0` controls) the box swept 0.51 m through the floor.
+    const floorPair = contactPairId4('body', 'floor');
+    expect(
+      rotational.substeps[0]!.events[0]!.solve.pairs.find(({ id }) => id === floorPair)
+        ?.responded
+    ).toBe(true);
+    expect(rotational.substeps[0]!.unconsumedEventPairIds).toEqual([]);
+    expect(rotational.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
+    expect(rotational.substeps[0]!.indeterminatePairIds).toEqual([]);
     expect(rotational.status).toBe('complete');
-    expect(spinning.position.data[3]).toBeGreaterThan(0);
+    expect(spinning.linearVelocity.data[3]).toBeGreaterThan(1);
+    expect(spinning.position.data[3]).toBeGreaterThan(2);
 
     const projectile = body([0, 0, 0, 0], [100, 0, 0, 0]);
     const corridorWorld = new PhysicsWorld4({ gravity: [0, 0, 0, 0] })
@@ -309,12 +333,15 @@ describe('mixed ContactPipeline4', () => {
       maxEventsPerSubstep: 1
     });
     expect(limited.status).toBe('event-limit');
+    expect(limited.substeps[0]!.status).toBe('event-limit');
+    expect(limited.substeps[0]!.unconsumedEventPairIds).toEqual([]);
+    expect(limited.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
     expect(limited.substeps[0]!.events).toHaveLength(1);
     expect(limited.substeps[0]!.remainingDt).toBeGreaterThan(0);
     expect(limited.substeps[0]!.advancedDt).toBeCloseTo(0.015, 10);
   });
 
-  it('catches a pure-spin compact pair between separated endpoint poses', () => {
+  it('consumes a pure-spin compact impact and reports the deepening remainder as uncertified', () => {
     const spinning = body([1, 0, 0, 0]);
     spinning.setAngularVelocityWorld(
       new BivectorN(4, [Math.PI, 0, 0, 0, 0, 0])
@@ -344,7 +371,505 @@ describe('mixed ContactPipeline4', () => {
     expect(result.substeps[0]!.events[0]!.time).toBeGreaterThan(0);
     expect(result.substeps[0]!.events[0]!.time).toBeLessThan(0.5);
     expect(result.substeps[0]!.angularFallbackPairIds).toEqual([]);
-    expect(spinning.position.data[0]).toBeGreaterThan(0);
+    // The event pose is 4.3e-11 apart, within the bridge cap, so the event
+    // responds. The arm keeps turning, the follow-up cast starts inside its
+    // band (initial overlap) and is skipped, and the arm then sweeps about
+    // 0.26 m into the obstacle within the same substep. The certified
+    // remainder check proves that depth, so the pair is listed and the step is
+    // partial. The motion is not stopped or rewound.
+    const obstaclePair = contactPairId4('moving', 'obstacle');
+    expect(
+      result.substeps[0]!.events[0]!.solve.pairs.find(({ id }) => id === obstaclePair)?.responded
+    ).toBe(true);
+    expect(result.substeps[0]!.unconsumedEventPairIds).toEqual([]);
+    expect(result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([obstaclePair]);
+    expect(result.substeps[0]!.indeterminatePairIds).toEqual([]);
+    expect(result.substeps[0]!.advancedDt).toBe(1);
+    expect(result.status).toBe('partial');
+    expect(spinning.linearVelocity.data[0]).toBeGreaterThan(0);
+  });
+
+  describe('continuous event consumption is judged per pair', () => {
+    const planeInertia = (half: readonly number[], mass: number): number[] =>
+      [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]].map(
+        ([i, j]) => (mass * (half[i!]! ** 2 + half[j!]! ** 2)) / 3
+      );
+    const projectileHalf = [0.3, 0.15, 0.15, 0.15];
+    const targetHalf = [0.05, 0.5, 0.5, 0.5];
+    const material = { friction: 0.3, restitution: 0.3 };
+    const tuned = { castOptions: { maxIterations: 96, distanceTolerance: 1e-10 } };
+    // Bridge off: the original unconsumed rotational events, kept as controls.
+    const unbridged = { ...tuned, contactBridgeGap: 0 };
+    const projectileTarget = contactPairId4('p', 't');
+
+    /**
+     * A 0.6 m hyperbox thrown at 40 m/s along w with an off-centre impulse
+     * (about 267 rad/s in the yw plane) at a 0.1 m-thick dynamic slab at w = 3.
+     */
+    function spinningThrow(extra?: (world: PhysicsWorld4, pipeline: ContactPipeline4) => void) {
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
+      const projectile = new RigidBody4({ mass: 1, inertiaDiagonal: planeInertia(projectileHalf, 1) });
+      const target = new RigidBody4({
+        mass: 3,
+        inertiaDiagonal: planeInertia(targetHalf, 3),
+        position: [0, 0, 0, 3],
+        // Body x (the thin axis) along world w.
+        rotation: Rotor4.fromMatrix(
+          new MatN(4, [0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 1, 0, 0, 0]),
+          1e-9
+        )
+      });
+      world.addBody(projectile).addBody(target);
+      const pipeline = new ContactPipeline4()
+        .addCollider(new HyperboxCollider4({ id: 'p', halfExtents: projectileHalf, participant: projectile, material }))
+        .addCollider(new HyperboxCollider4({ id: 't', halfExtents: targetHalf, participant: target, material }));
+      extra?.(world, pipeline);
+      projectile.applyImpulseAtWorldPoint([0, 0, 0, 40], [0, 0.1, 0, 0]);
+      return { world, pipeline, projectile, target };
+    }
+
+    const ownPairResponded = (
+      event: { readonly pairId: string; readonly solve: { readonly pairs: readonly { readonly id: string; readonly responded: boolean }[] } }
+    ) => event.solve.pairs.find(({ id }) => id === event.pairId)?.responded;
+
+    it('consumes the spinning throw at its 9.5e-11 gap and reports the remainder it cannot certify', () => {
+      const { world, pipeline, projectile, target } = spinningThrow();
+      const steps = Array.from({ length: 8 }, () =>
+        pipeline.stepWorldContinuous(world, 1 / 60, 1, tuned)
+      );
+      for (const step of steps.slice(0, 4)) {
+        expect(step.status).toBe('complete');
+        expect(step.substeps[0]!.events).toEqual([]);
+      }
+      const substep = steps[4]!.substeps[0]!;
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([projectileTarget]);
+      expect(ownPairResponded(substep.events[0]!)).toBe(true);
+      expect(substep.unconsumedEventPairIds).toEqual([]);
+      // About 4 rad of spin per step outruns the single event solve: the
+      // projectile grinds 0.06, 0.18 and 0.24 m into the slab in steps 4-6.
+      for (const index of [4, 5, 6]) {
+        expect(steps[index]!.substeps[0]!.uncertifiedRemainderPairIds).toEqual([projectileTarget]);
+        expect(steps[index]!.status).toBe('partial');
+      }
+      // Step 7 starts 0.13 m deep but never gets deeper: the certificate bounds
+      // growth during unprotected motion, not depth already present.
+      expect(steps[7]!.status).toBe('complete');
+      expect(target.linearVelocity.data[3]).toBeGreaterThan(0);
+      expect(projectile.linearVelocity.data[3]).toBeLessThan(40);
+    });
+
+    it('reports a positive-time event whose own pair gets no patch when the bridge is off, including the initial-overlap follow-up', () => {
+      const { world, pipeline, projectile, target } = spinningThrow();
+      const steps = Array.from({ length: 6 }, () =>
+        pipeline.stepWorldContinuous(world, 1 / 60, 1, unbridged)
+      );
+      for (const step of steps.slice(0, 4)) {
+        expect(step.status).toBe('complete');
+        expect(step.substeps[0]!.events).toEqual([]);
+      }
+      const substep = steps[4]!.substeps[0]!;
+      expect(substep.events).toHaveLength(1);
+      expect(substep.events[0]!.pairId).toBe(projectileTarget);
+      expect(substep.events[0]!.cast.status).toBe('impact');
+      expect(substep.events[0]!.time).toBeGreaterThan(0);
+      expect(ownPairResponded(substep.events[0]!)).toBe(false);
+      expect(substep.indeterminatePairIds).toEqual([]);
+      expect(substep.unconsumedEventPairIds).toEqual([projectileTarget]);
+      // The skipped follow-up is then proven to pass 0.25 m through the slab.
+      expect(substep.uncertifiedRemainderPairIds).toEqual([projectileTarget]);
+      expect(substep.status).toBe('partial');
+      expect(steps[4]!.status).toBe('partial');
+      expect(steps[5]!.status).toBe('complete');
+      // Unchanged physical outcome: no impulse, the slab never moves, and the
+      // projectile ends beyond it.
+      expect(Array.from(target.linearVelocity.data)).toEqual([0, 0, 0, 0]);
+      expect(target.position.data[3]).toBe(3);
+      expect(Array.from(projectile.linearVelocity.data)).toEqual([0, 0, 0, 40]);
+      expect(projectile.position.data[3]).toBeGreaterThan(3.4);
+    });
+
+    it('keeps the default-option indeterminate fallback partial with no unconsumed event', () => {
+      const { world, pipeline } = spinningThrow();
+      const steps = Array.from({ length: 6 }, () => pipeline.stepWorldContinuous(world, 1 / 60));
+      const substep = steps[4]!.substeps[0]!;
+      expect(substep.events).toEqual([]);
+      expect(substep.indeterminatePairIds).toEqual([projectileTarget]);
+      expect(substep.unconsumedEventPairIds).toEqual([]);
+      expect(substep.uncertifiedRemainderPairIds).toEqual([]);
+      expect(steps[4]!.status).toBe('partial');
+    });
+
+    it('does not let an unrelated responding pair satisfy the event pair', () => {
+      let pressed!: RigidBody4;
+      const { world, pipeline } = spinningThrow((w, p) => {
+        pressed = new RigidBody4({ mass: 1, inertiaDiagonal: new Array(6).fill(0.1), position: [19.7, 0, 0, 0] });
+        w.addBody(pressed);
+        p.addCollider(new GlomeCollider4({ id: 'u', radius: 0.5, participant: pressed, material: { friction: 0, restitution: 0 } }))
+          .addCollider(new HyperplaneContactCollider4({ id: 'wall', normal: [-1, 0, 0, 0], offset: -20, material: { friction: 0, restitution: 0 } }));
+      });
+      const steps = Array.from({ length: 5 }, () => {
+        pressed.applyForce([60, 0, 0, 0]);
+        return pipeline.stepWorldContinuous(world, 1 / 60, 1, unbridged);
+      });
+      const substep = steps[4]!.substeps[0]!;
+      const event = substep.events[0]!;
+      expect(event.pairId).toBe(projectileTarget);
+      // Global counts see the pressed glome's response; the event pair has none.
+      expect(event.solve.contactPairs).toBeGreaterThan(0);
+      expect(event.solve.respondingPairs).toBeGreaterThan(0);
+      expect(ownPairResponded(event)).toBe(false);
+      expect(substep.unconsumedEventPairIds).toEqual([projectileTarget]);
+      expect(substep.status).toBe('partial');
+    });
+
+    it('keeps an earlier unconsumed event listed after a later event responds', () => {
+      const { world, pipeline } = spinningThrow((w, p) => {
+        const falling = new RigidBody4({
+          mass: 1,
+          inertiaDiagonal: new Array(6).fill(0.1),
+          position: [30, -100 + 0.5 + 0.45, 0, 0],
+          linearVelocity: [0, -6, 0, 0]
+        });
+        w.addBody(falling);
+        p.addCollider(new GlomeCollider4({ id: 'g', radius: 0.5, participant: falling, material: { friction: 0, restitution: 0 } }))
+          .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 1, 0, 0], offset: -100, material: { friction: 0, restitution: 0 } }));
+      });
+      const steps = Array.from({ length: 5 }, () => pipeline.stepWorldContinuous(world, 1 / 60, 1, unbridged));
+      const substep = steps[4]!.substeps[0]!;
+      const floorPair = contactPairId4('g', 'floor');
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([projectileTarget, floorPair]);
+      expect(ownPairResponded(substep.events[0]!)).toBe(false);
+      expect(ownPairResponded(substep.events[1]!)).toBe(true);
+      expect(substep.unconsumedEventPairIds).toEqual([projectileTarget]);
+      expect(substep.status).toBe('partial');
+    });
+
+    it('lists an event pair that is absent from its own event solve', () => {
+      // A cast band (1e-6) wider than the solve's broadphase padding (1e-9 by
+      // default) stops the cast where the solve's AABBs no longer overlap, so
+      // the event solve never dispatches the pair at all.
+      const { world, pipeline, target } = spinningThrow();
+      const wideBand = { castOptions: { maxIterations: 96, distanceTolerance: 1e-6 } };
+      const steps = Array.from({ length: 6 }, () => pipeline.stepWorldContinuous(world, 1 / 60, 1, wideBand));
+      const withEvents = steps.flatMap((step, index) => (step.substeps[0]!.events.length > 0 ? [index] : []));
+      expect(withEvents).toEqual([4]);
+      const substep = steps[4]!.substeps[0]!;
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([projectileTarget]);
+      expect(substep.events[0]!.solve.pairs.find(({ id }) => id === projectileTarget)).toBeUndefined();
+      expect(substep.unconsumedEventPairIds).toEqual([projectileTarget]);
+      expect(substep.uncertifiedRemainderPairIds).toEqual([projectileTarget]);
+      expect(substep.indeterminatePairIds).toEqual([]);
+      expect(substep.status).toBe('partial');
+      expect(Array.from(target.linearVelocity.data)).toEqual([0, 0, 0, 0]);
+    });
+
+    it('bridges the 9.2e-7 gap only when contactBridgeGap admits it', () => {
+      const wideBand = (contactBridgeGap: number) => ({
+        castOptions: { maxIterations: 96, distanceTolerance: 1e-6 },
+        contactBridgeGap
+      });
+      const run = (cap: number) => {
+        const { world, pipeline, target } = spinningThrow();
+        const steps = Array.from({ length: 5 }, () => pipeline.stepWorldContinuous(world, 1 / 60, 1, wideBand(cap)));
+        return { substep: steps[4]!.substeps[0]!, target };
+      };
+      const admitted = run(1e-6);
+      expect(admitted.substep.events[0]!.solve.pairs.find(({ id }) => id === projectileTarget)?.responded).toBe(true);
+      expect(admitted.substep.unconsumedEventPairIds).toEqual([]);
+      expect(admitted.substep.uncertifiedRemainderPairIds).toEqual([projectileTarget]);
+      expect(admitted.target.linearVelocity.data[3]).toBeGreaterThan(0);
+      const refused = run(9e-7);
+      expect(refused.substep.events[0]!.solve.pairs.find(({ id }) => id === projectileTarget)).toBeUndefined();
+      expect(refused.substep.unconsumedEventPairIds).toEqual([projectileTarget]);
+      expect(Array.from(refused.target.linearVelocity.data)).toEqual([0, 0, 0, 0]);
+    });
+
+    it('applies no impulse at a centimetre gap from a loose cast tolerance or a target distance', () => {
+      // Rotating conservative advancement stops anywhere in a 5 cm band. The
+      // measured gaps (about 3.5 cm box/box, 1.9 cm box/plane, 5 cm standoff)
+      // exceed the 1e-8 cap, so nothing is bridged and nothing responds.
+      const loose = { castOptions: { maxIterations: 96, distanceTolerance: 0.05 } };
+      const box = spinningThrow();
+      const boxSteps = Array.from({ length: 5 }, () => box.pipeline.stepWorldContinuous(box.world, 1 / 60, 1, loose));
+      const boxSub = boxSteps[4]!.substeps[0]!;
+      expect(boxSub.events.map(({ pairId }) => pairId)).toEqual([projectileTarget]);
+      expect(boxSub.unconsumedEventPairIds).toEqual([projectileTarget]);
+      expect(boxSub.status).toBe('partial');
+      expect(Array.from(box.target.linearVelocity.data)).toEqual([0, 0, 0, 0]);
+      expect(Array.from(box.projectile.linearVelocity.data)).toEqual([0, 0, 0, 40]);
+      for (const options of [loose, { castOptions: { ...tuned.castOptions, targetDistance: 0.05 } }]) {
+        const arm = body([0, 0, 0, 1]);
+        arm.setAngularVelocityWorld(new BivectorN(4, [0, 0, Math.PI, 0, 0, 0]));
+        const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(arm);
+        const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } })
+          .addCollider(new HyperboxCollider4({ id: 'body', halfExtents: [1.5, 0.2, 0.2, 0.2], participant: arm, material: { friction: 0 } }))
+          .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 0, 0, 1], material: { friction: 0 } }));
+        const substep = pipeline.stepWorldContinuous(world, 1, 1, options).substeps[0]!;
+        const floorPair = contactPairId4('body', 'floor');
+        expect(substep.events.map(ownPairResponded)).toEqual([false]);
+        expect(substep.unconsumedEventPairIds).toEqual([floorPair]);
+        expect(substep.uncertifiedRemainderPairIds).toEqual([floorPair]);
+        expect(Array.from(arm.linearVelocity.data)).toEqual([0, 0, 0, 0]);
+      }
+    });
+
+    /** The :252 box at twice the spin dips into its floor twice in one substep. */
+    function doubleDip(maxEventsPerSubstep?: number) {
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
+      const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } });
+      const box = body([0, 0, 0, 1]);
+      box.setAngularVelocityWorld(new BivectorN(4, [0, 0, 2 * Math.PI, 0, 0, 0]));
+      // An unrelated glome meets a fixed glome at t = 0.5, between the dips.
+      const glome = body([24, 0, 0, 5], [10, 0, 0, 0]);
+      world.addBody(box).addBody(glome);
+      pipeline
+        .addCollider(new HyperboxCollider4({ id: 'body', halfExtents: [1.5, 0.2, 0.2, 0.2], participant: box, material: { friction: 0 } }))
+        .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 0, 0, 1], material: { friction: 0 } }))
+        .addCollider(dynamicGlome('g', glome, { radius: 0.5 }))
+        .addCollider(new GlomeCollider4({ id: 'h', center: [30, 0, 0, 5], radius: 0.5, material: { friction: 0 } }));
+      return pipeline.stepWorldContinuous(world, 1, 1, {
+        ...unbridged,
+        ...(maxEventsPerSubstep === undefined ? {} : { maxEventsPerSubstep })
+      });
+    }
+
+    it('lists a pair once when several of its events go unconsumed around a responding event', () => {
+      const floorPair = contactPairId4('body', 'floor');
+      const glomePair = contactPairId4('g', 'h');
+      const substep = doubleDip().substeps[0]!;
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([floorPair, glomePair, floorPair]);
+      expect(substep.events.map(ownPairResponded)).toEqual([false, true, false]);
+      expect(substep.unconsumedEventPairIds).toEqual([floorPair]);
+      expect(substep.status).toBe('partial');
+    });
+
+    it('keeps event-limit precedence while reporting the unconsumed pair', () => {
+      const floorPair = contactPairId4('body', 'floor');
+      const result = doubleDip(1);
+      const substep = result.substeps[0]!;
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([floorPair]);
+      expect(substep.unconsumedEventPairIds).toEqual([floorPair]);
+      expect(substep.status).toBe('event-limit');
+      expect(result.status).toBe('event-limit');
+      expect(substep.remainingDt).toBeGreaterThan(0);
+    });
+
+    it('sorts unconsumed pairs by id rather than by event order', () => {
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
+      const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } });
+      const fast = body([0, -10, 0, 1]);
+      fast.setAngularVelocityWorld(new BivectorN(4, [0, 0, Math.PI, 0, 0, 0]));
+      const slow = body([0, 10, 0, 1]);
+      slow.setAngularVelocityWorld(new BivectorN(4, [0, 0, Math.PI / 2, 0, 0, 0]));
+      world.addBody(fast).addBody(slow);
+      pipeline
+        .addCollider(new HyperboxCollider4({ id: 'zz', halfExtents: [1.5, 0.2, 0.2, 0.2], participant: fast, material: { friction: 0 } }))
+        .addCollider(new HyperboxCollider4({ id: 'aa', halfExtents: [1.5, 0.2, 0.2, 0.2], participant: slow, material: { friction: 0 } }))
+        .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 0, 0, 1], material: { friction: 0 } }));
+      const substep = pipeline.stepWorldContinuous(world, 1, 1, unbridged).substeps[0]!;
+      const zzFloor = contactPairId4('zz', 'floor');
+      const aaFloor = contactPairId4('aa', 'floor');
+      // The faster box's event comes first, but its pair id sorts last.
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([zzFloor, aaFloor]);
+      expect(substep.events.map(ownPairResponded)).toEqual([false, false]);
+      expect([zzFloor, aaFloor].sort()).toEqual([aaFloor, zzFloor]);
+      expect(substep.unconsumedEventPairIds).toEqual([aaFloor, zzFloor]);
+      expect(substep.status).toBe('partial');
+    });
+
+    it('reports the glome/general-polytope event that has no response route', () => {
+      const glome = new RigidBody4({
+        mass: 1,
+        inertiaDiagonal: new Array(6).fill(0.05),
+        position: [-1.5, 0, 0, 0.05],
+        linearVelocity: [2, 0, 0, 0]
+      });
+      const hull = new RigidBody4({ mass: 1, inertiaDiagonal: new Array(6).fill(0.05) });
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(glome).addBody(hull);
+      const pipeline = new ContactPipeline4()
+        .addCollider(new GlomeCollider4({ id: 'a', radius: 0.4, participant: glome, material }))
+        .addCollider(new PolytopeCollider4({
+          id: 'b',
+          source: ConvexHullSupportShapeN.fromCellComplex(create24Cell({ radius: 0.4 })),
+          participant: hull,
+          material
+        }));
+      const steps = Array.from({ length: 26 }, () => pipeline.stepWorldContinuous(world, 1 / 60));
+      const pair = contactPairId4('a', 'b');
+      for (const step of steps.slice(0, 24)) expect(step.status).toBe('complete');
+      const substep = steps[24]!.substeps[0]!;
+      expect(substep.events.map(({ pairId }) => pairId)).toEqual([pair]);
+      expect(substep.events[0]!.solve.pairs[0]!.narrowphase.kind).toBe('penetration');
+      expect(substep.unconsumedEventPairIds).toEqual([pair]);
+      // Glome pairs are outside the remainder check.
+      expect(steps.every((step) => step.substeps[0]!.uncertifiedRemainderPairIds.length === 0)).toBe(true);
+      expect(substep.status).toBe('partial');
+      // No route, no impulse: the glome keeps its velocity into the hull.
+      expect(Array.from(glome.linearVelocity.data)).toEqual([2, 0, 0, 0]);
+      expect(Array.from(hull.linearVelocity.data)).toEqual([0, 0, 0, 0]);
+    });
+
+    /** The rotational floor box, optionally scaled and with the floor along x. */
+    function floorArm(o: { scale?: number; xFloor?: boolean; evaluations?: number } = {}) {
+      const scale = o.scale ?? 1;
+      const half = o.xFloor ? [0.2, 0.2, 0.2, 1.5] : [1.5 * scale, 0.2 * scale, 0.2 * scale, 0.2 * scale];
+      const arm = new RigidBody4({
+        mass: 1,
+        inertiaDiagonal: new Float64Array(6).fill(scale * scale),
+        position: o.xFloor ? [1, 0, 0, 0] : [0, 0, 0, scale]
+      });
+      arm.setAngularVelocityWorld(new BivectorN(4, [0, 0, Math.PI, 0, 0, 0]));
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(arm);
+      const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } })
+        .addCollider(new HyperboxCollider4({ id: 'body', halfExtents: half, participant: arm, material: { friction: 0 } }))
+        .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: o.xFloor ? [1, 0, 0, 0] : [0, 0, 0, 1], material: { friction: 0 } }));
+      const result = pipeline.stepWorldContinuous(world, 1, 1, {
+        ...tuned,
+        ...(o.evaluations === undefined ? {} : { remainderCheckEvaluations: o.evaluations })
+      });
+      return { arm, result };
+    }
+
+    it('certifies the bridged floor rebound at ten times the scale and with the floor along x', () => {
+      for (const { scale, xFloor, axis } of [{ scale: 10, xFloor: false, axis: 3 }, { scale: 1, xFloor: true, axis: 0 }]) {
+        const { arm, result } = floorArm({ scale, xFloor });
+        const substep = result.substeps[0]!;
+        expect(substep.events.map(ownPairResponded)).toEqual([true]);
+        expect(substep.unconsumedEventPairIds).toEqual([]);
+        expect(substep.uncertifiedRemainderPairIds).toEqual([]);
+        expect(result.status).toBe('complete');
+        expect(arm.linearVelocity.data[axis]).toBeGreaterThan(0);
+      }
+    });
+
+    it('reports an exhausted remainder budget without changing the motion', () => {
+      const floorPair = contactPairId4('body', 'floor');
+      const generous = floorArm();
+      const starved = floorArm({ evaluations: 2 });
+      expect(generous.result.status).toBe('complete');
+      expect(starved.result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([floorPair]);
+      expect(starved.result.status).toBe('partial');
+      // The check is read-only: identical poses and velocities either way.
+      expect(Array.from(starved.arm.position.data)).toEqual(Array.from(generous.arm.position.data));
+      expect(Array.from(starved.arm.linearVelocity.data)).toEqual(Array.from(generous.arm.linearVelocity.data));
+      expect(Array.from(starved.arm.angularMomentumWorld.coeffs)).toEqual(Array.from(generous.arm.angularMomentumWorld.coeffs));
+      expect(Array.from(starved.arm.rotation.left)).toEqual(Array.from(generous.arm.rotation.left));
+      expect(Array.from(starved.arm.rotation.right)).toEqual(Array.from(generous.arm.rotation.right));
+    });
+
+    it('certifies the remainder with strict geometry whatever the route contact tolerance', () => {
+      // A route contactTolerance of 0.3 reports any depth up to 0.3 m as
+      // "touching" at distance 0. The certificate must not inherit that: the
+      // arm still sweeps about 0.26 m into the obstacle after its event.
+      const obstaclePair = contactPairId4('moving', 'obstacle');
+      for (const hyperboxContactOptions of [{}, { contactTolerance: 0.3 }]) {
+        const spinning = body([1, 0, 0, 0]);
+        spinning.setAngularVelocityWorld(new BivectorN(4, [Math.PI, 0, 0, 0, 0, 0]));
+        const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(spinning);
+        const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 }, hyperboxContactOptions })
+          .addCollider(new HyperboxCollider4({ id: 'moving', halfExtents: [0.2, 1.5, 0.2, 0.2], participant: spinning, material: { friction: 0 } }))
+          .addCollider(new HyperboxCollider4({ id: 'obstacle', halfExtents: [0.1, 0.1, 0.1, 0.1], material: { friction: 0 } }));
+        const substep = pipeline.stepWorldContinuous(world, 1, 1, tuned).substeps[0]!;
+        // The configured route still decides the event's contact.
+        expect(substep.events.map(ownPairResponded)).toEqual([true]);
+        expect(substep.uncertifiedRemainderPairIds).toEqual([obstaclePair]);
+        expect(substep.status).toBe('partial');
+      }
+    });
+
+    it('never bridges a positive targetDistance, however small', () => {
+      const floorPair = contactPairId4('body', 'floor');
+      const run = (targetDistance: number) => {
+        const arm = body([0, 0, 0, 1]);
+        arm.setAngularVelocityWorld(new BivectorN(4, [0, 0, Math.PI, 0, 0, 0]));
+        const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(arm);
+        const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } })
+          .addCollider(new HyperboxCollider4({ id: 'body', halfExtents: [1.5, 0.2, 0.2, 0.2], participant: arm, material: { friction: 0 } }))
+          .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 0, 0, 1], material: { friction: 0 } }));
+        const substep = pipeline.stepWorldContinuous(world, 1, 1, {
+          castOptions: { ...tuned.castOptions, targetDistance }
+        }).substeps[0]!;
+        return { substep, arm };
+      };
+      // 1e-11 is below the default bridge cap, but a standoff is still a gap.
+      const standoff = run(1e-11);
+      expect(standoff.substep.events.map(ownPairResponded)).toEqual([false]);
+      expect(standoff.substep.unconsumedEventPairIds).toEqual([floorPair]);
+      expect(standoff.substep.status).toBe('partial');
+      expect(Array.from(standoff.arm.linearVelocity.data)).toEqual([0, 0, 0, 0]);
+      // Control: an explicit zero targetDistance bridges as the default does.
+      const zero = run(0);
+      expect(zero.substep.events.map(ownPairResponded)).toEqual([true]);
+      expect(zero.substep.status).toBe('complete');
+    });
+
+    it('counts every remainder evaluation, endpoints included, against the budget', () => {
+      // A box resting on the floor and turning slowly stays inside its contact
+      // band, so CCD skips it; its two endpoint distances alone certify it.
+      const floorPair = contactPairId4('body', 'floor');
+      const run = (remainderCheckEvaluations: number) => {
+        const resting = body([0, 0, 0, 0.2]);
+        resting.setAngularVelocityWorld(new BivectorN(4, [0, 0, 1e-3, 0, 0, 0]));
+        const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(resting);
+        const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } })
+          .addCollider(new HyperboxCollider4({ id: 'body', halfExtents: [0.2, 0.2, 0.2, 0.2], participant: resting, material: { friction: 0 } }))
+          .addCollider(new HyperplaneContactCollider4({ id: 'floor', normal: [0, 0, 0, 1], material: { friction: 0 } }));
+        const result = pipeline.stepWorldContinuous(world, 1 / 60, 1, { ...tuned, remainderCheckEvaluations });
+        return { result, resting };
+      };
+      const one = run(1);
+      const two = run(2);
+      expect(one.result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([floorPair]);
+      expect(one.result.status).toBe('partial');
+      expect(two.result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
+      expect(two.result.status).toBe('complete');
+      expect(Array.from(one.resting.position.data)).toEqual(Array.from(two.resting.position.data));
+      expect(Array.from(one.resting.rotation.left)).toEqual(Array.from(two.resting.rotation.left));
+    });
+
+    it('bridges a diagonal corner gap only when a witnessed upper bound fits the cap', () => {
+      // White-box: the event-pose decision for two corner-to-corner boxes whose
+      // true gap is 2 * delta. SAT reports only delta, and GJK's default
+      // tolerance reports zero at the smallest gap; neither may decide.
+      type Bridge = (
+        impact: { pairId: string; colliderA: HyperboxCollider4; colliderB: HyperboxCollider4; cast: { status: string; reason: string } },
+        options: { castOptions: { distanceTolerance: number }; contactBridgeGap: number }
+      ) => unknown;
+      const decide = (delta: number, cap: number): boolean => {
+        const a = new HyperboxCollider4({ id: 'a', halfExtents: [1, 1, 1, 1] });
+        const b = new HyperboxCollider4({
+          id: 'b',
+          halfExtents: [1, 1, 1, 1],
+          transform: new TransformN(4, Rotor4.identity(), new VecN([2 + delta, 2 + delta, 2 + delta, 2 + delta]))
+        });
+        const pipeline = new ContactPipeline4({ hyperboxContactOptions: { contactTolerance: 0 } });
+        const bridge = (pipeline as unknown as { bridgeEvent: Bridge }).bridgeEvent(
+          { pairId: 'a|b', colliderA: a, colliderB: b, cast: { status: 'impact', reason: 'contact-band' } },
+          { castOptions: { distanceTolerance: 1e-6 }, contactBridgeGap: cap }
+        );
+        return bridge !== null;
+      };
+      expect(decide(4e-13, 6e-13)).toBe(false); // true gap 8.0e-13 > cap
+      // 8.0e-13 fits 8.5e-13, but not once the declared rounding envelope
+      // (64 epsilon times the 12-unit coordinate magnitude, about 1.7e-13) is
+      // added: a cap the bound cannot resolve is refused, never guessed.
+      expect(decide(4e-13, 8.5e-13)).toBe(false);
+      expect(decide(4e-13, 1e-12)).toBe(true);
+      expect(decide(4e-9, 1e-8)).toBe(true); // true gap 8e-9
+      expect(decide(6e-9, 1e-8)).toBe(false); // true gap 1.2e-8
+    });
+
+    it('validates the bridge cap and remainder budget', () => {
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
+      const pipeline = new ContactPipeline4();
+      for (const contactBridgeGap of [-1e-9, Number.NaN, Number.POSITIVE_INFINITY]) {
+        expect(() => pipeline.stepWorldContinuous(world, 0.1, 1, { contactBridgeGap })).toThrow(/contactBridgeGap/);
+      }
+      for (const remainderCheckEvaluations of [0, 1.5, -3, Number.NaN]) {
+        expect(() => pipeline.stepWorldContinuous(world, 0.1, 1, { remainderCheckEvaluations })).toThrow(/remainderCheckEvaluations/);
+      }
+      expect(pipeline.stepWorldContinuous(world, 0.1, 1, { contactBridgeGap: 0, remainderCheckEvaluations: 1 }).status).toBe('complete');
+    });
   });
 
   it('keeps no-impact rotational advancement identical to the ordinary midpoint step', () => {
@@ -378,6 +903,8 @@ describe('mixed ContactPipeline4', () => {
 
     expect(result.status).toBe('complete');
     expect(result.substeps[0]!.events).toEqual([]);
+    expect(result.substeps[0]!.unconsumedEventPairIds).toEqual([]);
+    expect(result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
     expectArrayClose(continuous.position.data, ordinary.position.data, 14);
     expectArrayClose(
       continuous.linearVelocity.data,

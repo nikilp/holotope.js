@@ -131,6 +131,25 @@ The test suite pins:
   sweep-and-prune and the exhaustive continuous provider in a distractor scene;
 - explicit legacy velocity-only fallback plus bounded event-limit remainder
   without a fabricated continuous guarantee;
+- per-pair event-consumption reporting: rotational hyperbox/plane and
+  hyperbox/hyperbox events and a glome/general-polytope event whose own pair
+  does not respond are listed and make the substep `partial`, with motion
+  unchanged; an unrelated responding pair does not count, and a later response
+  does not clear an earlier unconsumed event;
+- the hyperbox contact bridge at measured event gaps of 3.5e-11 to 9.5e-11
+  (and 9.2e-7 only when `contactBridgeGap` admits it), no impulse at
+  centimetre gaps from a loose `distanceTolerance` or a `targetDistance`, and
+  a certified clean rebound of the rotating floor box, also at ten times the
+  scale and on another axis;
+- certified remainder checks that list a consumed but still deepening
+  rotating pair (hyperbox/hyperbox spin and throw), list an exhausted
+  evaluation budget without changing the motion, and leave glome pairs
+  unchecked;
+- that certificate's strict geometry under a loose route contact tolerance
+  (0.3), its endpoint evaluations counted against the budget, no bridge for a
+  `targetDistance` as small as 1e-11, and a diagonal corner gap bridged only
+  when its clamped-witness upper bound, plus the rounding envelope, fits the
+  cap;
 - pose-pair trajectory/rate differentials, absolute kinematic suffix plans,
   continuous segment chaining and overrun refusal, local compact-collider pose
   synchronization, discrete substep advancement, translating and pure-spin

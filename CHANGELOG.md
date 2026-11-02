@@ -2,6 +2,58 @@
 
 ## Unreleased
 
+### `@holotope/physics` — changed
+
+- **`stepWorldContinuous` reports events whose own pair did not respond.**
+  Each `ContactPipelineContinuousSubstep4` gains a readonly
+  `unconsumedEventPairIds`: the sorted, deduplicated pairs for which a
+  recorded event's solve at the event pose did not contain that pair with
+  `responded === true`. A non-empty list makes the substep `partial`;
+  `event-limit` still takes precedence, and the world-step status aggregates as
+  before. Consumption is judged per pair — another pair's contact in the same
+  solve does not count — and a later response does not clear an earlier miss.
+  This tightens what `complete` means: previously it excluded only an exhausted
+  event budget, prescribed-motion or angular fallback and indeterminate casts,
+  and those results honoured that documented meaning. A spinning hyperbox whose
+  certified impact meets a still-separated manifold (cast band wider than the
+  SAT contact tolerance), the same against a plane, and a glome against a
+  general vertex polytope (no response route) were reported `complete` while
+  passing through; they are now `partial` and list the pair. Reporting only:
+  poses, velocities, momenta, impulses, events and casts are bitwise
+  unchanged, so those bodies still pass through. Fast linear continuous
+  contacts that respond are unaffected and remain `complete`. Two rotational
+  tests that asserted or implied a caught tunnel are retitled and now expect
+  `partial`.
+- **Rotating hyperbox events within a small measured gap now respond.** A
+  contact-band event of a hyperbox/hyperbox or hyperbox/hyperplane pair that
+  the event solve would see as separated has its gap bounded from above at the
+  event pose. For two boxes the bound is the distance between GJK's witness
+  points clamped into the boxes; for a plane it is the exact support distance.
+  Each adds a declared rounding envelope. The cast's reported distance, the SAT
+  lower bound and GJK's tolerance-rounded distance never decide. If the bound
+  is at most `min(castOptions.distanceTolerance, contactBridgeGap)`, the pair is
+  admitted to the event solve and solved as touching at its measured
+  separation, with zero depth on its real separating axis. A cap the bound
+  cannot resolve is refused. The new option `contactBridgeGap` defaults to
+  `1e-8` (`0` disables it). This changes motion: a spinning box that previously
+  swept through a floor now rebounds from it. Larger gaps, and every cast with a
+  positive `targetDistance` however small, are not bridged and keep the old
+  behaviour.
+- **Unprotected rotating hyperbox motion is checked.** Each
+  `ContactPipelineContinuousSubstep4` gains a readonly
+  `uncertifiedRemainderPairIds`. When CCD skips a rotating hyperbox/hyperbox or
+  hyperbox/hyperplane pair because it starts inside its contact band, the
+  segment the pipeline advances is checked read-only. The check uses a
+  certified Lipschitz bound and strict SAT or plane distances, which ignore the
+  routes' contact tolerances and are lowered by a rounding envelope. The pair is
+  listed, and the substep made `partial`, if it may get deeper than its starting
+  depth plus the solver's `penetrationSlop`, or if the new
+  `remainderCheckEvaluations` budget (default 1024) runs out. The budget counts
+  every evaluation, the segment's two ends included. This is reporting only: the motion is unchanged, so
+  fast rotation can still carry a listed pair deep into another.
+  Previously-unconsumed spinning throws therefore now usually report their
+  event as consumed and their remainder as uncertified.
+
 ### `@holotope/three` — compatibility
 
 - **This source's `three` peer range is `>=0.184.0 <0.188.0`**, widened from
