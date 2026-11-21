@@ -280,9 +280,8 @@ kinematic bodies once per discrete substep. The continuous result is `partial`
 whenever velocity-only prescribed motion or an indeterminate cast falls back,
 when a recorded event was not consumed, or when an unprotected rotating
 hyperbox remainder could not be certified; an exhausted event budget reports
-the unadvanced remainder and takes precedence. A `partial` substep still
-advances its full interval exactly as it would otherwise: nothing is halted,
-retried or rewound.
+the unadvanced remainder and takes precedence. The default `remainderPolicy`
+is `'report'`, which lets a `partial` substep advance its full interval.
 
 An event is consumed when its own pair responds in the solve at the event
 pose: `event.solve.pairs` contains `event.pairId` with `responded === true`.
@@ -382,8 +381,8 @@ evaluation counts, the two at the segment's ends included, so a budget of 1
 never certifies. The last two outcomes list the pair in
 `uncertifiedRemainderPairIds` and make the substep `partial`. The check bounds
 growth during unprotected motion, not depth already present when the segment
-starts. It does not stop the motion, so a listed pair may well have
-penetrated. Glome, polytope and non-rotating pairs are not checked, and
+starts. With the default policy, a listed pair may pass through. Glome,
+polytope and non-rotating pairs are not checked, and
 neither are kinematic velocity-only fallbacks, which are already reported.
 
 Centered glomes use linear casts. Compact pairs use GJK, while a translating
@@ -401,6 +400,30 @@ lane. Angular motion is enclosed by a conservative ball about its rigid pivot
 before narrowphase casting. Each continuous
 substep retains one `sweptBroadphase` diagnostic record per event scan, and the
 `AllPairsCandidateProviderN` remains selectable as the differential oracle.
+
+### Stopping a rotating box at a certified pose
+
+Pass `remainderPolicy: 'stop'` to move every dynamic and prescribed pose by
+the longest **common prefix the checks certified** for the proposed motion.
+If the budget runs out at the start, the prefix can be zero even for safe
+motion. A later safe endpoint cannot bridge an unresolved part of the path.
+Earlier impact responses stand. Any impact beyond the stop stays unprocessed.
+An event limit also ends the call before the next substep.
+
+Read `result.remainingPoseDt` for the total unadvanced pose time in seconds,
+including substeps that never started. Each started substep integrates gravity,
+force and torque for its entire requested duration before advancing poses.
+Frame force accumulators are cleared on return. Starting a fresh step for
+`remainingPoseDt` under gravity can therefore apply acceleration twice over
+part of the interval. This option gives callers a pose to inspect at the stop.
+Force-aware resumption would also need to preserve the integration state.
+
+In this example the bar hits a fixed block at 0.393889 s. With a 5 mm depth
+growth allowance the poses stop at 0.496483 s. Run the example from the
+repository root after building the packages with
+`node --experimental-strip-types examples/showcase/src/spinning-bar-pose-stop.ts`.
+
+<<< ../../../examples/showcase/src/spinning-bar-pose-stop.ts
 
 ## General R4 penetration
 

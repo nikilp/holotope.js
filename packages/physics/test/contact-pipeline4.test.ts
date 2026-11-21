@@ -1038,8 +1038,13 @@ describe('mixed ContactPipeline4', () => {
       ]) {
         const pair = { pairId: contactPairId4(box.id, surface.id), colliderA: box, colliderB: surface };
         for (const budget of [2, 96]) {
-          expect(pipeline['certifyRemainder'](pair, plans, 1, budget)).toBe(false);
+          expect(pipeline['certifiedRemainderFraction'](pair, plans, 1, budget, 'report')).toBeLessThan(1);
         }
+        const prefix = pipeline['certifiedRemainderFraction'](pair, plans, 1, 256, 'stop');
+        expect(prefix).toBeGreaterThan(0);
+        expect(prefix).toBeLessThan(0.5);
+        expect(clearance(prefix)).toBeGreaterThanOrEqual(-slop);
+        expect(clearance(prefix + 1e-7)).toBeLessThan(-slop);
       }
     });
 

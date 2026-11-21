@@ -798,8 +798,14 @@ a floor can therefore be certified from two endpoint poses. If the check
 cannot bound depth growth relative to the segment start by the solver's
 `penetrationSlop` within `remainderCheckEvaluations`, the pair is listed in
 `uncertifiedRemainderPairIds`. Any of these makes the substep `partial`.
-Reporting does not change motion: a listed pair may still pass through. The
-discrete default is unchanged.
+The default `remainderPolicy: 'report'` lets that motion proceed. Pass
+`remainderPolicy: 'stop'` to advance all poses only through the common
+certified prefix. On a clipped advance or an event limit the call skips later
+substeps. `remainingPoseDt` includes both the unadvanced part of the current
+substep and the skipped substeps. The velocity kick for every started substep
+has already been applied and frame force accumulators are cleared. Retrying
+the returned pose duration as a new step under gravity can double-count
+acceleration. See the [rotating bar example](../../docs/learn/physics/collision.md#stopping-a-rotating-box-at-a-certified-pose).
 
 `RigidTrajectory4` makes an R4 screw path an explicit reusable value rather
 than an assumption hidden inside a solver. `convexRigidCast4()` and

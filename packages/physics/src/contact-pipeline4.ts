@@ -534,6 +534,14 @@ export interface ContactPipelineContinuousOptions4 {
    * `uncertifiedRemainderPairIds`.
    */
   readonly remainderCheckEvaluations?: number;
+  /**
+   * Policy for an uncertified rotating box/box or box/plane remainder.
+   * Default `report` advances and lists the pair. With `stop`, all pose
+   * owners advance only across the common certified prefix, and later
+   * substeps are left unstarted. An event-limit also ends the call in this
+   * mode. The normal force kick for each started substep has already run.
+   */
+  readonly remainderPolicy?: 'report' | 'stop';
 }
 
 export type ContactPipelineContinuousStatus4 =
@@ -585,25 +593,31 @@ export interface ContactPipelineContinuousSubstep4 {
    */
   readonly unconsumedEventPairIds: readonly string[];
   /**
-   * Rotating hyperbox/hyperbox and hyperbox/hyperplane pairs whose advanced
+   * Rotating hyperbox/hyperbox and hyperbox/hyperplane pairs whose proposed
    * motion could not be certified while CCD was not protecting them.
    *
    * A pair that starts a scan inside its contact band (an initial overlap or
-   * a zero-time impact) gets no impact event, so the substep advances it
-   * unprotected. For a rotating hyperbox pair the pipeline then checks the
-   * segment it actually advances using the point-speed bound and a fixed-axis
+   * a zero-time impact) gets no impact event. For a rotating hyperbox pair
+   * the pipeline checks the proposed advance using the point-speed bound and a fixed-axis
    * bound on projected rotational acceleration. Both use strict SAT or plane
    * distances and a declared rounding envelope. The pair is listed and
    * the substep made `partial`, when the depth may exceed its depth at
    * the segment start by more than the solver's `penetrationSlop`, or when
-   * `remainderCheckEvaluations` runs out first. Listing does not stop, retry
-   * or rewind anything: the motion is exactly what it would have been. Other
-   * shape families are not checked. Sorted and deduplicated.
+   * `remainderCheckEvaluations` runs out first. Under `remainderPolicy: 'stop'`
+   * the list refers to the proposed span before clipping to the earliest
+   * certified limit. Other shape families are not checked. Sorted and deduplicated.
    */
   readonly uncertifiedRemainderPairIds: readonly string[];
 }
 
 export interface ContactPipelineContinuousWorldStep4 {
+  /**
+   * Total unadvanced pose time in seconds, including unstarted substeps.
+   * Forces have already been integrated over each started substep's
+   * `requestedDt`. This value measures pose time and is not a fresh
+   * force-integration interval.
+   */
+  readonly remainingPoseDt: number;
   readonly status: ContactPipelineContinuousStatus4;
   readonly substeps: readonly ContactPipelineContinuousSubstep4[];
   readonly final: ContactPipelineResult4;
@@ -971,6 +985,7 @@ export class ContactPipeline4 {
       let advancedDt = 0;
       let remainingDt = requestedDt;
       let eventLimit = false;
+      let poseClipped = false;
 
       while (remainingDt > 0) {
         const posePlans = planContinuousPoses4(
@@ -989,34 +1004,31 @@ export class ContactPipeline4 {
         for (const id of scan.angularFallbackPairIds) angularFallbackPairIds.add(id);
         for (const id of scan.kinematicFallbackPairIds) kinematicFallbackPairIds.add(id);
         for (const id of scan.indeterminatePairIds) indeterminatePairIds.add(id);
-        const certify = (fraction: number): void => {
-          for (const pair of scan.inBandRotatingPairs) {
-            if (!this.certifyRemainder(pair, posePlans, fraction, resolved.remainderCheckEvaluations)) {
-              uncertifiedRemainderPairIds.add(pair.pairId);
-            }
-          }
-        };
-        if (!scan.impact) {
-          certify(1);
-          applyContinuousPosePlans4(posePlans, 1);
-          advancedDt += remainingDt;
-          remainingDt = 0;
-          this.sync();
-          break;
-        }
-        if (events.length >= resolved.maxEventsPerSubstep) {
+        if (scan.impact && events.length >= resolved.maxEventsPerSubstep) {
           eventLimit = true;
           break;
         }
-        const fraction = scan.impact.cast.time!;
-        const eventDt = Math.max(0, Math.min(remainingDt, remainingDt * fraction));
-        if (eventDt > 0) {
-          certify(fraction);
-          applyContinuousPosePlans4(posePlans, fraction);
-          advancedDt += eventDt;
-          remainingDt -= eventDt;
+        const fraction = scan.impact?.cast.time ?? 1;
+        let advanceFraction = fraction;
+        for (const pair of scan.inBandRotatingPairs) {
+          const prefix = this.certifiedRemainderFraction(
+            pair, posePlans, fraction, resolved.remainderCheckEvaluations, resolved.remainderPolicy
+          );
+          if (prefix < fraction) {
+            uncertifiedRemainderPairIds.add(pair.pairId);
+            if (resolved.remainderPolicy === 'stop') advanceFraction = Math.min(advanceFraction, prefix);
+          }
+        }
+        poseClipped = advanceFraction < fraction;
+        const advanceDt = remainingDt * advanceFraction;
+        if (advanceDt > 0) {
+          applyContinuousPosePlans4(posePlans, advanceFraction);
+          advancedDt += advanceDt;
+          remainingDt = poseClipped ? remainingDt * (1 - advanceFraction) : remainingDt - advanceDt;
           this.sync();
         }
+        // A future impact on this scan must never be solved at a clipped pose.
+        if (poseClipped || !scan.impact) break;
         const solve = this.solveWithEvent(
           requestedDt,
           this.bridgeEvent(scan.impact, resolved)
@@ -1035,7 +1047,7 @@ export class ContactPipeline4 {
           solve.pairs.some(pair => pair.id === impactId && pair.responded);
         if (!responded) {
           unconsumedEventPairIds.add(scan.impact.pairId);
-          if (eventDt <= resolved.timeTolerance) indeterminatePairIds.add(scan.impact.pairId);
+          if (advanceDt <= resolved.timeTolerance) indeterminatePairIds.add(scan.impact.pairId);
         }
         // A missed response belongs to this pair. Sweep the remaining time for
         // other events as well. Repeated positive-time hits are event-budgeted.
@@ -1069,6 +1081,7 @@ export class ContactPipeline4 {
         unconsumedEventPairIds: Array.from(unconsumedEventPairIds).sort(compareIds),
         uncertifiedRemainderPairIds: Array.from(uncertifiedRemainderPairIds).sort(compareIds)
       });
+      if (poseClipped || (eventLimit && resolved.remainderPolicy === 'stop')) break;
     }
     world.clearAccumulators();
     this.sync();
@@ -1082,6 +1095,7 @@ export class ContactPipeline4 {
     return {
       status,
       substeps: results,
+      remainingPoseDt: results.reduce((sum, step) => sum + step.remainingDt, (substeps - results.length) * requestedDt),
       final: results[results.length - 1]!.final
     };
   }
@@ -1306,26 +1320,27 @@ export class ContactPipeline4 {
    * the gap when separated) and the plane distance is exact; every evaluated
    * value is lowered by `geometryRoundingEnvelope4`. If that test is too loose,
    * a fixed-axis chord bound uses the same two poses. Intervals are bisected
-   * until every one is certified against
-   * `-(max(0, depth at the start) + penetrationSlop)`, an evaluated pose is
-   * deeper than that, or the evaluation budget runs out. Every evaluation,
+   * against `-(max(0, depth at the start) + penetrationSlop)`. Reporting
+   * can end at the first observed violation. Stopping refines the earliest
+   * unresolved interval until the budget or floating-point resolution is exhausted. Every evaluation,
    * the two endpoints included, counts against `remainderCheckEvaluations`,
-   * so a budget of 1 can never certify. Only failures return false. Fresh
+   * so a budget of 1 can never certify positive motion. Fresh
    * support shapes are posed from the plans; no body, collider, cache or plan
    * is touched.
    */
-  private certifyRemainder(
+  private certifiedRemainderFraction(
     pair: InBandPair4,
     plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
     fraction: number,
-    poseBudget: number
-  ): boolean {
-    if (!(fraction > 0)) return true;
+    poseBudget: number,
+    policy: 'report' | 'stop'
+  ): number {
+    if (!(fraction > 0)) return 0;
     const { colliderA, colliderB } = pair;
     const box = colliderA instanceof HyperboxCollider4 ? colliderA : colliderB;
     const other = box === colliderA ? colliderB : colliderA;
     if (!(box instanceof HyperboxCollider4) ||
-        !(other instanceof HyperboxCollider4 || isHyperplaneContactCollider(other))) return false;
+        !(other instanceof HyperboxCollider4 || isHyperplaneContactCollider(other))) return 0;
     let lipschitz = 0;
     let motionScale = 0;
     const rotations: { generator: MatN; magnitude: number; radius: number }[] = [];
@@ -1333,11 +1348,11 @@ export class ContactPipeline4 {
       if (!(moving instanceof HyperboxCollider4)) continue;
       if (!ownsColliderPose(moving.participant)) continue;
       const plan = plans.get(moving.participant);
-      if (!plan) return false;
+      if (!plan) return 0;
       const trajectory = plan.trajectory;
       const pivot = trajectory.start.position;
       const radius = supportShapeBoundingRadius4(moving.shape, pivot);
-      if (radius === null) return false;
+      if (radius === null) return 0;
       lipschitz += trajectory.pointSpeedBound(radius);
       // Account for the pivot even if a large local collider offset nearly
       // cancels its world coordinates at an endpoint.
@@ -1369,16 +1384,15 @@ export class ContactPipeline4 {
       return { time, a, b: null, axis: plane.normal, value, envelope, lower: value - envelope };
     };
     const first = evaluate(0);
-    if (!first) return false;
+    if (!first) return 0;
     // Start from the smallest initial penetration consistent with rounding.
     const floor = -(Math.max(0, -(first.value + first.envelope)) + this.solver.penetrationSlop);
     const last = evaluate(fraction);
-    if (!last || last.lower < floor) return false;
-    const pending: [RemainderSample4, RemainderSample4][] = [[first, last]];
-    while (pending.length) {
-      const [left, right] = pending.pop()!;
+    if (!last || (policy === 'report' && last.lower < floor)) return 0;
+    const intervalIsCertified = (left: RemainderSample4, right: RemainderSample4): boolean => {
+      if (right.lower < floor) return false;
       const width = right.time - left.time;
-      if ((left.lower + right.lower - lipschitz * width) / 2 >= floor) continue;
+      if ((left.lower + right.lower - lipschitz * width) / 2 >= floor) return true;
 
       // Keep the left endpoint's escape direction fixed. A linear centre
       // has no curvature. For a rotating material point, the projected
@@ -1400,12 +1414,23 @@ export class ContactPipeline4 {
       }
       const chordLower = Math.min(left.lower, rightAlong) - curvature * width * width / 8
         - 64 * Number.EPSILON * Math.max(1, motionScale);
-      if (chordLower >= floor) continue;
-      const middle = evaluate((left.time + right.time) / 2);
-      if (!middle || middle.lower < floor) return false;
+      return chordLower >= floor;
+    };
+
+    // Visit intervals left to right. At the first unresolved interval,
+    // [0, left.time] is certified, even on budget exhaustion. A safe
+    // island after an unresolved gap cannot extend that prefix.
+    const pending: [RemainderSample4, RemainderSample4][] = [[first, last]];
+    while (pending.length > 0) {
+      const [left, right] = pending.pop()!;
+      if (intervalIsCertified(left, right)) continue;
+      const time = (left.time + right.time) / 2;
+      if (time <= left.time || time >= right.time) return left.time;
+      const middle = evaluate(time);
+      if (!middle || (policy === 'report' && middle.lower < floor)) return left.time;
       pending.push([middle, right], [left, middle]);
     }
-    return true;
+    return fraction;
   }
 
   reset(): void {
@@ -1416,6 +1441,7 @@ export class ContactPipeline4 {
 }
 
 interface ResolvedContinuousOptions4 {
+  readonly remainderPolicy: 'report' | 'stop';
   readonly maxEventsPerSubstep: number;
   readonly timeTolerance: number;
   readonly angularVelocityTolerance: number;
@@ -1755,7 +1781,12 @@ function resolveContinuousOptions(
       'ContactPipeline4.stepWorldContinuous: remainderCheckEvaluations must be a positive integer'
     );
   }
+  const remainderPolicy = options.remainderPolicy === undefined ? 'report' : options.remainderPolicy;
+  if (remainderPolicy !== 'report' && remainderPolicy !== 'stop') {
+    throw new Error("ContactPipeline4.stepWorldContinuous: remainderPolicy must be 'report' or 'stop'");
+  }
   return {
+    remainderPolicy,
     maxEventsPerSubstep,
     timeTolerance,
     angularVelocityTolerance,
