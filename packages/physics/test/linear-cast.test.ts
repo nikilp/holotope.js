@@ -60,6 +60,51 @@ function randomRotor(random: () => number): Rotor4 {
 }
 
 describe('dimension-independent linear convex casting', () => {
+  it('finds oblique glome impacts along a changing line of centres', () => {
+    for (const dim of [2, 4, 6]) {
+      const n = new VecN(Array.from({ length: dim }, (_, i) => i + 1)).normalize();
+      const tangent = new VecN(dim);
+      tangent.data[0] = -n.data[1]!;
+      tangent.data[1] = n.data[0]!;
+      tangent.normalize();
+      const offset = n.clone().multiplyScalar(2.005);
+      const delta = n.clone().multiplyScalar(-8).add(tangent.multiplyScalar(5));
+      const common = new VecN(Array.from({ length: dim }, (_, i) => 0.2 * i));
+      const a = new GlomeSupportShapeN(offset, 1);
+      const b = new GlomeSupportShapeN(new VecN(dim), 1);
+      const speed2 = delta.lengthSq();
+      const closing = -offset.dot(delta);
+      const c = offset.lengthSq() - 4;
+      const time = c / (closing + Math.sqrt(closing * closing - speed2 * c));
+      const travel = delta.clone().add(common);
+      for (const cast of [convexLinearCastN(a, travel, b, common), convexLinearCastN(b, common, a, travel)]) {
+        expect(cast.status).toBe('impact');
+        expect(cast.time).toBeCloseTo(time, 11);
+        expect(cast.pointA.distanceTo(cast.pointB)).toBeLessThan(2e-12);
+      }
+      const receding = convexLinearCastN(a, delta.clone().multiplyScalar(-1).add(common), b, common);
+      expect(receding.status).toBe('miss');
+    }
+  });
+
+  it('distinguishes tangency from nearby hits and misses on an oblique 4D path', () => {
+    const forward = new VecN([0.5, -0.5, 0.5, -0.5]);
+    const across = new VecN([0.5, 0.5, 0.5, 0.5]);
+    for (const gap of [-1e-4, 0, 1e-4]) {
+      const start = forward.clone().multiplyScalar(-4).add(across.clone().multiplyScalar(2 + gap));
+      const cast = convexLinearCastN(new GlomeSupportShapeN(start, 1), forward.clone().multiplyScalar(8),
+        new GlomeSupportShapeN(new VecN(4), 1), new VecN(4), { maxIterations: 96 });
+      if (gap > 0) {
+        expect(cast.status).toBe('miss');
+      } else {
+        const exact = (4 - Math.sqrt(4 - (2 + gap) ** 2)) / 8;
+        expect(cast.status).toBe('impact');
+        // A finite spatial band is reached earlier than exact tangency.
+        expect(Math.abs(cast.time! - exact)).toBeLessThan(3e-7);
+      }
+    }
+  });
+
   it('matches analytic N-ball impact time from R1 through R8', () => {
     for (let dim = 1; dim <= 8; dim++) {
       const origin = new Array<number>(dim).fill(0);

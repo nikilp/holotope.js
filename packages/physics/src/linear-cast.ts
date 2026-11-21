@@ -10,10 +10,11 @@ import {
   querySupportShapeHyperplane,
   type HyperplaneQueryResult
 } from './hyperplane-collider.js';
-import type {
-  SupportFeatureId,
-  SupportShapeN,
-  SupportVertexN
+import {
+  GlomeSupportShapeN,
+  type SupportFeatureId,
+  type SupportShapeN,
+  type SupportVertexN
 } from './support-shape.js';
 
 export type LinearCastStatusN =
@@ -172,6 +173,9 @@ export function convexLinearCastN(
   const resolved = resolveConvexOptions(options);
   const movedA = new OffsetSupportShapeN(shapeA);
   const movedB = new OffsetSupportShapeN(shapeB);
+  const glomeSupport = GlomeSupportShapeN.prototype.support;
+  const glomes = shapeA instanceof GlomeSupportShapeN && shapeA.support === glomeSupport &&
+    shapeB instanceof GlomeSupportShapeN && shapeB.support === glomeSupport;
   const trace: LinearCastTraceEntryN[] | undefined = resolved.recordTrace
     ? []
     : undefined;
@@ -185,9 +189,17 @@ export function convexLinearCastN(
   for (let iteration = 0; iteration <= resolved.maxIterations; iteration++) {
     movedA.setOffset(deltaA, time);
     movedB.setOffset(deltaB, time);
+    // The facing supports of two glomes lie on their current line of centres.
+    // An oblique flight rotates this direction even under pure translation.
+    const facing = glomes ? movedB.center.sub(movedA.center) : null;
+    const centreDistance = facing?.length() ?? 0;
+    const radial = facing && centreDistance > 0 && Number.isFinite(centreDistance)
+      ? facing.clone().multiplyScalar(-1 / centreDistance)
+      : null;
     const query = gjkDistance(movedA, movedB, {
       ...resolved.gjkOptions,
       absoluteTolerance: resolved.distanceTolerance,
+      ...(facing && radial && resolved.gjkOptions.initialDirection === undefined ? { initialDirection: facing } : {}),
       ...(warmStart ? { warmStart } : {})
     });
     finalQuery = query;
@@ -228,7 +240,7 @@ export function convexLinearCastN(
         true,
         time,
         time,
-        query.normal ?? previousNormal,
+        initial ? query.normal : radial ?? query.normal ?? previousNormal,
         iteration + 1,
         totalGjkIterations,
         query,
@@ -249,7 +261,7 @@ export function convexLinearCastN(
         true,
         time,
         time,
-        query.normal ?? previousNormal,
+        radial ?? query.normal ?? previousNormal,
         iteration + 1,
         totalGjkIterations,
         query,
@@ -257,7 +269,9 @@ export function convexLinearCastN(
       );
     }
 
-    const normal = query.normal;
+    // Subtracting nearly coincident witnesses loses the radial direction at a
+    // grazing contact. The centre separation still has the scale of the radii.
+    const normal = radial ?? query.normal;
     if (!normal) {
       throw new Error('convexLinearCastN: separated GJK result has no normal');
     }
