@@ -1,5 +1,5 @@
 import { BivectorN } from '@holotope/core';
-import { ContactPipeline4, HyperboxCollider4, PhysicsWorld4, RigidBody4 } from '@holotope/physics';
+import { ContactPipeline4, HyperboxCollider4, PhysicsWorld4, RigidBody4, type ContactPipelineBudgetStop4 } from '@holotope/physics';
 
 const bar = new RigidBody4({ mass: 1, inertiaDiagonal: [1, 1, 1, 1, 1, 1], position: [1, 0, 0, 0] });
 bar.setAngularVelocityWorld(new BivectorN(4, [Math.PI, 0, 0, 0, 0, 0]));
@@ -11,21 +11,23 @@ const pipeline = new ContactPipeline4({ solverOptions: { baumgarte: 0, iteration
     halfExtents: [0.1, 0.1, 0.1, 0.1], material: { friction: 0 } }));
 
 const frameDt = 1;
-const budgetStops: string[] = [];
+const budgetStops: ContactPipelineBudgetStop4[] = [];
 const result = pipeline.stepWorldContinuous(world, frameDt, 1, {
   castOptions: { maxIterations: 96, distanceTolerance: 1e-10 },
   remainderPolicy: 'stop',
   remainderCheckEvaluations: 32,
   onBudgetStop(stop) {
-    const elapsed = frameDt - stop.remainingPoseDt;
-    budgetStops.push(`At ${elapsed.toFixed(6)} s, ${stop.reason} reached its budget of ${stop.budget}.`);
+    budgetStops.push(stop);
     if (stop.reason === 'remainder-check') return 1024;
   }
 });
 for (const event of result.substeps[0]!.events) {
   console.log(`Impact at ${event.time.toFixed(6)} s for pair ${event.pairId}`);
 }
-for (const message of budgetStops) console.log(message);
+for (const stop of budgetStops) {
+  const elapsed = frameDt - stop.remainingPoseDt;
+  console.log(`At ${elapsed.toFixed(6)} s, ${stop.reason} reached its budget of ${stop.budget} for ${stop.pairIds.join(', ')}.`);
+}
 if (result.remainingPoseDt > 0) {
   const elapsed = frameDt - result.remainingPoseDt;
   console.log(`Stopped at ${elapsed.toFixed(6)} s with ${result.remainingPoseDt.toFixed(6)} s of pose time left.`);

@@ -552,12 +552,17 @@ export interface ContactPipelineContinuousOptions4 {
   readonly onBudgetStop?: (stop: ContactPipelineBudgetStop4) => number | void;
 }
 
+/** A synchronous inspection of the world at a recoverable computational limit in a continuous step. */
 export interface ContactPipelineBudgetStop4 {
+  /** Which budget the caller can increase at this pose. */
   readonly reason: 'remainder-check' | 'event-limit';
+  /** Zero-based index of the substep whose forces have already been integrated. */
   readonly substepIndex: number;
   /** Unadvanced pose time across the whole frame at this stop. */
   readonly remainingPoseDt: number;
+  /** Current per-pair evaluation ceiling or maximum event count for this substep. */
   readonly budget: number;
+  /** Pairs whose proposed span lacks a certificate, or the next impact pair waiting on the event budget. */
   readonly pairIds: readonly string[];
 }
 
