@@ -24,6 +24,7 @@ import {
   contactConstraintFromSmoothPointPatch4,
   contactPairId4,
   glomeHyperplaneContactN,
+  planRigidBodyPose4,
   type CompactContactCollider4
 } from '../src/index.js';
 
@@ -163,6 +164,127 @@ describe('mixed ContactPipeline4', () => {
     expect(value.linearVelocity.data[0]).toBeCloseTo(0, 9);
     expect(result.substeps[0]!.unconsumedEventPairIds).toEqual([]);
     expect(result.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
+  });
+
+  it.each([
+    ['impact before the event tolerance', 0.1, 0.04],
+    ['whole substep inside the tolerance', 0.1, 0.1],
+    ['whole substep below the default tolerance', 5e-13, undefined]
+  ] as const)('resolves a separated compact pair with %s', (_, dt, timeTolerance) => {
+    const value = body([-5, 0, 0, 0], [10 / dt, 0, 0, 0]);
+    const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(value);
+    const pipeline = new ContactPipeline4({ solverOptions: { baumgarte: 0 } })
+      .addCollider(dynamicGlome('ball', value))
+      .addCollider(new GlomeCollider4({ id: 'target', radius: 1 }));
+    const options = timeTolerance === undefined ? {} : { timeTolerance };
+    const result = pipeline.stepWorldContinuous(world, dt, 1, options);
+    const step = result.substeps[0]!;
+    expect(step.events).toHaveLength(1);
+    expect(step.events[0]!.time / dt).toBeCloseTo(0.3, 11);
+    expect(step.events[0]!.solve.respondingPairs).toBe(1);
+    expect(step.status).toBe('complete');
+    expect(value.position.data[0]).toBeCloseTo(-2, 9);
+    expect(step.advancedDt / dt).toBeCloseTo(1, 13);
+  });
+
+  it('takes the nearer of two walls even when their impact times differ by less than the tolerance', () => {
+    const ball = body([0, 0, 0, 0], [100, 0, 0, 0]);
+    const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(ball);
+    const pipeline = new ContactPipeline4({ solverOptions: { baumgarte: 0 } })
+      .addCollider(dynamicGlome('ball', ball))
+      .addCollider(new HyperplaneContactCollider4({ id: 'wall-a', normal: [-1, 0, 0, 0], offset: -3.4 }))
+      .addCollider(new HyperplaneContactCollider4({ id: 'wall-z', normal: [-1, 0, 0, 0], offset: -3 }));
+    const step = pipeline.stepWorldContinuous(world, 0.1, 1, { timeTolerance: 0.006 }).substeps[0]!;
+    expect(step.events.map(({ pairId }) => pairId)).toEqual([contactPairId4('ball', 'wall-z')]);
+    expect(step.events[0]!.time).toBeCloseTo(0.02, 12);
+    expect(ball.position.data[0]).toBeCloseTo(2, 12);
+  });
+
+  it('checks a short remaining interval after a different pair has already responded', () => {
+    const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
+    const pipeline = new ContactPipeline4({ solverOptions: { baumgarte: 0 } });
+    for (const [index, distance] of [9.5, 11].entries()) {
+      const lane = 10 * index;
+      const ball = body([0, lane, 0, 0], [100, 0, 0, 0]);
+      world.addBody(ball);
+      pipeline.addCollider(dynamicGlome('ball-' + index, ball))
+        .addCollider(new GlomeCollider4({ id: 'fixed-' + index, center: [distance, lane, 0, 0], radius: 1 }));
+    }
+    const step = pipeline.stepWorldContinuous(world, 0.1, 1, { timeTolerance: 0.03 }).substeps[0]!;
+    expect(step.events.map(({ pairId }) => pairId)).toEqual([
+      contactPairId4('ball-0', 'fixed-0'), contactPairId4('ball-1', 'fixed-1')
+    ]);
+    expect(step.events[0]!.time).toBeCloseTo(0.075, 12);
+    expect(step.events[1]!.time).toBeCloseTo(0.09, 12);
+    expect(step.events.every(event => event.solve.pairs.some(pair => pair.id === event.pairId && pair.responded))).toBe(true);
+    expect(step.status).toBe('complete');
+  });
+
+
+  it('continues searching other pairs after an early event has no contact response', () => {
+    const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
+    const pipeline = new ContactPipeline4({ solverOptions: { baumgarte: 0 } });
+    // Both casts stop at a standoff. The first event lies inside the pipeline
+    // time tolerance, while the second occurs on a separate, later flight.
+    for (const [i, center] of [2.3, 7.2].entries()) {
+      const ball = body([0, 10 * i, 0, 0], [100, 0, 0, 0]);
+      world.addBody(ball);
+      pipeline.addCollider(dynamicGlome('ball-' + i, ball))
+        .addCollider(new GlomeCollider4({ id: 'fixed-' + i, radius: 1, center: [center, 10 * i, 0, 0] }));
+    }
+    const step = pipeline.stepWorldContinuous(world, 0.1, 1, {
+      timeTolerance: 0.002, castOptions: { targetDistance: 0.2 }
+    }).substeps[0]!;
+    const early = contactPairId4('ball-0', 'fixed-0');
+    const late = contactPairId4('ball-1', 'fixed-1');
+    expect(step.events.map(({ pairId }) => pairId)).toEqual([early, late]);
+    expect(step.unconsumedEventPairIds).toEqual([early, late]);
+    expect(step.indeterminatePairIds).toContain(early);
+    expect(step.status).toBe('partial');
+  });
+
+
+  it.each(['compact', 'plane'] as const)('resolves physical contact from inside a loose %s cast band', (kind) => {
+    const run = (speed: number, targetDistance: number, obstacleId: string, gap = 0.005) => {
+      const ball = body([-2 - gap, 0, 0, 0], [speed, 0, 0, 0]);
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(ball);
+      const obstacle = kind === 'plane'
+        ? new HyperplaneContactCollider4({ id: obstacleId, normal: [-1, 0, 0, 0], offset: 1 })
+        : new GlomeCollider4({ id: obstacleId, radius: 1 });
+      const pipeline = new ContactPipeline4({ solverOptions: { baumgarte: 0 } })
+        .addCollider(dynamicGlome('ball', ball)).addCollider(obstacle);
+      const step = pipeline.stepWorldContinuous(world, 0.1, 1, {
+        castOptions: { distanceTolerance: 0.01, targetDistance }
+      }).substeps[0]!;
+      return { step, ball };
+    };
+    for (const id of ['a', 'z']) {
+      const impact = run(100, 0, id);
+      expect(impact.step.initial.respondingPairs).toBe(0);
+      expect(impact.step.events).toHaveLength(1);
+      expect(impact.step.events[0]!.time).toBeCloseTo(0.00005, 12);
+      expect(impact.step.events[0]!.solve.respondingPairs).toBe(1);
+      expect(impact.step.status).toBe('complete');
+      expect(impact.ball.position.data[0]).toBeCloseTo(-2, 12);
+      expect(impact.ball.linearVelocity.data[0]).toBeCloseTo(0, 12);
+
+      const standoff = run(100, 0.02, id);
+      expect(standoff.step.events).toHaveLength(0);
+      expect(standoff.step.indeterminatePairIds).toEqual([contactPairId4('ball', id)]);
+      expect(standoff.step.status).toBe('partial');
+
+      // A 0.025 gap is already within the caller's 0.02 ± 0.01 standoff band.
+      const insideStandoffBand = run(100, 0.02, id, 0.025);
+      expect(insideStandoffBand.step.events).toHaveLength(0);
+      expect(insideStandoffBand.step.indeterminatePairIds).toEqual([contactPairId4('ball', id)]);
+
+      for (const target of [0, 0.02]) {
+        const receding = run(-100, target, id);
+        expect(receding.step.events).toHaveLength(0);
+        expect(receding.step.status).toBe('complete');
+        expect(receding.ball.position.data[0]).toBeCloseTo(-12.005, 12);
+      }
+    }
   });
 
   it('matches the exhaustive CCD lane while rejecting distant swept pairs', () => {
@@ -857,6 +979,68 @@ describe('mixed ContactPipeline4', () => {
       expect(decide(4e-13, 1e-12)).toBe(true);
       expect(decide(4e-9, 1e-8)).toBe(true); // true gap 8e-9
       expect(decide(6e-9, 1e-8)).toBe(false); // true gap 1.2e-8
+    });
+
+    it('uses both endpoint poses to certify tangential translation and spin on a fixed normal', () => {
+      for (const floor of [false, true]) {
+        for (const reverse of [false, true]) {
+          const run = (evaluations: number) => {
+            const slider = body([0, 0, 0, floor ? 0.2 : 0.4], [2.5, 0, 0, 0]);
+            slider.setAngularVelocityWorld(new BivectorN(4, [0.94, 0, 0, 0, 0, 0]));
+            const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(slider);
+            const pipeline = new ContactPipeline4({ solverOptions: { baumgarte: 0 } })
+              .addCollider(new HyperboxCollider4({
+                id: reverse ? 'z' : 'a', participant: slider, halfExtents: [0.4, 0.3, 0.25, 0.2],
+                localTransform: new TransformN(4, Rotor4.identity(), new VecN([2, 0, 0, 0])),
+                material: { friction: 0 }
+              }));
+            const id = reverse ? 'a' : 'z';
+            pipeline.addCollider(floor
+              ? new HyperplaneContactCollider4({ id, normal: [0, 0, 0, 1], material: { friction: 0 } })
+              : new HyperboxCollider4({ id, halfExtents: [12, 12, 12, 0.2], material: { friction: 0 } }));
+            return pipeline.stepWorldContinuous(world, 1, 1, { ...tuned, remainderCheckEvaluations: evaluations });
+          };
+          const one = run(1);
+          const two = run(2);
+          expect(one.substeps[0]!.uncertifiedRemainderPairIds).toEqual([contactPairId4('a', 'z')]);
+          expect(two.status).toBe('complete');
+          expect(two.substeps[0]!.uncertifiedRemainderPairIds).toEqual([]);
+        }
+      }
+    });
+
+    it('rejects an offset orbit whose endpoints fit the slop but whose midpoint crosses a surface', () => {
+      const radius = 10;
+      const angle = 0.09;
+      const extent = 0.01;
+      const slop = 0.005;
+      const height = radius * Math.cos(angle) + extent;
+      const rotor = body([0, 0, 0, height]);
+      rotor.setAngularVelocityWorld(new BivectorN(4, [0, 0, 0, 0, 0, 2 * angle]));
+      const offset = new VecN([0, 0, -radius * Math.sin(angle), -radius * Math.cos(angle)]);
+      const box = new HyperboxCollider4({
+        id: 'tip', participant: rotor, halfExtents: [extent, extent, extent, extent],
+        localTransform: new TransformN(4, Rotor4.identity(), offset)
+      });
+      // The centre follows an arc in ZW. The half-width in W is the sum
+      // of the magnitudes of the two rotated edge projections.
+      const clearance = (t: number) => height - radius * Math.cos((2 * t - 1) * angle)
+        - extent * (Math.abs(Math.cos(2 * t * angle)) + Math.abs(Math.sin(2 * t * angle)));
+      expect(clearance(0)).toBeCloseTo(0, 12);
+      expect(clearance(1)).toBeGreaterThan(-slop);
+      expect(clearance(0.5)).toBeLessThan(-0.04);
+      const plans = new Map([[rotor, planRigidBodyPose4(rotor, 1)]]);
+      const pipeline = new ContactPipeline4({ solverOptions: { penetrationSlop: slop } });
+      for (const surface of [
+        new HyperplaneContactCollider4({ id: 'surface', normal: [0, 0, 0, 1] }),
+        new HyperboxCollider4({ id: 'surface', halfExtents: [2, 2, 2, 2],
+          transform: new TransformN(4, Rotor4.identity(), new VecN([0, 0, 0, -2])) })
+      ]) {
+        const pair = { pairId: contactPairId4(box.id, surface.id), colliderA: box, colliderB: surface };
+        for (const budget of [2, 96]) {
+          expect(pipeline['certifyRemainder'](pair, plans, 1, budget)).toBe(false);
+        }
+      }
     });
 
     it('validates the bridge cap and remainder budget', () => {

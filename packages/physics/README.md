@@ -777,8 +777,13 @@ exhaustive O(n²) finite provider remains available as the CPU golden reference.
 For fast rigidly moving bodies, `pipeline.stepWorldContinuous()` is an opt-in
 event loop which advances to certified first impact before using the same
 manifold solver. Compact pairs are pruned by conservative swept AABBs, and each
-event scan retains broadphase diagnostics; the exhaustive provider remains the
-differential reference. Its result explicitly reports prescribed-motion and
+event scan retains broadphase diagnostics. The exhaustive provider remains the
+differential reference. Even a substep shorter than `timeTolerance` is swept.
+A positive impact is resolved in time order, with pair ID breaking exact ties.
+If translation begins inside a numerical contact band, a second sweep can
+locate the time the shapes physically touch. At an explicit positive
+standoff, a potential crossing inside that band is reported as uncertainty.
+The result explicitly reports prescribed-motion and
 cast-uncertainty fallbacks, and lists in `unconsumedEventPairIds` every pair
 whose own event solve did not respond. A rotating hyperbox event whose gap is
 bounded from above, by clamped witness points plus a rounding envelope, within
@@ -787,9 +792,11 @@ solved as a zero-depth touching contact, so it responds. A cast with a positive
 `targetDistance` is never bridged. A rotating hyperbox pair that CCD skips
 because it starts inside its contact band gets a read-only certified check of
 the motion it advances, with strict geometry independent of the routes' contact
-tolerances; every evaluation counts against the budget. If the check cannot
-certify that the pair goes no deeper than the solver's `penetrationSlop`
-within `remainderCheckEvaluations`, the pair is listed in
+tolerances. It first bounds whole-body motion, then checks motion along a
+fixed contact normal at the same two poses. Sliding and spinning parallel to
+a floor can therefore be certified from two endpoint poses. If the check
+cannot bound depth growth relative to the segment start by the solver's
+`penetrationSlop` within `remainderCheckEvaluations`, the pair is listed in
 `uncertifiedRemainderPairIds`. Any of these makes the substep `partial`.
 Reporting does not change motion: a listed pair may still pass through. The
 discrete default is unchanged.
@@ -814,7 +821,8 @@ that segment, owns its current position and rotation, and exposes the exact
 linear and world-left angular rates used by contact response. It accepts no
 impulses. Discrete world seams and `stepWorldContinuous()` advance registered
 kinematic compact colliders through the same absolute subplans used by swept
-broadphase and casting. Centered glomes preserve the analytic linear fast path;
+broadphase and casting. Centered glomes use the linear path, with GJK for a
+compact pair and an analytic impact time against a plane;
 rotating hyperboxes, polytopes, and offset glomes use rigid casts. A legacy
 velocity-only `RigidMotion4` still produces a typed partial fallback because no
 geometry path can be inferred honestly from velocity alone.

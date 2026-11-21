@@ -1,4 +1,4 @@
-import { Rotor4, TransformN, VecN } from '@holotope/core';
+import { type MatN, Rotor4, TransformN, VecN } from '@holotope/core';
 import {
   AxisAlignedBoundsN,
   SweepAndPruneCandidateProviderN,
@@ -491,10 +491,16 @@ export interface ContactPipelineWorldStep4 {
   readonly final: ContactPipelineResult4;
 }
 
+const DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE = 1e-12;
+
 export interface ContactPipelineContinuousOptions4 {
   /** Maximum impact events resolved inside one substep. Default 8. */
   readonly maxEventsPerSubstep?: number;
-  /** Smallest remaining/advanced time represented explicitly. Default 1e-12 s. */
+  /**
+   * An unconsumed event within this many seconds of the scan start is also
+   * reported in `indeterminatePairIds`. Default 1e-12. All positive intervals
+   * are swept, including intervals shorter than this tolerance.
+   */
   readonly timeTolerance?: number;
   /** Zero band for externally prescribed kinematic velocity. Default 1e-12. */
   readonly angularVelocityTolerance?: number;
@@ -521,8 +527,9 @@ export interface ContactPipelineContinuousOptions4 {
    */
   readonly contactBridgeGap?: number;
   /**
-   * Signed-distance evaluations one remainder check may spend, including the
-   * two at the segment's ends; a budget of 1 can therefore never certify.
+   * Strict pose evaluations one remainder check may spend, including the two
+   * endpoints. Projecting an already evaluated box pose onto a fixed axis
+   * consumes no additional pose. A budget of 1 can therefore never certify.
    * Default 1024; must be a positive integer. Running out lists the pair in
    * `uncertifiedRemainderPairIds`.
    */
@@ -584,12 +591,10 @@ export interface ContactPipelineContinuousSubstep4 {
    * A pair that starts a scan inside its contact band (an initial overlap or
    * a zero-time impact) gets no impact event, so the substep advances it
    * unprotected. For a rotating hyperbox pair the pipeline then checks the
-   * segment it actually advances, read-only, with a Lipschitz bound on the
-   * signed distance (`RigidTrajectory4.pointSpeedBound` of each side's
-   * bounding radius) and strict SAT or plane distances, computed without the
-   * routes' contact tolerances and lowered by a declared rounding envelope.
-   * The pair is listed,
-   * and the substep made `partial`, when the depth may exceed its depth at
+   * segment it actually advances using the point-speed bound and a fixed-axis
+   * bound on projected rotational acceleration. Both use strict SAT or plane
+   * distances and a declared rounding envelope. The pair is listed and
+   * the substep made `partial`, when the depth may exceed its depth at
    * the segment start by more than the solver's `penetrationSlop`, or when
    * `remainderCheckEvaluations` runs out first. Listing does not stop, retry
    * or rewind anything: the motion is exactly what it would have been. Other
@@ -916,7 +921,7 @@ export class ContactPipeline4 {
    * Opt-in event-driven rigid CCD followed by the existing discrete solver.
    *
    * Every scan and pose advance shares one frozen trajectory per dynamic or
-   * pose-owning kinematic body. Centered glomes retain the exact linear fast
+   * pose-owning kinematic body. Centered glomes retain the linear fast
    * path; velocity-only prescribed motion remains a `partial` fallback.
    */
   stepWorldContinuous(
@@ -967,7 +972,7 @@ export class ContactPipeline4 {
       let remainingDt = requestedDt;
       let eventLimit = false;
 
-      while (remainingDt > resolved.timeTolerance) {
+      while (remainingDt > 0) {
         const posePlans = planContinuousPoses4(
           world,
           this.colliders.values(),
@@ -976,7 +981,8 @@ export class ContactPipeline4 {
         const scan = this.scanContinuousImpacts(
           remainingDt,
           resolved,
-          posePlans
+          posePlans,
+          events.at(-1)?.solve ?? initial
         );
         sweptBroadphase.push(scan.broadphase);
         castPairs += scan.castPairs;
@@ -985,7 +991,7 @@ export class ContactPipeline4 {
         for (const id of scan.indeterminatePairIds) indeterminatePairIds.add(id);
         const certify = (fraction: number): void => {
           for (const pair of scan.inBandRotatingPairs) {
-            if (!this.certifyRemainder(pair, posePlans, fraction, resolved)) {
+            if (!this.certifyRemainder(pair, posePlans, fraction, resolved.remainderCheckEvaluations)) {
               uncertifiedRemainderPairIds.add(pair.pairId);
             }
           }
@@ -1024,27 +1030,15 @@ export class ContactPipeline4 {
         });
         // Consumption is per pair: another pair's contact in this solve does
         // not count, and a later response does not clear an earlier miss.
-        const ownPair = solve.pairs.find(({ id }) => id === scan.impact!.pairId);
-        if (ownPair?.responded !== true) {
+        const impactId = scan.impact.pairId;
+        const responded = solve.contactPairs > 0 &&
+          solve.pairs.some(pair => pair.id === impactId && pair.responded);
+        if (!responded) {
           unconsumedEventPairIds.add(scan.impact.pairId);
+          if (eventDt <= resolved.timeTolerance) indeterminatePairIds.add(scan.impact.pairId);
         }
-
-        // A zero-time event should become an initial contact after this solve.
-        // If the response route could not consume it, stop rather than spin.
-        if (eventDt <= resolved.timeTolerance && solve.contactPairs === 0) {
-          indeterminatePairIds.add(scan.impact.pairId);
-          break;
-        }
-      }
-
-      if (!eventLimit && remainingDt > 0) {
-        applyContinuousPosePlans4(
-          planContinuousPoses4(world, this.colliders.values(), remainingDt),
-          1
-        );
-        advancedDt += remainingDt;
-        remainingDt = 0;
-        this.sync();
+        // A missed response belongs to this pair. Sweep the remaining time for
+        // other events as well. Repeated positive-time hits are event-budgeted.
       }
       this.sync();
       const final = this.solve(requestedDt);
@@ -1095,18 +1089,17 @@ export class ContactPipeline4 {
   private scanContinuousImpacts(
     remainingDt: number,
     options: ResolvedContinuousOptions4,
-    posePlans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>
+    posePlans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
+    poseSolve: ContactPipelineResult4
   ): ContinuousImpactScan4 {
     const active = Array.from(this.colliders.values())
       .filter((collider) => collider.enabled)
       .sort((left, right) => compareIds(left.id, right.id));
     const compact = active.filter(isCompactCollider);
     const hyperplanes = active.filter(isHyperplaneContactCollider);
-    const padding = Math.max(
-      this.broadphasePadding,
-      (options.castOptions.targetDistance ?? 0) +
-        (options.castOptions.distanceTolerance ?? 1e-12)
-    );
+    const targetDistance = options.castOptions.targetDistance ?? 0;
+    const distanceTolerance = options.castOptions.distanceTolerance ?? DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE;
+    const padding = Math.max(this.broadphasePadding, targetDistance + distanceTolerance);
     const proxies: BroadphaseProxyN<CompactContactCollider4>[] = compact.map(
       (collider) => ({
         id: collider.id,
@@ -1145,10 +1138,10 @@ export class ContactPipeline4 {
     const inBandRotatingPairs: InBandPair4[] = [];
     let castPairs = 0;
     let impact: ContinuousImpact4 | null = null;
-    const normalizedEventTolerance = Math.min(
-      1,
-      options.timeTolerance / remainingDt
-    );
+    const respondingAtStart = new Set<string>();
+    for (const pair of poseSolve.pairs) {
+      if (pair.responded) respondingAtStart.add(pair.id);
+    }
 
     for (const [colliderA, colliderB] of candidates) {
         if (
@@ -1165,74 +1158,58 @@ export class ContactPipeline4 {
         const dynamicB = colliderB.participant instanceof RigidBody4;
         if (!dynamicA && !dynamicB) continue;
 
-        const displacementA = colliderPlannedDisplacement4(
-          colliderA,
-          posePlans
-        );
-        const displacementB = colliderPlannedDisplacement4(
-          colliderB,
-          posePlans
-        );
-        const requiresRigidCast =
-          hasPlannedGeometricAngularMotion(
-            colliderA,
-            posePlans
-          ) ||
-          hasPlannedGeometricAngularMotion(
-            colliderB,
-            posePlans
-          );
+        const requiresRigidCast = hasPlannedGeometricAngularMotion(colliderA, posePlans) ||
+          hasPlannedGeometricAngularMotion(colliderB, posePlans);
         let cast: ContactPipelineContinuousCast4;
-        if (isHyperplaneContactCollider(colliderA)) {
+        if (!requiresRigidCast) {
+          const displacementA = colliderPlannedDisplacement4(colliderA, posePlans);
+          const displacementB = colliderPlannedDisplacement4(colliderB, posePlans);
+          cast = castLinearPair4(colliderA, displacementA, colliderB, displacementB, options.castOptions);
+          // A zero-time tolerance-band result may still have an open gap.
+          // Resolve that gap on the same straight trajectories before skipping it.
+          if (cast.time === 0 && !respondingAtStart.has(pairId) &&
+              (distanceTolerance > 0 || targetDistance > 0) &&
+              (cast.kind !== 'hyperplane' || cast.distance > 0) &&
+              displacementA.data.some((value, axis) => value !== displacementB.data[axis])) {
+            const physicalOptions = {
+              ...options.castOptions,
+              targetDistance: 0,
+              distanceTolerance: Math.min(distanceTolerance, DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE)
+            };
+            let physical = cast;
+            if (physicalOptions.distanceTolerance < distanceTolerance || targetDistance > 0) {
+              physical = castLinearPair4(colliderA, displacementA, colliderB, displacementB, physicalOptions);
+            }
+            if (physical.time === 0 && physicalOptions.distanceTolerance > 0) {
+              physical = castLinearPair4(colliderA, displacementA, colliderB, displacementB, {
+                ...physicalOptions, distanceTolerance: 0
+              });
+            }
+            if (targetDistance === 0) {
+              cast = physical;
+            } else if (physical.status === 'indeterminate' ||
+                (physical.status === 'impact' && physical.time !== null && physical.time > 0)) {
+              // The pair is already in the caller's standoff band. Preserve
+              // its event semantics and report the unprotected physical sweep.
+              indeterminatePairIds.add(pairId);
+            }
+          }
+        } else if (isHyperplaneContactCollider(colliderA)) {
           if (!isCompactCollider(colliderB)) {
             throw new Error('ContactPipeline4: plane/plane CCD pair escaped filtering');
           }
-          cast = requiresRigidCast
-            ? supportShapeHyperplaneRigidCast4(
-                colliderB.shape,
-                colliderRigidCastMotion4(colliderB, posePlans),
-                colliderA.shape,
-                options.castOptions
-              )
-            : supportShapeHyperplaneLinearCastN(
-                colliderB.shape,
-                displacementB,
-                colliderA.shape,
-                hyperplaneCastOptions(options.castOptions)
-              );
+          cast = supportShapeHyperplaneRigidCast4(
+            colliderB.shape, colliderRigidCastMotion4(colliderB, posePlans), colliderA.shape, options.castOptions
+          );
         } else if (isHyperplaneContactCollider(colliderB)) {
-          if (!isCompactCollider(colliderA)) {
-            throw new Error('ContactPipeline4: plane/plane CCD pair escaped filtering');
-          }
-          cast = requiresRigidCast
-            ? supportShapeHyperplaneRigidCast4(
-                colliderA.shape,
-                colliderRigidCastMotion4(colliderA, posePlans),
-                colliderB.shape,
-                options.castOptions
-              )
-            : supportShapeHyperplaneLinearCastN(
-                colliderA.shape,
-                displacementA,
-                colliderB.shape,
-                hyperplaneCastOptions(options.castOptions)
-              );
+          cast = supportShapeHyperplaneRigidCast4(
+            colliderA.shape, colliderRigidCastMotion4(colliderA, posePlans), colliderB.shape, options.castOptions
+          );
         } else {
-          cast = requiresRigidCast
-            ? convexRigidCast4(
-                colliderA.shape,
-                colliderRigidCastMotion4(colliderA, posePlans),
-                colliderB.shape,
-                colliderRigidCastMotion4(colliderB, posePlans),
-                options.castOptions
-              )
-            : convexLinearCastN(
-                colliderA.shape,
-                displacementA,
-                colliderB.shape,
-                displacementB,
-                options.castOptions
-              );
+          cast = convexRigidCast4(
+            colliderA.shape, colliderRigidCastMotion4(colliderA, posePlans),
+            colliderB.shape, colliderRigidCastMotion4(colliderB, posePlans), options.castOptions
+          );
         }
         castPairs++;
         if (cast.status === 'indeterminate') {
@@ -1241,22 +1218,16 @@ export class ContactPipeline4 {
         }
         const startsInBand =
           cast.status === 'initial-overlap' ||
-          (cast.status === 'impact' &&
-            cast.time !== null &&
-            cast.time <= normalizedEventTolerance);
+          (cast.status === 'impact' && cast.time === 0);
         if (startsInBand && requiresRigidCast && isHyperboxRoutePair4(colliderA, colliderB)) {
           inBandRotatingPairs.push({ pairId, colliderA, colliderB });
         }
+        if (cast.status !== 'impact' || cast.time === null || cast.time <= 0) continue;
+        // A small time difference can still represent a large travel distance.
+        // Pair ID breaks ties only between impacts at the same reported time.
         if (
-          cast.status !== 'impact' ||
-          cast.time === null ||
-          cast.time <= normalizedEventTolerance
-        ) continue;
-        if (
-          !impact ||
-          cast.time < impact.cast.time! - normalizedEventTolerance ||
-          (Math.abs(cast.time - impact.cast.time!) <= normalizedEventTolerance &&
-            compareIds(pairId, impact.pairId) < 0)
+          !impact || cast.time < impact.cast.time! ||
+          (cast.time === impact.cast.time && compareIds(pairId, impact.pairId) < 0)
         ) {
           impact = { pairId, colliderA, colliderB, cast };
         }
@@ -1297,7 +1268,7 @@ export class ContactPipeline4 {
     if (!isHyperboxRoutePair4(colliderA, colliderB)) return null;
     if ((options.castOptions.targetDistance ?? 0) > 0) return null;
     const cap = Math.min(
-      options.castOptions.distanceTolerance ?? 1e-12,
+      options.castOptions.distanceTolerance ?? DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE,
       options.contactBridgeGap
     );
     let gap: number;
@@ -1333,7 +1304,8 @@ export class ContactPipeline4 {
    * strict and independent of the routes' contact tolerances: box SAT runs
    * with `contactTolerance: 0` (exact depth when overlapping, a lower bound on
    * the gap when separated) and the plane distance is exact; every evaluated
-   * value is lowered by `geometryRoundingEnvelope4`. Intervals are bisected
+   * value is lowered by `geometryRoundingEnvelope4`. If that test is too loose,
+   * a fixed-axis chord bound uses the same two poses. Intervals are bisected
    * until every one is certified against
    * `-(max(0, depth at the start) + penetrationSlop)`, an evaluated pose is
    * deeper than that, or the evaluation budget runs out. Every evaluation,
@@ -1346,62 +1318,92 @@ export class ContactPipeline4 {
     pair: InBandPair4,
     plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
     fraction: number,
-    options: ResolvedContinuousOptions4
+    poseBudget: number
   ): boolean {
     if (!(fraction > 0)) return true;
     const { colliderA, colliderB } = pair;
+    const box = colliderA instanceof HyperboxCollider4 ? colliderA : colliderB;
+    const other = box === colliderA ? colliderB : colliderA;
+    if (!(box instanceof HyperboxCollider4) ||
+        !(other instanceof HyperboxCollider4 || isHyperplaneContactCollider(other))) return false;
     let lipschitz = 0;
-    for (const collider of [colliderA, colliderB]) {
-      if (!isCompactCollider(collider) || !ownsColliderPose(collider.participant)) continue;
-      const plan = plans.get(collider.participant);
+    let motionScale = 0;
+    const rotations: { generator: MatN; magnitude: number; radius: number }[] = [];
+    for (const moving of [box, other]) {
+      if (!(moving instanceof HyperboxCollider4)) continue;
+      if (!ownsColliderPose(moving.participant)) continue;
+      const plan = plans.get(moving.participant);
       if (!plan) return false;
-      const radius = supportShapeBoundingRadius4(collider.shape, plan.trajectory.start.position);
+      const trajectory = plan.trajectory;
+      const pivot = trajectory.start.position;
+      const radius = supportShapeBoundingRadius4(moving.shape, pivot);
       if (radius === null) return false;
-      lipschitz += plan.trajectory.pointSpeedBound(radius);
+      lipschitz += trajectory.pointSpeedBound(radius);
+      // Account for the pivot even if a large local collider offset nearly
+      // cancels its world coordinates at an endpoint.
+      const scale = pivot.length() + trajectory.linearDisplacement.length() + radius;
+      motionScale += scale;
+      const angular = trajectory.angularDisplacementWorld;
+      const magnitude = Math.hypot(...angular.coeffs);
+      if (magnitude > 0) rotations.push({
+        generator: angular.toSkewMatrix(), magnitude,
+        radius: radius + 64 * Number.EPSILON * Math.max(1, scale)
+      });
     }
+
     let evaluations = 0;
-    // One strict evaluation: the computed signed distance and its rounding
-    // envelope, or null once the evaluation budget is spent.
-    const evaluate = (time: number): { readonly value: number; readonly envelope: number } | null => {
-      if (evaluations >= options.remainderCheckEvaluations) return null;
+    const evaluate = (time: number): RemainderSample4 | null => {
+      if (evaluations >= poseBudget) return null;
       evaluations++;
-      if (colliderA instanceof HyperboxCollider4 && colliderB instanceof HyperboxCollider4) {
-        const shapeA = hyperboxShapeAt4(colliderA, plans, time);
-        const shapeB = hyperboxShapeAt4(colliderB, plans, time);
-        return {
-          value: hyperboxSat4(shapeA, shapeB, { contactTolerance: 0 }).signedAxisDistance,
-          envelope: geometryRoundingEnvelope4(shapeA, shapeB)
-        };
+      const a = hyperboxShapeAt4(box, plans, time);
+      if (other instanceof HyperboxCollider4) {
+        const b = hyperboxShapeAt4(other, plans, time);
+        const sat = hyperboxSat4(a, b, { contactTolerance: 0 });
+        const value = sat.signedAxisDistance;
+        const envelope = geometryRoundingEnvelope4(a, b);
+        return { time, a, b, axis: sat.axis, value, envelope, lower: value - envelope };
       }
-      const box = (colliderA instanceof HyperboxCollider4 ? colliderA : colliderB) as HyperboxCollider4;
-      const plane = (colliderA instanceof HyperboxCollider4 ? colliderB : colliderA).shape as HyperplaneColliderN;
-      const shape = hyperboxShapeAt4(box, plans, time);
-      return {
-        value: hyperboxPlaneDistance4(shape, plane),
-        envelope: geometryRoundingEnvelope4(shape, plane)
-      };
-    };
-    // Lower bound on the true signed distance at an evaluated pose.
-    const lower = (time: number): number | null => {
-      const result = evaluate(time);
-      return result === null ? null : result.value - result.envelope;
+      const plane = other.shape;
+      const value = hyperboxPlaneDistance4(a, plane);
+      const envelope = geometryRoundingEnvelope4(a, plane);
+      return { time, a, b: null, axis: plane.normal, value, envelope, lower: value - envelope };
     };
     const first = evaluate(0);
-    if (first === null) return false;
-    const start = first.value - first.envelope;
-    // The allowance uses the smallest start depth the rounding permits.
-    const startDepth = Math.max(0, -(first.value + first.envelope));
-    const floor = -(startDepth + this.solver.penetrationSlop);
-    const end = lower(fraction);
-    if (end === null || end < floor) return false;
-    const pending: [number, number, number, number][] = [[0, fraction, start, end]];
-    while (pending.length > 0) {
-      const [a, b, sa, sb] = pending.pop()!;
-      if ((sa + sb - lipschitz * (b - a)) / 2 >= floor) continue;
-      const middle = (a + b) / 2;
-      const sm = lower(middle);
-      if (sm === null || sm < floor) return false;
-      pending.push([middle, b, sm, sb], [a, middle, sa, sm]);
+    if (!first) return false;
+    // Start from the smallest initial penetration consistent with rounding.
+    const floor = -(Math.max(0, -(first.value + first.envelope)) + this.solver.penetrationSlop);
+    const last = evaluate(fraction);
+    if (!last || last.lower < floor) return false;
+    const pending: [RemainderSample4, RemainderSample4][] = [[first, last]];
+    while (pending.length) {
+      const [left, right] = pending.pop()!;
+      const width = right.time - left.time;
+      if ((left.lower + right.lower - lipschitz * width) / 2 >= floor) continue;
+
+      // Keep the left endpoint's escape direction fixed. A linear centre
+      // has no curvature. For a rotating material point, the projected
+      // acceleration is bounded by R |Ω² n| <= R ||Ω|| |Ω n|. The norm
+      // of the six bivector coefficients bounds the operator norm of Ω.
+      // Each projected material-point gap lies above its chord minus M h²/8.
+      // Taking the smallest gap preserves that bound across support switches.
+      const n = left.axis;
+      let rightAlong = right.lower;
+      if (right.b) {
+        const minimumA = right.a.support(n.clone().multiplyScalar(-1)).point;
+        const maximumB = right.b.support(n).point;
+        rightAlong = n.dot(minimumA.sub(maximumB)) - right.envelope;
+      }
+      let curvature = 0;
+      for (const { generator, magnitude, radius } of rotations) {
+        const projected = generator.applyTo(n).length() + 64 * Number.EPSILON * magnitude;
+        curvature += radius * magnitude * projected;
+      }
+      const chordLower = Math.min(left.lower, rightAlong) - curvature * width * width / 8
+        - 64 * Number.EPSILON * Math.max(1, motionScale);
+      if (chordLower >= floor) continue;
+      const middle = evaluate((left.time + right.time) / 2);
+      if (!middle || middle.lower < floor) return false;
+      pending.push([middle, right], [left, middle]);
     }
     return true;
   }
@@ -1427,6 +1429,16 @@ interface ContinuousImpact4 {
   readonly colliderA: ContactCollider4;
   readonly colliderB: ContactCollider4;
   readonly cast: ContactPipelineContinuousCast4;
+}
+
+interface RemainderSample4 {
+  readonly time: number;
+  readonly a: HyperboxSupportShape4;
+  readonly b: HyperboxSupportShape4 | null;
+  readonly axis: VecN;
+  readonly value: number;
+  readonly envelope: number;
+  readonly lower: number;
 }
 
 interface InBandPair4 {
@@ -1707,7 +1719,7 @@ function resolveContinuousOptions(
     }
   }
   const castOptions: ConvexLinearCastOptionsN = {
-    distanceTolerance: 1e-12,
+    distanceTolerance: DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE,
     ...options.castOptions
   };
   if (
@@ -1751,6 +1763,21 @@ function resolveContinuousOptions(
     contactBridgeGap,
     remainderCheckEvaluations
   };
+}
+
+function castLinearPair4(
+  a: ContactCollider4, deltaA: VecN,
+  b: ContactCollider4, deltaB: VecN,
+  options: ConvexLinearCastOptionsN
+): ConvexLinearCastResultN | HyperplaneLinearCastResultN {
+  if (isHyperplaneContactCollider(a)) {
+    if (!isCompactCollider(b)) throw new Error('ContactPipeline4: plane/plane CCD pair escaped filtering');
+    return supportShapeHyperplaneLinearCastN(b.shape, deltaB, a.shape, hyperplaneCastOptions(options));
+  }
+  if (isHyperplaneContactCollider(b)) {
+    return supportShapeHyperplaneLinearCastN(a.shape, deltaA, b.shape, hyperplaneCastOptions(options));
+  }
+  return convexLinearCastN(a.shape, deltaA, b.shape, deltaB, options);
 }
 
 function hyperplaneCastOptions(

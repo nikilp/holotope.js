@@ -143,6 +143,13 @@ separating. The cast advances only by that certified interval. Its normalized
 `time` lies in `[0,1]`, while `[0, safeTime)` is certified outside the requested
 contact band.
 
+For two translating glomes, their facing support points lie on the line
+between their centres. The cast seeds GJK along this line at each sampled
+pose, including when an oblique flight changes its direction. It uses the
+radial normal to measure the closing speed even when the witnesses near a
+grazing contact almost coincide. An explicit GJK search direction still takes
+precedence for the distance query.
+
 Results distinguish `impact`, `initial-overlap`, `miss`, and `indeterminate`.
 A miss records whether motion cannot close the current separating plane or the
 first possible impact lies beyond the supplied displacement. GJK budget
@@ -258,7 +265,13 @@ turns across a branch cut.
 integrates forces into velocity once per substep, advances poses to the earliest
 certified linear or rotational impact, invokes the existing complete
 manifold/impulse path at that pose, and continues through a bounded number of
-events. Each remaining interval gets one frozen pose plan per dynamic or
+events. The scan includes positive impact times below the pipeline's
+`timeTolerance` and short remainders after earlier collisions. A fast body
+can move a significant distance in either. If two impacts report different
+times, the earlier one wins. Exact ties use the stable pair ID. An unconsumed
+event within `timeTolerance` seconds of a scan's start also lists that pair in
+`indeterminatePairIds`. The search continues for other events within the
+usual event budget. Each remaining interval gets one frozen pose plan per dynamic or
 pose-owning kinematic body;
 the selected cast and actual pose advance consume those same plans. After
 response changes dynamic momentum, only the remainder is replanned; prescribed
@@ -333,9 +346,18 @@ standoff is a gap by request.
 A detected impact still goes unconsumed when its gap exceeds that cap or the
 pair has no response route, as for a glome and a general vertex polytope.
 
-Whether or not an event was consumed, the follow-up scan skips a pair that
-starts inside its contact band (an initial overlap or a zero-time impact), so
-CCD does not protect that pair while it advances. For rotating
+For a translating pair, a cast can report contact at time zero while there is
+still a physical gap. When the bodies have relative motion and their pair
+supplied no contact response at that pose, the pipeline checks again at a
+zero target distance with the numerical band capped at `1e-12`. If the start
+is still inside that band, it checks again with zero distance tolerance. With
+an ordinary contact target, a positive physical impact goes through the event
+solver. With an explicit positive standoff, the original band remains active.
+A later physical crossing or an inconclusive strict sweep lists the pair in
+`indeterminatePairIds`. A separating sweep adds no event.
+
+For a rotating pair, the scan skips a pair that starts inside its contact
+band (an initial overlap or a zero-time impact). For rotating
 hyperbox/hyperbox and hyperbox/hyperplane pairs, the pipeline then checks the
 segment it actually advances. The check is read-only. The signed distance
 changes no faster than the sum of each moving side's
@@ -345,7 +367,15 @@ it strictly: box SAT with a zero contact tolerance, whatever the routes'
 distance. Both are exact while overlapping, and each value is lowered by the
 same rounding envelope. A route tolerance of 0.3, for example, still lets the
 solver treat a 0.26 m overlap as touching, but the check sees the 0.26 m.
-Interval bisection therefore either certifies that the depth never exceeds its
+If the whole-body speed bound is too loose, the check keeps the contact normal
+from the left endpoint fixed and measures the gap in that direction at the
+right endpoint. Translation along a straight path has zero curvature. Each
+rotating point contributes a bounded projected acceleration about its body's
+pivot, including any local collider offset. On an interval of normalized
+width `h`, the smallest of the two endpoint gaps minus `M h² / 8` bounds the
+whole interval from below, where `M` bounds the sum of these accelerations.
+The bound holds across changes of supporting vertex. The check bisects only
+when both bounds are too loose. It either certifies that the depth never exceeds its
 depth at the segment start by more than the solver's `penetrationSlop`, or
 finds a deeper pose, or spends `remainderCheckEvaluations` (default 1024). Every
 evaluation counts, the two at the segment's ends included, so a budget of 1
@@ -356,7 +386,8 @@ starts. It does not stop the motion, so a listed pair may well have
 penetrated. Glome, polytope and non-rotating pairs are not checked, and
 neither are kinematic velocity-only fallbacks, which are already reported.
 
-Centered glomes use the exact analytic linear lane. Supported dynamic and
+Centered glomes use linear casts. Compact pairs use GJK, while a translating
+shape against a plane has an analytic impact time. Supported dynamic and
 kinematic hyperboxes, polytopes, and offset glomes use rigid casts, and the
 legacy angular-fallback list remains empty for those trajectories.
 

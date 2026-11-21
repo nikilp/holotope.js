@@ -102,6 +102,7 @@ export function hyperboxSat4(
   );
   const axesA = boxA.worldAxes();
   const axesB = boxB.worldAxes();
+  const centerOffset = boxA.center.sub(boxB.center);
   const constructed: AxisCandidate[] = [];
 
   for (let axis = 0; axis < 4; axis++) {
@@ -158,7 +159,7 @@ export function hyperboxSat4(
     }
     candidate.axis.multiplyScalar(1 / length);
     canonicalizeAxis(candidate.axis, axisEpsilon);
-    const evaluation = evaluateAxis(boxA, axesA, boxB, axesB, candidate);
+    const evaluation = evaluateAxis(boxA, axesA, boxB, axesB, centerOffset, candidate);
     const group = groups.find(
       ({ direction }) => 1 - Math.abs(direction.dot(candidate.axis)) <= duplicateEpsilon
     );
@@ -273,6 +274,7 @@ function evaluateAxis(
   axesA: readonly VecN[],
   boxB: HyperboxSupportShape4,
   axesB: readonly VecN[],
+  centerOffset: VecN,
   candidate: AxisCandidate
 ): AxisEvaluation {
   // Projecting the center offset, rather than each center, keeps the world
@@ -281,7 +283,7 @@ function evaluateAxis(
   // difference between parallel copies of one direction. Subtracting stored
   // centers rounds, if at all, relative to their offset, so what remains
   // scales with the pair; the stored centers still resolve only an ulp of |x|.
-  const offset = projectedCenterOffset(boxA, boxB, candidate.axis);
+  const offset = centerOffset.dot(candidate.axis);
   const reach = projectionRadius(boxA, axesA, candidate.axis)
     + projectionRadius(boxB, axesB, candidate.axis);
   const magnitude = Math.max(Math.abs(offset), reach);
@@ -320,18 +322,6 @@ function evaluateAxis(
         penetrationDepth: escapePositive,
         magnitude
       };
-}
-
-function projectedCenterOffset(
-  boxA: HyperboxSupportShape4,
-  boxB: HyperboxSupportShape4,
-  direction: VecN
-): number {
-  let offset = 0;
-  for (let axis = 0; axis < 4; axis++) {
-    offset += (boxA.center.data[axis]! - boxB.center.data[axis]!) * direction.data[axis]!;
-  }
-  return offset;
 }
 
 function projectionRadius(
