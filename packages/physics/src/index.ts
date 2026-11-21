@@ -1036,6 +1036,7 @@ export {
   type ContactPipeline4Options,
   type ContactPipelineContinuousEvent4,
   type ContactPipelineContinuousOptions4,
+  type ContactPipelineBudgetStop4,
   type ContactPipelineContinuousCast4,
   type ContactPipelineContinuousStatus4,
   type ContactPipelineContinuousSubstep4,

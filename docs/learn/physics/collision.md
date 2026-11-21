@@ -408,18 +408,32 @@ the longest **common prefix the checks certified** for the proposed motion.
 If the budget runs out at the start, the prefix can be zero even for safe
 motion. A later safe endpoint cannot bridge an unresolved part of the path.
 Earlier impact responses stand. Any impact beyond the stop stays unprocessed.
-An event limit also ends the call before the next substep.
+An exhausted event budget also stops the substep.
 
 Read `result.remainingPoseDt` for the total unadvanced pose time in seconds,
 including substeps that never started. Each started substep integrates gravity,
 force and torque for its entire requested duration before advancing poses.
 Frame force accumulators are cleared on return. Starting a fresh step for
 `remainingPoseDt` under gravity can therefore apply acceleration twice over
-part of the interval. This option gives callers a pose to inspect at the stop.
-Force-aware resumption would also need to preserve the integration state.
+part of the interval.
 
-In this example the bar hits a fixed block at 0.393889 s. With a 5 mm depth
-growth allowance the poses stop at 0.496483 s. Run the example from the
+To resume a budget-limited step, supply a synchronous `onBudgetStop`
+callback. It runs at the certified pose, while the frame still owns its
+forces and trajectories. Inspect `reason`, `pairIds` and `remainingPoseDt`.
+Return a larger integer to extend that budget or return nothing to stop.
+Each substep can extend its pose-evaluation budget once and its event budget
+once. The new evaluation ceiling counts samples already taken. The check
+retains its original depth allowance. For an event limit, the pipeline keeps
+the earlier impulses and processes the pending collision at its cast time.
+
+Treat the scene as read-only inside the callback. On a completed substep,
+the next substep integrates its forces normally. If more computation still
+cannot establish safe motion, the call returns the certified pose and the
+remaining time. A physical intervention at that point is a separate decision.
+
+In this example the bar hits a fixed block at 0.393889 s. A first budget of
+32 evaluations pauses the bar at 0.455447 s. Extending it to 1024 advances
+the bar to 0.496483 s, where the 5 mm growth allowance is reached. Run the example from the
 repository root after building the packages with
 `node --experimental-strip-types examples/showcase/src/spinning-bar-pose-stop.ts`.
 

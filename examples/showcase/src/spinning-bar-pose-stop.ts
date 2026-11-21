@@ -11,13 +11,21 @@ const pipeline = new ContactPipeline4({ solverOptions: { baumgarte: 0, iteration
     halfExtents: [0.1, 0.1, 0.1, 0.1], material: { friction: 0 } }));
 
 const frameDt = 1;
+const budgetStops: string[] = [];
 const result = pipeline.stepWorldContinuous(world, frameDt, 1, {
   castOptions: { maxIterations: 96, distanceTolerance: 1e-10 },
-  remainderPolicy: 'stop'
+  remainderPolicy: 'stop',
+  remainderCheckEvaluations: 32,
+  onBudgetStop(stop) {
+    const elapsed = frameDt - stop.remainingPoseDt;
+    budgetStops.push(`At ${elapsed.toFixed(6)} s, ${stop.reason} reached its budget of ${stop.budget}.`);
+    if (stop.reason === 'remainder-check') return 1024;
+  }
 });
 for (const event of result.substeps[0]!.events) {
   console.log(`Impact at ${event.time.toFixed(6)} s for pair ${event.pairId}`);
 }
+for (const message of budgetStops) console.log(message);
 if (result.remainingPoseDt > 0) {
   const elapsed = frameDt - result.remainingPoseDt;
   console.log(`Stopped at ${elapsed.toFixed(6)} s with ${result.remainingPoseDt.toFixed(6)} s of pose time left.`);

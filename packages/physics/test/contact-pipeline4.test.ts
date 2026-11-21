@@ -1038,9 +1038,9 @@ describe('mixed ContactPipeline4', () => {
       ]) {
         const pair = { pairId: contactPairId4(box.id, surface.id), colliderA: box, colliderB: surface };
         for (const budget of [2, 96]) {
-          expect(pipeline['certifiedRemainderFraction'](pair, plans, 1, budget, 'report')).toBeLessThan(1);
+          expect(pipeline['remainderPrefixes'](pair, plans, 1, budget, 'report').next().value).toBeLessThan(1);
         }
-        const prefix = pipeline['certifiedRemainderFraction'](pair, plans, 1, 256, 'stop');
+        const prefix = pipeline['remainderPrefixes'](pair, plans, 1, 256, 'stop').next().value;
         expect(prefix).toBeGreaterThan(0);
         expect(prefix).toBeLessThan(0.5);
         expect(clearance(prefix)).toBeGreaterThanOrEqual(-slop);

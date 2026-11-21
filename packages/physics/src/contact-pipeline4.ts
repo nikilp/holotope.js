@@ -492,6 +492,7 @@ export interface ContactPipelineWorldStep4 {
 }
 
 const DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE = 1e-12;
+const worldsInBudgetCallback = new WeakSet<PhysicsWorld4>();
 
 export interface ContactPipelineContinuousOptions4 {
   /** Maximum impact events resolved inside one substep. Default 8. */
@@ -542,6 +543,22 @@ export interface ContactPipelineContinuousOptions4 {
    * mode. The normal force kick for each started substep has already run.
    */
   readonly remainderPolicy?: 'report' | 'stop';
+  /**
+   * In stop mode, inspect the live pose when an evaluation or event budget
+   * runs out. Return a larger safe integer to continue this substep with
+   * that budget. Each kind can be extended once per substep. A callback
+   * must be synchronous and leave the world and pipeline untouched.
+   */
+  readonly onBudgetStop?: (stop: ContactPipelineBudgetStop4) => number | void;
+}
+
+export interface ContactPipelineBudgetStop4 {
+  readonly reason: 'remainder-check' | 'event-limit';
+  readonly substepIndex: number;
+  /** Unadvanced pose time across the whole frame at this stop. */
+  readonly remainingPoseDt: number;
+  readonly budget: number;
+  readonly pairIds: readonly string[];
 }
 
 export type ContactPipelineContinuousStatus4 =
@@ -668,6 +685,7 @@ export class ContactPipeline4 {
   >;
   readonly broadphasePadding: number;
   private readonly colliders = new Map<string, ContactCollider4>();
+  private inBudgetCallback = false;
   private readonly mixFriction: (frictionA: number, frictionB: number) => number;
   private readonly mixRestitution: (
     restitutionA: number,
@@ -910,11 +928,18 @@ export class ContactPipeline4 {
     };
   }
 
+  private assertFrameAvailable(world: PhysicsWorld4): void {
+    if (this.inBudgetCallback || worldsInBudgetCallback.has(world)) {
+      throw new Error('ContactPipeline4: cannot start a frame inside an active budget callback for this world or pipeline');
+    }
+  }
+
   stepWorld(
     world: PhysicsWorld4,
     dt: number,
     substeps = 1
   ): ContactPipelineWorldStep4 {
+    this.assertFrameAvailable(world);
     const kinematicBodies = collectKinematicBodies4(this.colliders.values());
     for (const body of kinematicBodies) planKinematicBodyPose4(body, dt);
     const results: ContactPipelineResult4[] = [];
@@ -944,6 +969,7 @@ export class ContactPipeline4 {
     substeps = 1,
     options: ContactPipelineContinuousOptions4 = {}
   ): ContactPipelineContinuousWorldStep4 {
+    this.assertFrameAvailable(world);
     if (!Number.isFinite(dt) || dt <= 0) {
       throw new Error(
         'ContactPipeline4.stepWorldContinuous: dt must be finite and positive'
@@ -955,6 +981,10 @@ export class ContactPipeline4 {
       );
     }
     const resolved = resolveContinuousOptions(options);
+    const onBudgetStop = options.onBudgetStop;
+    if (onBudgetStop !== undefined && typeof onBudgetStop !== 'function') {
+      throw new Error('ContactPipeline4.stepWorldContinuous: onBudgetStop must be a function');
+    }
     const kinematicBodies = collectKinematicBodies4(this.colliders.values());
     for (const body of kinematicBodies) planKinematicBodyPose4(body, dt);
     for (const collider of this.colliders.values()) {
@@ -970,6 +1000,24 @@ export class ContactPipeline4 {
 
     const requestedDt = dt / substeps;
     const results: ContactPipelineContinuousSubstep4[] = [];
+    let callbackFailure: { error: unknown } | undefined;
+    const askForBudget = (stop: ContactPipelineBudgetStop4): number => {
+      this.inBudgetCallback = true;
+      worldsInBudgetCallback.add(world);
+      const { budget } = stop;
+      try {
+        const next = onBudgetStop?.(stop);
+        return typeof next === 'number' && Number.isSafeInteger(next) && next > budget
+          ? next : budget;
+      } catch (error) {
+        // Finish at the same pose as a declined extension and retire frame forces.
+        callbackFailure = { error };
+        return budget;
+      } finally {
+        worldsInBudgetCallback.delete(world);
+        this.inBudgetCallback = false;
+      }
+    };
     for (let substep = 0; substep < substeps; substep++) {
       world.integrateVelocities(requestedDt);
       this.sync();
@@ -986,6 +1034,9 @@ export class ContactPipeline4 {
       let remainingDt = requestedDt;
       let eventLimit = false;
       let poseClipped = false;
+      let eventBudget = resolved.maxEventsPerSubstep;
+      let checkBudget = resolved.remainderCheckEvaluations;
+      const unstartedDt = (substeps - substep - 1) * requestedDt;
 
       while (remainingDt > 0) {
         const posePlans = planContinuousPoses4(
@@ -1004,28 +1055,41 @@ export class ContactPipeline4 {
         for (const id of scan.angularFallbackPairIds) angularFallbackPairIds.add(id);
         for (const id of scan.kinematicFallbackPairIds) kinematicFallbackPairIds.add(id);
         for (const id of scan.indeterminatePairIds) indeterminatePairIds.add(id);
-        if (scan.impact && events.length >= resolved.maxEventsPerSubstep) {
-          eventLimit = true;
-          break;
-        }
-        const fraction = scan.impact?.cast.time ?? 1;
-        let advanceFraction = fraction;
-        for (const pair of scan.inBandRotatingPairs) {
-          const prefix = this.certifiedRemainderFraction(
-            pair, posePlans, fraction, resolved.remainderCheckEvaluations, resolved.remainderPolicy
-          );
-          if (prefix < fraction) {
-            uncertifiedRemainderPairIds.add(pair.pairId);
-            if (resolved.remainderPolicy === 'stop') advanceFraction = Math.min(advanceFraction, prefix);
+        if (scan.impact && events.length >= eventBudget) {
+          if (onBudgetStop && resolved.remainderPolicy === 'stop' && eventBudget === resolved.maxEventsPerSubstep) {
+            eventBudget = askForBudget({ reason: 'event-limit', substepIndex: substep,
+              remainingPoseDt: remainingDt + unstartedDt, budget: eventBudget, pairIds: [scan.impact.pairId] });
+          }
+          if (events.length >= eventBudget) {
+            eventLimit = true;
+            break;
           }
         }
+        const fraction = scan.impact?.cast.time ?? 1;
+        let observedFraction = 0;
+        const canExtendCheck = onBudgetStop && checkBudget === resolved.remainderCheckEvaluations;
+        const advanceFraction = this.checkedAdvanceFraction(
+          scan.inBandRotatingPairs, posePlans, fraction, resolved.remainderPolicy, checkBudget,
+          uncertifiedRemainderPairIds, canExtendCheck ? (prefix, pairIds) => {
+            observedFraction = prefix;
+            if (remainingDt * prefix > 0) {
+              applyContinuousPosePlans4(posePlans, prefix);
+              this.sync();
+            }
+            checkBudget = askForBudget({ reason: 'remainder-check', substepIndex: substep,
+              remainingPoseDt: remainingDt * (1 - prefix) + unstartedDt, budget: checkBudget, pairIds });
+            return checkBudget;
+          } : undefined
+        );
         poseClipped = advanceFraction < fraction;
         const advanceDt = remainingDt * advanceFraction;
         if (advanceDt > 0) {
-          applyContinuousPosePlans4(posePlans, advanceFraction);
+          if (advanceFraction !== observedFraction) {
+            applyContinuousPosePlans4(posePlans, advanceFraction);
+            this.sync();
+          }
           advancedDt += advanceDt;
           remainingDt = poseClipped ? remainingDt * (1 - advanceFraction) : remainingDt - advanceDt;
-          this.sync();
         }
         // A future impact on this scan must never be solved at a clipped pose.
         if (poseClipped || !scan.impact) break;
@@ -1085,6 +1149,7 @@ export class ContactPipeline4 {
     }
     world.clearAccumulators();
     this.sync();
+    if (callbackFailure) throw callbackFailure.error;
     const status: ContactPipelineContinuousStatus4 = results.some(
       ({ status }) => status === 'event-limit'
     )
@@ -1308,6 +1373,44 @@ export class ContactPipeline4 {
     return { pairId: impact.pairId, colliderA, colliderB, gap };
   }
 
+  private checkedAdvanceFraction(
+    pairs: readonly InBandPair4[],
+    plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
+    fraction: number,
+    policy: 'report' | 'stop',
+    budget: number,
+    uncertified: Set<string>,
+    extend?: (prefix: number, pairIds: string[]) => number
+  ): number {
+    if (pairs.length === 0) return fraction;
+    const unresolved = [];
+    let prefix = fraction;
+    for (const pair of pairs) {
+      const check = this.remainderPrefixes(pair, plans, fraction, budget, policy);
+      const state = check.next();
+      if (state.value < fraction) {
+        unresolved.push({ pairId: pair.pairId, check, state });
+        prefix = Math.min(prefix, state.value);
+      }
+    }
+    // A finished check at the earliest limit cannot advance on more budget.
+    if (policy === 'stop' && prefix < fraction && extend &&
+        !unresolved.some(({ state }) => state.done && state.value === prefix)) {
+      const nextBudget = extend(prefix, unresolved.map(item => item.pairId));
+      if (nextBudget > budget) {
+        prefix = fraction;
+        for (const item of unresolved) {
+          if (!item.state.done) item.state = item.check.next(nextBudget);
+          prefix = Math.min(prefix, item.state.value);
+        }
+      }
+    }
+    for (const { pairId, state } of unresolved) {
+      if (state.value < fraction) uncertified.add(pairId);
+    }
+    return policy === 'stop' ? prefix : fraction;
+  }
+
   /**
    * Read-only certificate that an in-band rotating hyperbox pair does not
    * penetrate beyond budget over `[0, fraction]` of the frozen plans.
@@ -1322,19 +1425,21 @@ export class ContactPipeline4 {
    * a fixed-axis chord bound uses the same two poses. Intervals are bisected
    * against `-(max(0, depth at the start) + penetrationSlop)`. Reporting
    * can end at the first observed violation. Stopping refines the earliest
-   * unresolved interval until the budget or floating-point resolution is exhausted. Every evaluation,
+   * unresolved interval until the budget or floating-point resolution is exhausted.
+   * A yield suspends only for budget. Continuing that check retains its original
+   * radius, depth floor, endpoints and traversal stack. Every evaluation,
    * the two endpoints included, counts against `remainderCheckEvaluations`,
    * so a budget of 1 can never certify positive motion. Fresh
    * support shapes are posed from the plans; no body, collider, cache or plan
    * is touched.
    */
-  private certifiedRemainderFraction(
+  private *remainderPrefixes(
     pair: InBandPair4,
     plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
     fraction: number,
     poseBudget: number,
     policy: 'report' | 'stop'
-  ): number {
+  ): Generator<number, number, number> {
     if (!(fraction > 0)) return 0;
     const { colliderA, colliderB } = pair;
     const box = colliderA instanceof HyperboxCollider4 ? colliderA : colliderB;
@@ -1367,8 +1472,7 @@ export class ContactPipeline4 {
     }
 
     let evaluations = 0;
-    const evaluate = (time: number): RemainderSample4 | null => {
-      if (evaluations >= poseBudget) return null;
+    const evaluate = (time: number): RemainderSample4 => {
       evaluations++;
       const a = hyperboxShapeAt4(box, plans, time);
       if (other instanceof HyperboxCollider4) {
@@ -1384,11 +1488,11 @@ export class ContactPipeline4 {
       return { time, a, b: null, axis: plane.normal, value, envelope, lower: value - envelope };
     };
     const first = evaluate(0);
-    if (!first) return 0;
     // Start from the smallest initial penetration consistent with rounding.
     const floor = -(Math.max(0, -(first.value + first.envelope)) + this.solver.penetrationSlop);
+    if (evaluations >= poseBudget) poseBudget = yield 0;
     const last = evaluate(fraction);
-    if (!last || (policy === 'report' && last.lower < floor)) return 0;
+    if (policy === 'report' && last.lower < floor) return 0;
     const intervalIsCertified = (left: RemainderSample4, right: RemainderSample4): boolean => {
       if (right.lower < floor) return false;
       const width = right.time - left.time;
@@ -1426,8 +1530,9 @@ export class ContactPipeline4 {
       if (intervalIsCertified(left, right)) continue;
       const time = (left.time + right.time) / 2;
       if (time <= left.time || time >= right.time) return left.time;
+      if (evaluations >= poseBudget) poseBudget = yield left.time;
       const middle = evaluate(time);
-      if (!middle || (policy === 'report' && middle.lower < floor)) return left.time;
+      if (policy === 'report' && middle.lower < floor) return left.time;
       pending.push([middle, right], [left, middle]);
     }
     return fraction;

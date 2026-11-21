@@ -801,7 +801,9 @@ cannot bound depth growth relative to the segment start by the solver's
 The default `remainderPolicy: 'report'` lets that motion proceed. Pass
 `remainderPolicy: 'stop'` to advance all poses only through the common
 certified prefix. On a clipped advance or an event limit the call skips later
-substeps. `remainingPoseDt` includes both the unadvanced part of the current
+substeps. To continue before returning, use `onBudgetStop` to grant a larger
+evaluation or event budget. The current substep retains its existing force
+update, frozen motion and earlier impulses. `remainingPoseDt` includes both the unadvanced part of the current
 substep and the skipped substeps. The velocity kick for every started substep
 has already been applied and frame force accumulators are cleared. Retrying
 the returned pose duration as a new step under gravity can double-count
