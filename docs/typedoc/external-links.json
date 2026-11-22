@@ -685,6 +685,7 @@
       "ContactPatchKind4": "/api/physics/type-aliases/ContactPatchKind4",
       "ContactPipeline4": "/api/physics/classes/ContactPipeline4",
       "ContactPipeline4Options": "/api/physics/interfaces/ContactPipeline4Options",
+      "ContactPipelineBudgetStop4": "/api/physics/interfaces/ContactPipelineBudgetStop4",
       "ContactPipelineContinuousCast4": "/api/physics/type-aliases/ContactPipelineContinuousCast4",
       "ContactPipelineContinuousEvent4": "/api/physics/interfaces/ContactPipelineContinuousEvent4",
       "ContactPipelineContinuousOptions4": "/api/physics/interfaces/ContactPipelineContinuousOptions4",
