@@ -804,8 +804,7 @@ export class ContactPipeline4 {
       bridge &&
       !candidates.some(([left, right]) => contactPairId4(left.id, right.id) === bridge.pairId)
     ) {
-      // A bridged pair is within its measured gap; padding narrower than that
-      // gap must not hide it from its own event solve.
+      // Broadphase padding can be narrower than the verified event-pair gap.
       candidates.push(canonicalColliderPair(bridge.colliderA, bridge.colliderB));
     }
     candidates.sort(compareColliderPairs);
@@ -833,20 +832,20 @@ export class ContactPipeline4 {
     const requests: NarrowphaseDispatchRequestN[] = admitted.map(
       ([colliderA, colliderB]) => {
         const pairId = contactPairId4(colliderA.id, colliderB.id);
-        const gap = bridge && bridge.pairId === pairId ? bridge.gap : null;
+        const tolerance = bridge && bridge.pairId === pairId ? bridge.contactTolerance : null;
         return {
           pairId,
           shapeA: colliderA.shape,
           shapeB: colliderB.shape,
           mode: 'best',
-          // Touching up to exactly the measured gap, for this pair only.
-          hyperboxOptions: gap === null
+          // The event-pose bound applies only to the pair that supplied it.
+          hyperboxOptions: tolerance === null
             ? this.hyperboxContactOptions
-            : { ...this.hyperboxContactOptions, contactTolerance: gap },
+            : { ...this.hyperboxContactOptions, contactTolerance: tolerance },
           smoothContactOptions: this.smoothContactOptions,
-          mixedContactOptions: gap === null
+          mixedContactOptions: tolerance === null
             ? this.mixedContactOptions
-            : { ...this.mixedContactOptions, tolerance: gap },
+            : { ...this.mixedContactOptions, tolerance },
           polytopeOptions: this.polytopeContactOptions,
           polytopeHyperplaneOptions: this.polytopeHyperplaneContactOptions
         };
@@ -1340,8 +1339,8 @@ export class ContactPipeline4 {
    * support distance. Both add `geometryRoundingEnvelope4`. The pair is
    * bridged only if that bound is at most
    * `min(castOptions.distanceTolerance, contactBridgeGap)`; a cap the bound
-   * cannot resolve is not bridged. The route then accepts the pair as
-   * touching at its own measured separation, which is no larger.
+   * cannot resolve is not bridged. The box/box route uses the checked
+   * upper bound as its SAT tolerance. The plane route uses its support gap.
    */
   private bridgeEvent(
     impact: ContinuousImpact4,
@@ -1355,27 +1354,30 @@ export class ContactPipeline4 {
       options.castOptions.distanceTolerance ?? DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE,
       options.contactBridgeGap
     );
-    let gap: number;
+    let contactTolerance: number;
     let gapUpperBound: number;
     if (colliderA instanceof HyperboxCollider4 && colliderB instanceof HyperboxCollider4) {
       const sat = hyperboxSat4(colliderA.shape, colliderB.shape, this.hyperboxContactOptions);
       if (sat.status !== 'separated') return null;
       const gjk = gjkDistance(colliderA.shape, colliderB.shape);
       if (gjk.status === 'iteration-limit') return null;
-      gap = gjk.intersects ? sat.separation : Math.max(sat.separation, gjk.distance);
       const witnessA = clampIntoHyperbox4(colliderA.shape, gjk.closestPointA);
       const witnessB = clampIntoHyperbox4(colliderB.shape, gjk.closestPointB);
       gapUpperBound = witnessA.distanceTo(witnessB) +
         geometryRoundingEnvelope4(colliderA.shape, colliderB.shape);
+      // A different, nearly tied SAT axis can measure a slightly wider gap
+      // when the contact tolerance changes. Both projections are bounded by
+      // the distance between these witnesses, including its rounding margin.
+      contactTolerance = gapUpperBound;
     } else {
       const box = (colliderA instanceof HyperboxCollider4 ? colliderA : colliderB) as HyperboxCollider4;
       const plane = (colliderA instanceof HyperboxCollider4 ? colliderB : colliderA).shape as HyperplaneColliderN;
-      gap = hyperboxPlaneDistance4(box.shape, plane);
-      if (gap <= (this.mixedContactOptions.tolerance ?? 1e-12)) return null;
-      gapUpperBound = gap + geometryRoundingEnvelope4(box.shape, plane);
+      contactTolerance = hyperboxPlaneDistance4(box.shape, plane);
+      if (contactTolerance <= (this.mixedContactOptions.tolerance ?? 1e-12)) return null;
+      gapUpperBound = contactTolerance + geometryRoundingEnvelope4(box.shape, plane);
     }
     if (!(gapUpperBound <= cap)) return null;
-    return { pairId: impact.pairId, colliderA, colliderB, gap };
+    return { pairId: impact.pairId, colliderA, colliderB, contactTolerance };
   }
 
   private checkedAdvanceFraction(
@@ -1587,8 +1589,8 @@ interface BridgedEvent4 {
   readonly pairId: string;
   readonly colliderA: ContactCollider4;
   readonly colliderB: ContactCollider4;
-  /** Measured event-pose gap; the pair's route treats it as touching. */
-  readonly gap: number;
+  /** Pair-local tolerance for the narrowphase at this event pose. */
+  readonly contactTolerance: number;
 }
 
 interface ContinuousImpactScan4 {

@@ -5,7 +5,8 @@ import {
   TransformN,
   VecN,
   create24Cell,
-  createHypercube
+  createHypercube,
+  wedgeVectors
 } from '@holotope/core';
 import { describe, expect, it } from 'vitest';
 import {
@@ -947,6 +948,39 @@ describe('mixed ContactPipeline4', () => {
       expect(two.result.status).toBe('complete');
       expect(Array.from(one.resting.position.data)).toEqual(Array.from(two.resting.position.data));
       expect(Array.from(one.resting.rotation.left)).toEqual(Array.from(two.resting.rotation.left));
+    });
+
+    it('resolves the same near-touching rotating boxes in an aligned and an oblique frame', () => {
+      for (const planes of [[], [{ i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }]]) {
+        const rotation = Rotor4.fromPlanes(planes);
+        const basis = rotation.toMatrix();
+        const linearVelocity = basis.applyTo(new VecN([0, 0, 0.18, -0.23]));
+        const motion = { inertiaDiagonal: [1, 1, 1, 1, 1, 1], rotation, linearVelocity };
+        const arm = new RigidBody4({
+          ...motion, mass: 1, position: basis.applyTo(VecN.basis(4, 0))
+        });
+        const hub = new RigidBody4({ ...motion, mass: 2 });
+        arm.setAngularVelocityWorld(wedgeVectors(
+          basis.applyTo(VecN.basis(4, 0)), basis.applyTo(VecN.basis(4, 1))
+        ).scale(Math.PI));
+        const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(arm).addBody(hub);
+        const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } })
+          .addCollider(new HyperboxCollider4({
+            id: 'left', participant: arm,
+            halfExtents: [0.2, 1.5, 0.2, 0.2], material: { friction: 0 }
+          }))
+          .addCollider(new HyperboxCollider4({
+            id: 'hub', participant: hub,
+            halfExtents: [0.1, 0.1, 0.1, 0.1], material: { friction: 0 }
+          }));
+        const step = pipeline.stepWorldContinuous(world, 1, 1, {
+          ...tuned, remainderPolicy: 'stop', remainderCheckEvaluations: 1
+        }).substeps[0]!;
+        const event = step.events[0]!;
+        expect(event.time).toBeCloseTo(0.39388932781, 9);
+        expect(step.unconsumedEventPairIds).toEqual([]);
+        expect(event.solve.response.totalNormalImpulse).toBeCloseTo(1.22462615, 6);
+      }
     });
 
     it('bridges a diagonal corner gap only when a witnessed upper bound fits the cap', () => {
