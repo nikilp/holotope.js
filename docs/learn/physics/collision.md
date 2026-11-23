@@ -286,6 +286,22 @@ hyperbox remainder could not be certified; an exhausted event budget reports
 the unadvanced remainder and takes precedence. The default `remainderPolicy`
 is `'report'`, which lets a `partial` substep advance its full interval.
 
+For a rotating contact that lasts while other objects approach, use
+`poseIntervalsPerSubstep` to set the number of regular collision checks
+inside each force update. For example, four pose intervals in one 1/60 s
+substep sweep up to 1/240 s at a time. Each sweep considers all admitted
+pairs. A hit inside an interval changes the velocities used for its
+remaining motion. Contacts are also solved at interval boundaries. The
+solver uses the pose interval's duration for its contact bias.
+
+Forces still integrate once per substep. The event budget covers every
+interval in it. With multiple intervals the pipeline measures allowed
+depth growth from the first checked pose of each rotating box pair in
+that substep. This prevents each interval from spending the same depth
+allowance again. More intervals cost additional sweeps and solves.
+`event.time` is measured from the start of the force substep, and
+`event.remainingFraction` is relative to the current sweep.
+
 An event is consumed when its own pair responds in the solve at the event
 pose: `event.solve.pairs` contains `event.pairId` with `responded === true`.
 Another pair's contact in that solve does not count, and a later response does

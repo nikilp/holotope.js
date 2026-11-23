@@ -495,6 +495,13 @@ const DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE = 1e-12;
 const worldsInBudgetCallback = new WeakSet<PhysicsWorld4>();
 
 export interface ContactPipelineContinuousOptions4 {
+  /**
+   * Pose intervals per force-integrated substep. Each interval sweeps all
+   * admitted pairs and resolves contacts before planning the next interval.
+   * The event budget and each rotating pair's depth allowance span the
+   * entire substep. Default 1.
+   */
+  readonly poseIntervalsPerSubstep?: number;
   /** Maximum impact-pair records per substep. Exact-time ties must fit together. Default 8. */
   readonly maxEventsPerSubstep?: number;
   /**
@@ -575,7 +582,7 @@ export interface ContactPipelineContinuousEvent4 {
   readonly pairId: string;
   /** Time from the beginning of this substep. */
   readonly time: number;
-  /** Cast fraction of the remaining interval immediately before this event. */
+  /** Cast fraction of the remaining pose interval immediately before this event. */
   readonly remainingFraction: number;
   readonly cast: ContactPipelineContinuousCast4;
   /** Events from the same impact scan at exactly the same fraction share one solve result. */
@@ -624,11 +631,14 @@ export interface ContactPipelineContinuousSubstep4 {
    * the pipeline checks the proposed advance using the point-speed bound and a fixed-axis
    * bound on projected rotational acceleration. Both use strict SAT or plane
    * distances and a declared rounding envelope. The pair is listed and
-   * the substep made `partial`, when the depth may exceed its depth at
-   * the segment start by more than the solver's `penetrationSlop`, or when
+   * the substep made `partial`, when the depth may exceed the reference
+   * depth by more than the solver's `penetrationSlop`, or when
    * `remainderCheckEvaluations` runs out first. Under `remainderPolicy: 'stop'`
    * the list refers to the proposed span before clipping to the earliest
-   * certified limit. Other shape families are not checked. Sorted and deduplicated.
+   * certified limit. The reference is the depth at the segment start. With
+   * multiple pose intervals the first checked depth of that pair is retained
+   * for the entire force substep. Other shape families are not checked.
+   * Sorted and deduplicated.
    */
   readonly uncertifiedRemainderPairIds: readonly string[];
 }
@@ -1004,6 +1014,12 @@ export class ContactPipeline4 {
     }
 
     const requestedDt = dt / substeps;
+    const intervalCount = resolved.poseIntervalsPerSubstep;
+    const firstIntervalDt = requestedDt / intervalCount;
+    if (intervalCount > 1 && (requestedDt < intervalCount * Number.MIN_VALUE ||
+        requestedDt - firstIntervalDt === requestedDt)) {
+      throw new Error('ContactPipeline4.stepWorldContinuous: pose intervals exceed time resolution');
+    }
     const results: ContactPipelineContinuousSubstep4[] = [];
     let callbackFailure: { error: unknown } | undefined;
     const askForBudget = (stop: ContactPipelineBudgetStop4): number => {
@@ -1026,7 +1042,10 @@ export class ContactPipeline4 {
     for (let substep = 0; substep < substeps; substep++) {
       world.integrateVelocities(requestedDt);
       this.sync();
-      const initial = this.solve(requestedDt);
+      let intervalDt = firstIntervalDt;
+      let intervalEnd = intervalDt;
+      const initial = this.solve(intervalDt);
+      let poseSolve = initial;
       const events: ContactPipelineContinuousEvent4[] = [];
       const angularFallbackPairIds = new Set<string>();
       const kinematicFallbackPairIds = new Set<string>();
@@ -1036,7 +1055,9 @@ export class ContactPipeline4 {
       const sweptBroadphase: BroadphaseDiagnosticsN[] = [];
       let castPairs = 0;
       let advancedDt = 0;
-      let remainingDt = requestedDt;
+      let remainingDt = intervalDt;
+      let laterIntervals = intervalCount - 1;
+      const referenceDepths = intervalCount > 1 ? new Map<string, number>() : undefined;
       let eventLimit = false;
       let poseClipped = false;
       let eventBudget = resolved.maxEventsPerSubstep;
@@ -1053,7 +1074,7 @@ export class ContactPipeline4 {
           remainingDt,
           resolved,
           posePlans,
-          events.at(-1)?.solve ?? initial
+          poseSolve
         );
         sweptBroadphase.push(scan.broadphase);
         castPairs += scan.castPairs;
@@ -1064,7 +1085,8 @@ export class ContactPipeline4 {
         if (requiredEvents > eventBudget) {
           if (onBudgetStop && resolved.remainderPolicy === 'stop' && eventBudget === resolved.maxEventsPerSubstep) {
             eventBudget = askForBudget({ reason: 'event-limit', substepIndex: substep,
-              remainingPoseDt: remainingDt + unstartedDt, budget: eventBudget, pairIds: scan.impacts.map(impact => impact.pairId) });
+              remainingPoseDt: remainingDt + (requestedDt - intervalEnd) + unstartedDt,
+              budget: eventBudget, pairIds: scan.impacts.map(impact => impact.pairId) });
           }
           if (requiredEvents > eventBudget) {
             eventLimit = true;
@@ -1083,9 +1105,10 @@ export class ContactPipeline4 {
               this.sync();
             }
             checkBudget = askForBudget({ reason: 'remainder-check', substepIndex: substep,
-              remainingPoseDt: remainingDt * (1 - prefix) + unstartedDt, budget: checkBudget, pairIds });
+              remainingPoseDt: remainingDt * (1 - prefix) + (requestedDt - intervalEnd) + unstartedDt,
+              budget: checkBudget, pairIds });
             return checkBudget;
-          } : undefined
+          } : undefined, referenceDepths
         );
         poseClipped = advanceFraction < fraction;
         const advanceDt = remainingDt * advanceFraction;
@@ -1096,34 +1119,46 @@ export class ContactPipeline4 {
           }
           advancedDt += advanceDt;
           remainingDt = poseClipped ? remainingDt * (1 - advanceFraction) : remainingDt - advanceDt;
+          if (intervalCount > 1 && remainingDt === 0) advancedDt = intervalEnd;
         }
         // A future impact on this scan must never be solved at a clipped pose.
-        if (poseClipped || scan.impacts.length === 0) break;
-        const bridges = new Map<string, BridgedEvent4>();
-        for (const impact of scan.impacts) {
-          const bridge = this.bridgeEvent(impact, resolved);
-          if (bridge) bridges.set(impact.pairId, bridge);
-        }
-        const solve = this.solveWithBridges(requestedDt, bridges);
-        const respondingIds = new Set<string>();
-        if (solve.contactPairs > 0) {
-          for (const pair of solve.pairs) {
-            if (pair.responded) respondingIds.add(pair.id);
+        if (poseClipped) break;
+        if (scan.impacts.length > 0) {
+          const bridges = new Map<string, BridgedEvent4>();
+          for (const impact of scan.impacts) {
+            const bridge = this.bridgeEvent(impact, resolved);
+            if (bridge) bridges.set(impact.pairId, bridge);
           }
-        }
-        for (const { pairId, cast } of scan.impacts) {
-          events.push({ pairId, time: advancedDt, remainingFraction: fraction, cast, solve });
-          // Consumption is per pair, even when other contacts in this solve responded.
-          if (!respondingIds.has(pairId)) {
-            unconsumedEventPairIds.add(pairId);
-            if (advanceDt <= resolved.timeTolerance) indeterminatePairIds.add(pairId);
+          const solve = this.solveWithBridges(intervalDt, bridges);
+          poseSolve = solve;
+          const respondingIds = new Set<string>();
+          if (solve.contactPairs > 0) {
+            for (const pair of solve.pairs) {
+              if (pair.responded) respondingIds.add(pair.id);
+            }
           }
+          for (const { pairId, cast } of scan.impacts) {
+            events.push({ pairId, time: advancedDt, remainingFraction: fraction, cast, solve });
+            // Consumption is per pair, even when other contacts in this solve responded.
+            if (!respondingIds.has(pairId)) {
+              unconsumedEventPairIds.add(pairId);
+              if (advanceDt <= resolved.timeTolerance) indeterminatePairIds.add(pairId);
+            }
+          }
+        } else if (laterIntervals > 0) {
+          poseSolve = this.solve(intervalDt);
         }
-        // A missed response belongs to this pair. Sweep the remaining time for
-        // other events as well. Repeated positive-time hits are event-budgeted.
+        if (remainingDt === 0 && laterIntervals > 0) {
+          laterIntervals--;
+          const nextEnd = requestedDt * ((intervalCount - laterIntervals) / intervalCount);
+          intervalDt = nextEnd - intervalEnd;
+          intervalEnd = nextEnd;
+          remainingDt = intervalDt;
+        }
       }
+      remainingDt += requestedDt - intervalEnd;
       this.sync();
-      const final = this.solve(requestedDt);
+      const final = this.solve(intervalDt);
       const hasFallback =
         angularFallbackPairIds.size > 0 ||
         kinematicFallbackPairIds.size > 0 ||
@@ -1389,13 +1424,14 @@ export class ContactPipeline4 {
     policy: 'report' | 'stop',
     budget: number,
     uncertified: Set<string>,
-    extend?: (prefix: number, pairIds: string[]) => number
+    extend?: (prefix: number, pairIds: string[]) => number,
+    referenceDepths?: Map<string, number>
   ): number {
     if (pairs.length === 0) return fraction;
     const unresolved = [];
     let prefix = fraction;
     for (const pair of pairs) {
-      const check = this.remainderPrefixes(pair, plans, fraction, budget, policy);
+      const check = this.remainderPrefixes(pair, plans, fraction, budget, policy, referenceDepths);
       const state = check.next();
       if (state.value < fraction) {
         unresolved.push({ pairId: pair.pairId, check, state });
@@ -1447,7 +1483,8 @@ export class ContactPipeline4 {
     plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
     fraction: number,
     poseBudget: number,
-    policy: 'report' | 'stop'
+    policy: 'report' | 'stop',
+    referenceDepths?: Map<string, number>
   ): Generator<number, number, number> {
     if (!(fraction > 0)) return 0;
     const { colliderA, colliderB } = pair;
@@ -1497,8 +1534,11 @@ export class ContactPipeline4 {
       return { time, a, b: null, axis: plane.normal, value, envelope, lower: value - envelope };
     };
     const first = evaluate(0);
-    // Start from the smallest initial penetration consistent with rounding.
-    const floor = -(Math.max(0, -(first.value + first.envelope)) + this.solver.penetrationSlop);
+    // Keep the first checked depth across pose intervals so subdividing
+    // cannot renew a pair's penetration allowance.
+    const origin = referenceDepths?.get(pair.pairId) ?? Math.max(0, -(first.value + first.envelope));
+    referenceDepths?.set(pair.pairId, origin);
+    const floor = -(origin + this.solver.penetrationSlop);
     if (evaluations >= poseBudget) poseBudget = yield 0;
     const last = evaluate(fraction);
     if (policy === 'report' && last.lower < floor) return 0;
@@ -1555,6 +1595,7 @@ export class ContactPipeline4 {
 }
 
 interface ResolvedContinuousOptions4 {
+  readonly poseIntervalsPerSubstep: number;
   readonly remainderPolicy: 'report' | 'stop';
   readonly maxEventsPerSubstep: number;
   readonly timeTolerance: number;
@@ -1840,6 +1881,10 @@ function hasGeometricAngularMotion(
 function resolveContinuousOptions(
   options: ContactPipelineContinuousOptions4
 ): ResolvedContinuousOptions4 {
+  const poseIntervalsPerSubstep = options.poseIntervalsPerSubstep ?? 1;
+  if (!Number.isSafeInteger(poseIntervalsPerSubstep) || poseIntervalsPerSubstep < 1) {
+    throw new Error('ContactPipeline4.stepWorldContinuous: poseIntervalsPerSubstep must be a positive integer');
+  }
   const maxEventsPerSubstep = options.maxEventsPerSubstep ?? 8;
   if (!Number.isSafeInteger(maxEventsPerSubstep) || maxEventsPerSubstep < 1) {
     throw new Error(
@@ -1900,6 +1945,7 @@ function resolveContinuousOptions(
     throw new Error("ContactPipeline4.stepWorldContinuous: remainderPolicy must be 'report' or 'stop'");
   }
   return {
+    poseIntervalsPerSubstep,
     remainderPolicy,
     maxEventsPerSubstep,
     timeTolerance,

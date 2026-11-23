@@ -783,6 +783,11 @@ Positive impacts are resolved in time order. When several casts report the
 same earliest positive fraction, the pipeline advances once and solves their
 contacts together. Each pair gets an event in stable pair-ID order. Those
 events share one `solve` result, so count its total impulse once.
+For sustained contacts, set `poseIntervalsPerSubstep` to sweep and solve at
+regular intervals within the force update. Each interval searches the whole
+scene for arriving pairs. A value of 4 adds three boundaries per substep.
+The force kick, event budget and each checked rotating pair's initial depth
+are shared across the intervals. The default is 1.
 If translation begins inside a numerical contact band, a second sweep can
 locate the time the shapes physically touch. At an explicit positive
 standoff, a potential crossing inside that band is reported as uncertainty.
