@@ -302,6 +302,14 @@ allowance again. More intervals cost additional sweeps and solves.
 `event.time` is measured from the start of the force substep, and
 `event.remainingFraction` is relative to the current sweep.
 
+A glome can remain a few nanometres inside a rotating box while the generic
+cast reports another hit. For centered colliders at zero target distance,
+the pipeline can bound the glome–box gap over the entire proposed motion.
+If a pair already responded and stays in shallow overlap within
+`penetrationSlop`, it uses no additional event slot. A lower bound above
+`distanceTolerance` can also resolve an uncertain cast as separated.
+If the bounds permit an exit and return, the pipeline keeps the cast result.
+
 An event is consumed when its own pair responds in the solve at the event
 pose: `event.solve.pairs` contains `event.pairId` with `responded === true`.
 Another pair's contact in that solve does not count, and a later response does

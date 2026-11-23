@@ -1,4 +1,4 @@
-import { type MatN, Rotor4, TransformN, VecN } from '@holotope/core';
+import { type MatN, Rotor4, TransformN, VecN, rotationMatrix } from '@holotope/core';
 import {
   AxisAlignedBoundsN,
   SweepAndPruneCandidateProviderN,
@@ -1333,6 +1333,12 @@ export class ContactPipeline4 {
           );
         }
         castPairs++;
+        if (requiresRigidCast && targetDistance === 0 && (cast.status === 'indeterminate' ||
+            (cast.status === 'impact' && cast.time !== 0 && respondingAtStart.has(pairId)))) {
+          const gap = glomeBoxSweepGapBounds4(colliderA, colliderB, posePlans);
+          if (gap && (gap.lower > distanceTolerance || (respondingAtStart.has(pairId) &&
+              gap.upper < 0 && gap.lower >= -this.solver.penetrationSlop))) continue;
+        }
         if (cast.status === 'indeterminate') {
           indeterminatePairIds.add(pairId);
           continue;
@@ -1704,6 +1710,65 @@ function hyperboxShapeAt4(
   const pose = plan.trajectory.poseAt(time);
   const root = new TransformN(4, (pose.rotation as Rotor4).clone().normalize(), pose.position);
   return new HyperboxSupportShape4(collider.shape.halfExtents, root.compose(collider.localTransform));
+}
+
+/**
+ * Enclose the signed glome/box gap throughout a frozen scan. Only centered
+ * colliders have the relative linear center path used below. If the center
+ * could enter the box core, only the upper bound is available.
+ */
+function glomeBoxSweepGapBounds4(
+  a: ContactCollider4,
+  b: ContactCollider4,
+  plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>
+): { lower: number; upper: number } | undefined {
+  const ball = a instanceof GlomeCollider4 ? a : b;
+  const box = a instanceof GlomeCollider4 ? b : a;
+  if (!(ball instanceof GlomeCollider4) || !(box instanceof HyperboxCollider4) ||
+      ball.localCenter.lengthSq() !== 0 || box.localTransform.position.lengthSq() !== 0 ||
+      !ownsColliderPose(box.participant)) return undefined;
+  // The box API accepts slightly nonorthogonal input. Distances from
+  // orthogonal slab coordinates need a frame accurate to our roundoff scale.
+  if (rotationMatrix(box.localTransform.rotation).orthogonalityError() > 8 * Number.EPSILON ||
+      rotationMatrix(box.shape.transform.rotation).orthogonalityError() > 8 * Number.EPSILON) return undefined;
+  const path = plans.get(box.participant)!.trajectory;
+  const ballStep = colliderPlannedDisplacement4(ball, plans);
+  const relativeStep = ballStep.clone().sub(path.linearDisplacement);
+  const start = ball.shape.center.clone().sub(box.shape.center);
+  const end = start.clone().add(relativeStep);
+  const reach = Math.max(start.length(), end.length());
+  const travel = relativeStep.length();
+  const angular = path.angularDisplacementWorld;
+  const generator = angular.toSkewMatrix();
+  const scale = Math.max(1, ball.shape.radius, ball.shape.center.length(), box.shape.center.length(),
+    ballStep.length(), path.linearDisplacement.length(),
+    ...box.shape.halfExtents);
+  const rounding = 128 * Number.EPSILON * scale * (1 + Math.hypot(...angular.coeffs)) ** 2;
+  const axes = box.shape.worldAxes();
+  const endAxes = hyperboxShapeAt4(box, plans, 1).worldAxes();
+  const lower = new Float64Array(4), upper = new Float64Array(4);
+  for (let i = 0; i < 4; i++) {
+    // q(t) = n(t)·d(t), with n' = Ωn and d linear. The second derivative
+    // is bounded by |Ω²n| max|d| + 2|Ωn| |d'|. The norms of Ωⁿn are
+    // constant along this rotation. A chord on [0,1] errs by at most M/8.
+    const axis = axes[i]!;
+    const spin = generator.applyTo(axis);
+    const curvature = generator.applyTo(spin).length() * reach + 2 * spin.length() * travel;
+    const q0 = axis.dot(start), q1 = endAxes[i]!.dot(end);
+    // The derivative differs from the chord slope by at most M/2.
+    // A strict slope of either sign then puts both extrema at the endpoints.
+    const monotone = Math.abs(q1 - q0) > curvature / 2 + 4 * rounding;
+    const slack = (monotone ? 0 : curvature / 8) + rounding;
+    const lo = Math.min(q0, q1) - slack, hi = Math.max(q0, q1) + slack;
+    const extent = box.shape.halfExtents[i]!;
+    lower[i] = Math.max(0, lo - extent, -hi - extent);
+    upper[i] = Math.max(0, hi - extent, -lo - extent);
+  }
+  const minDistance = Math.hypot(...lower) - rounding;
+  return {
+    lower: minDistance > 0 ? minDistance - ball.shape.radius - rounding : -Infinity,
+    upper: Math.hypot(...upper) - ball.shape.radius + rounding
+  };
 }
 
 function sweptColliderBounds4(
