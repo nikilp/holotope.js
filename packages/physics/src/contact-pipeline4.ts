@@ -495,7 +495,7 @@ const DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE = 1e-12;
 const worldsInBudgetCallback = new WeakSet<PhysicsWorld4>();
 
 export interface ContactPipelineContinuousOptions4 {
-  /** Maximum impact events resolved inside one substep. Default 8. */
+  /** Maximum impact-pair records per substep. Exact-time ties must fit together. Default 8. */
   readonly maxEventsPerSubstep?: number;
   /**
    * An unconsumed event within this many seconds of the scan start is also
@@ -562,7 +562,7 @@ export interface ContactPipelineBudgetStop4 {
   readonly remainingPoseDt: number;
   /** Current per-pair evaluation ceiling or maximum event count for this substep. */
   readonly budget: number;
-  /** Pairs whose proposed span lacks a certificate, or the next impact pair waiting on the event budget. */
+  /** Pairs whose proposed span lacks a certificate, or all pairs at the next impact time. */
   readonly pairIds: readonly string[];
 }
 
@@ -578,6 +578,7 @@ export interface ContactPipelineContinuousEvent4 {
   /** Cast fraction of the remaining interval immediately before this event. */
   readonly remainingFraction: number;
   readonly cast: ContactPipelineContinuousCast4;
+  /** Events from the same impact scan at exactly the same fraction share one solve result. */
   readonly solve: ContactPipelineResult4;
 }
 
@@ -762,16 +763,16 @@ export class ContactPipeline4 {
   }
 
   solve(dt: number): ContactPipelineResult4 {
-    return this.solveWithEvent(dt, null);
+    return this.solveWithBridges(dt);
   }
 
   /**
-   * The discrete solve, optionally bridging one continuous event's pair.
-   * With `bridge === null` this is exactly `solve()`; see `bridgeEvent`.
+   * Assemble the discrete constraints once, applying any pair-local bridges
+   * measured at the current event pose.
    */
-  private solveWithEvent(
+  private solveWithBridges(
     dt: number,
-    bridge: BridgedEvent4 | null
+    bridges?: ReadonlyMap<string, BridgedEvent4>
   ): ContactPipelineResult4 {
     if (!Number.isFinite(dt) || dt <= 0) {
       throw new Error('ContactPipeline4.solve: dt must be finite and positive');
@@ -800,12 +801,12 @@ export class ContactPipeline4 {
     for (const finite of compact) {
       for (const plane of hyperplanes) candidates.push(canonicalColliderPair(finite, plane));
     }
-    if (
-      bridge &&
-      !candidates.some(([left, right]) => contactPairId4(left.id, right.id) === bridge.pairId)
-    ) {
-      // Broadphase padding can be narrower than the verified event-pair gap.
-      candidates.push(canonicalColliderPair(bridge.colliderA, bridge.colliderB));
+    if (bridges?.size) {
+      // Broadphase padding can be narrower than a verified event-pair gap.
+      const present = new Set(candidates.map(([a, b]) => contactPairId4(a.id, b.id)));
+      for (const [id, bridge] of bridges) {
+        if (!present.has(id)) candidates.push(canonicalColliderPair(bridge.colliderA, bridge.colliderB));
+      }
     }
     candidates.sort(compareColliderPairs);
 
@@ -832,7 +833,7 @@ export class ContactPipeline4 {
     const requests: NarrowphaseDispatchRequestN[] = admitted.map(
       ([colliderA, colliderB]) => {
         const pairId = contactPairId4(colliderA.id, colliderB.id);
-        const tolerance = bridge && bridge.pairId === pairId ? bridge.contactTolerance : null;
+        const tolerance = bridges?.get(pairId)?.contactTolerance ?? null;
         return {
           pairId,
           shapeA: colliderA.shape,
@@ -1059,17 +1060,18 @@ export class ContactPipeline4 {
         for (const id of scan.angularFallbackPairIds) angularFallbackPairIds.add(id);
         for (const id of scan.kinematicFallbackPairIds) kinematicFallbackPairIds.add(id);
         for (const id of scan.indeterminatePairIds) indeterminatePairIds.add(id);
-        if (scan.impact && events.length >= eventBudget) {
+        const requiredEvents = events.length + scan.impacts.length;
+        if (requiredEvents > eventBudget) {
           if (onBudgetStop && resolved.remainderPolicy === 'stop' && eventBudget === resolved.maxEventsPerSubstep) {
             eventBudget = askForBudget({ reason: 'event-limit', substepIndex: substep,
-              remainingPoseDt: remainingDt + unstartedDt, budget: eventBudget, pairIds: [scan.impact.pairId] });
+              remainingPoseDt: remainingDt + unstartedDt, budget: eventBudget, pairIds: scan.impacts.map(impact => impact.pairId) });
           }
-          if (events.length >= eventBudget) {
+          if (requiredEvents > eventBudget) {
             eventLimit = true;
             break;
           }
         }
-        const fraction = scan.impact?.cast.time ?? 1;
+        const fraction = scan.impacts[0]?.cast.time ?? 1;
         let observedFraction = 0;
         const canExtendCheck = onBudgetStop && checkBudget === resolved.remainderCheckEvaluations;
         const advanceFraction = this.checkedAdvanceFraction(
@@ -1096,26 +1098,26 @@ export class ContactPipeline4 {
           remainingDt = poseClipped ? remainingDt * (1 - advanceFraction) : remainingDt - advanceDt;
         }
         // A future impact on this scan must never be solved at a clipped pose.
-        if (poseClipped || !scan.impact) break;
-        const solve = this.solveWithEvent(
-          requestedDt,
-          this.bridgeEvent(scan.impact, resolved)
-        );
-        events.push({
-          pairId: scan.impact.pairId,
-          time: advancedDt,
-          remainingFraction: fraction,
-          cast: scan.impact.cast,
-          solve
-        });
-        // Consumption is per pair: another pair's contact in this solve does
-        // not count, and a later response does not clear an earlier miss.
-        const impactId = scan.impact.pairId;
-        const responded = solve.contactPairs > 0 &&
-          solve.pairs.some(pair => pair.id === impactId && pair.responded);
-        if (!responded) {
-          unconsumedEventPairIds.add(scan.impact.pairId);
-          if (advanceDt <= resolved.timeTolerance) indeterminatePairIds.add(scan.impact.pairId);
+        if (poseClipped || scan.impacts.length === 0) break;
+        const bridges = new Map<string, BridgedEvent4>();
+        for (const impact of scan.impacts) {
+          const bridge = this.bridgeEvent(impact, resolved);
+          if (bridge) bridges.set(impact.pairId, bridge);
+        }
+        const solve = this.solveWithBridges(requestedDt, bridges);
+        const respondingIds = new Set<string>();
+        if (solve.contactPairs > 0) {
+          for (const pair of solve.pairs) {
+            if (pair.responded) respondingIds.add(pair.id);
+          }
+        }
+        for (const { pairId, cast } of scan.impacts) {
+          events.push({ pairId, time: advancedDt, remainingFraction: fraction, cast, solve });
+          // Consumption is per pair, even when other contacts in this solve responded.
+          if (!respondingIds.has(pairId)) {
+            unconsumedEventPairIds.add(pairId);
+            if (advanceDt <= resolved.timeTolerance) indeterminatePairIds.add(pairId);
+          }
         }
         // A missed response belongs to this pair. Sweep the remaining time for
         // other events as well. Repeated positive-time hits are event-budgeted.
@@ -1220,7 +1222,8 @@ export class ContactPipeline4 {
     const indeterminatePairIds = new Set<string>();
     const inBandRotatingPairs: InBandPair4[] = [];
     let castPairs = 0;
-    let impact: ContinuousImpact4 | null = null;
+    const impacts: ContinuousImpact4[] = [];
+    let earliest = Infinity;
     const respondingAtStart = new Set<string>();
     for (const pair of poseSolve.pairs) {
       if (pair.responded) respondingAtStart.add(pair.id);
@@ -1306,17 +1309,16 @@ export class ContactPipeline4 {
           inBandRotatingPairs.push({ pairId, colliderA, colliderB });
         }
         if (cast.status !== 'impact' || cast.time === null || cast.time <= 0) continue;
-        // A small time difference can still represent a large travel distance.
-        // Pair ID breaks ties only between impacts at the same reported time.
-        if (
-          !impact || cast.time < impact.cast.time! ||
-          (cast.time === impact.cast.time && compareIds(pairId, impact.pairId) < 0)
-        ) {
-          impact = { pairId, colliderA, colliderB, cast };
+        // A small time difference can represent a large travel distance.
+        // Only identical fractions on this common free trajectory form a tie.
+        if (cast.time < earliest) {
+          earliest = cast.time;
+          impacts.length = 0;
         }
+        if (cast.time === earliest) impacts.push({ pairId, colliderA, colliderB, cast });
     }
     return {
-      impact,
+      impacts: impacts.sort((a, b) => compareIds(a.pairId, b.pairId)),
       inBandRotatingPairs,
       castPairs,
       broadphase,
@@ -1594,7 +1596,7 @@ interface BridgedEvent4 {
 }
 
 interface ContinuousImpactScan4 {
-  readonly impact: ContinuousImpact4 | null;
+  readonly impacts: readonly ContinuousImpact4[];
   readonly inBandRotatingPairs: readonly InBandPair4[];
   readonly castPairs: number;
   readonly broadphase: BroadphaseDiagnosticsN;

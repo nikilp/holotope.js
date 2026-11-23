@@ -267,8 +267,11 @@ certified linear or rotational impact, invokes the existing complete
 manifold/impulse path at that pose, and continues through a bounded number of
 events. The scan includes positive impact times below the pipeline's
 `timeTolerance` and short remainders after earlier collisions. A fast body
-can move a significant distance in either. If two impacts report different
-times, the earlier one wins. Exact ties use the stable pair ID. An unconsumed
+can move a significant distance in either. At the earliest positive cast
+fraction, all pairs reporting exactly that fraction enter one contact solve.
+Each pair gets a separate event in stable pair-ID order. The events share
+the same `solve` object and its aggregate impulse. Different reported
+fractions stay in time order, even within `timeTolerance`. An unconsumed
 event within `timeTolerance` seconds of a scan's start also lists that pair in
 `indeterminatePairIds`. The search continues for other events within the
 usual event budget. Each remaining interval gets one frozen pose plan per dynamic or
@@ -423,8 +426,10 @@ forces and trajectories. Inspect `reason`, `pairIds` and `remainingPoseDt`.
 Return a larger integer to extend that budget or return nothing to stop.
 Each substep can extend its pose-evaluation budget once and its event budget
 once. The new evaluation ceiling counts samples already taken. The check
-retains its original depth allowance. For an event limit, the pipeline keeps
-the earlier impulses and processes the pending collision at its cast time.
+retains its original depth allowance. Each pending pair uses one event slot.
+If a group at the same cast fraction exceeds the remaining budget, the
+callback receives every pair ID in that group before any pose advances to it.
+Grant enough slots for the entire group to resume at its cast time.
 
 Treat the scene as read-only inside the callback. On a completed substep,
 the next substep integrates its forces normally. If more computation still

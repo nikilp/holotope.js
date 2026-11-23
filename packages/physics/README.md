@@ -779,7 +779,10 @@ event loop which advances to certified first impact before using the same
 manifold solver. Compact pairs are pruned by conservative swept AABBs, and each
 event scan retains broadphase diagnostics. The exhaustive provider remains the
 differential reference. Even a substep shorter than `timeTolerance` is swept.
-A positive impact is resolved in time order, with pair ID breaking exact ties.
+Positive impacts are resolved in time order. When several casts report the
+same earliest positive fraction, the pipeline advances once and solves their
+contacts together. Each pair gets an event in stable pair-ID order. Those
+events share one `solve` result, so count its total impulse once.
 If translation begins inside a numerical contact band, a second sweep can
 locate the time the shapes physically touch. At an explicit positive
 standoff, a potential crossing inside that band is reported as uncertainty.
@@ -802,7 +805,9 @@ The default `remainderPolicy: 'report'` lets that motion proceed. Pass
 `remainderPolicy: 'stop'` to advance all poses only through the common
 certified prefix. On a clipped advance or an event limit the call skips later
 substeps. To continue before returning, use `onBudgetStop` to grant a larger
-evaluation or event budget. The current substep retains its existing force
+evaluation or event budget. Each tied pair uses one event slot. If the whole
+group cannot fit, the callback receives all its pair IDs before the advance.
+The current substep retains its existing force
 update, frozen motion and earlier impulses. `remainingPoseDt` includes both the unadvanced part of the current
 substep and the skipped substeps. The velocity kick for every started substep
 has already been applied and frame force accumulators are cleared. Retrying
