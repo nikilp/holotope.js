@@ -76,12 +76,14 @@ export interface ContactPointReduction4 {
   readonly solverIndices: readonly number[];
 }
 
-/** Deterministically reduce coplanar R4 points without losing affine span. */
+/** Reduce coplanar R4 points without losing affine span. When choices differ
+ * by at most selectionTolerance, the earlier input retains priority. */
 export function reduceContactPoints4(
   points: readonly VecN[],
   planeNormal: VecN,
   maxSolverPoints: number,
-  rankTolerance: number
+  rankTolerance: number,
+  selectionTolerance = 0
 ): ContactPointReduction4 {
   if (points.length === 0) {
     throw new Error('reduceContactPoints4: points must not be empty');
@@ -106,6 +108,9 @@ export function reduceContactPoints4(
   if (!Number.isFinite(rankTolerance) || rankTolerance < 0) {
     throw new Error('reduceContactPoints4: rankTolerance must be finite and non-negative');
   }
+  if (!Number.isFinite(selectionTolerance) || selectionTolerance < 0) {
+    throw new Error('reduceContactPoints4: selectionTolerance must be finite and non-negative');
+  }
   const normal = planeNormal.clone().normalize();
   const tangentBasis = contactTangentBasis4(normal, undefined, rankTolerance);
   const origin = points[0]!;
@@ -122,7 +127,8 @@ export function reduceContactPoints4(
       tangentPoints,
       affine,
       maxSolverPoints,
-      rankTolerance
+      rankTolerance,
+      selectionTolerance
     )
   };
 }
@@ -404,7 +410,8 @@ function reducedSolverIndices(
   points: readonly ArrayLike<number>[],
   affineBasis: readonly ArrayLike<number>[],
   maximum: number,
-  rankTolerance: number
+  rankTolerance: number,
+  selectionTolerance = 0
 ): number[] {
   if (points.length <= maximum) return points.map((_, index) => index);
   const selected: number[] = [];
@@ -421,8 +428,8 @@ function reducedSolverIndices(
     let maximumIndex = 0;
     for (let index = 1; index < points.length; index++) {
       const projection = dot3(points[index]!, direction);
-      if (projection < dot3(points[minimum]!, direction)) minimum = index;
-      if (projection > dot3(points[maximumIndex]!, direction)) maximumIndex = index;
+      if (dot3(points[minimum]!, direction) - projection > selectionTolerance) minimum = index;
+      if (projection - dot3(points[maximumIndex]!, direction) > selectionTolerance) maximumIndex = index;
     }
     addExtreme(minimum);
     addExtreme(maximumIndex);
@@ -452,7 +459,7 @@ function reducedSolverIndices(
         : Math.min(
           ...selected.map((chosen) => distance3(points[index]!, points[chosen]!))
         );
-      if (minimumDistance > bestDistance) {
+      if (minimumDistance - bestDistance > selectionTolerance) {
         bestDistance = minimumDistance;
         bestIndex = index;
       }

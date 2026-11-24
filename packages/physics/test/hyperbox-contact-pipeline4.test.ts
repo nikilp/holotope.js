@@ -1,4 +1,4 @@
-import { Rotor4, TransformN, VecN } from '@holotope/core';
+import { Rotor4, TransformN, VecN, wedgeVectors } from '@holotope/core';
 import { describe, expect, it } from 'vitest';
 import {
   AllPairsCandidateProviderN,
@@ -150,6 +150,35 @@ describe('HyperboxContactPipeline4 dispatch and response', () => {
     );
     expect(left.linearVelocity.data[0]!).toBeCloseTo(-1, 10);
     expect(right.linearVelocity.data[0]!).toBeCloseTo(1, 10);
+  });
+
+  it.each([4, 8])('preserves a rough box impulse under a common rotation with %i solver points', cap => {
+    function collide(rotation: Rotor4) {
+      const basis = rotation.toMatrix();
+      const rotated = (v: number[]) => basis.applyTo(new VecN(v));
+      const a = new RigidBody4({ mass: 1, inertiaDiagonal: [1, 1, 1, 1, 1, 1], rotation,
+        position: rotated([1.99, 0.05, -0.08, 0.12]), linearVelocity: rotated([-2, 0.7, -0.8, 0.45]) });
+      a.setAngularVelocityWorld(wedgeVectors(rotated([0, 1, 0, 0]), rotated([0, 0, 0, 1])).scale(0.4));
+      const b = new RigidBody4({ mass: 2, inertiaDiagonal: [2, 2, 2, 2, 2, 2], rotation });
+      const pipeline = new HyperboxContactPipeline4({
+        contactOptions: { maxSolverPoints: cap }, solverOptions: { iterations: 4, baumgarte: 0 }
+      }).addCollider(dynamicCollider('a', a, { friction: 0.36 }))
+        .addCollider(dynamicCollider('b', b, { friction: 0.36 }));
+      const { response } = pipeline.solve(0.01);
+      expect(response.points).toHaveLength(cap);
+      const totalTangent = response.points.reduce((sum, p) => sum + Math.hypot(...p.accumulatedTangentImpulse), 0);
+      expect(totalTangent).toBeGreaterThan(0.3);
+      const inverse = basis.transpose();
+      return [a, b].flatMap(body => [
+        ...inverse.applyTo(body.linearVelocity).data,
+        ...inverse.multiply(body.angularVelocityWorld().toSkewMatrix()).multiply(basis).data
+      ]);
+    }
+    const reference = collide(Rotor4.identity());
+    const oblique = collide(Rotor4.fromPlanes([
+      { i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }
+    ]));
+    oblique.forEach((value, index) => expect(value).toBeCloseTo(reference[index]!, 11));
   });
 
   it('is independent of collider insertion order', () => {

@@ -58,9 +58,9 @@ export interface HyperboxContactPatch4 {
   /** Facet owner for facet SAT axes; cross-family contacts have no single owner. */
   readonly referenceBox: 'a' | 'b' | null;
   readonly satSource: HyperboxSatAxisSource4;
-  /** Complete vertex set of the convex contact patch. */
+  /** Complete vertex set of the convex contact patch, in local feature-ID order. */
   readonly vertices: readonly HyperboxContactVertex4[];
-  /** Deterministic bounded subset intended for a later constraint solver. */
+  /** Bounded subset visited in local feature-ID order by the constraint solver. */
   readonly solverPoints: readonly HyperboxContactVertex4[];
   readonly diagnostics: HyperboxContactPatchDiagnostics4;
 }
@@ -73,7 +73,7 @@ export interface HyperboxContactResult4 {
 export interface HyperboxContactOptions4 extends HyperboxSatOptions4 {
   /** Halfspace feasibility band in world units. Default 1e-9. */
   clipTolerance?: number;
-  /** Point merge band in world units. Default 1e-8. */
+  /** Point merge band and tie band for solver-point selection, in world units. Default 1e-8. */
   vertexTolerance?: number;
   /** Linear-independence band used for patch dimension. Default 1e-10. */
   rankTolerance?: number;
@@ -166,11 +166,15 @@ export function hyperboxContactPatch4(
     featurePairs.add(vertex.id);
     vertices.push(vertex);
   }
+  // A rotation can reorder the tangent-space enumeration. The iterative
+  // solver must visit the same local features in the same order.
+  vertices.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const reduction = reduceContactPoints4(
     vertices.map(({ point }) => point),
     normal,
     maxSolverPoints,
-    rankTolerance
+    rankTolerance,
+    vertexTolerance
   );
   const solverPoints = reduction.solverIndices.map((index) => vertices[index]!);
 

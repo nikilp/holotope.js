@@ -167,6 +167,23 @@ describe('R4 hyperbox contact patches', () => {
     const minimal = hyperboxContactPatch4(boxA, boxB, { maxSolverPoints: 4 }).patch!;
     expect(minimal.solverPoints).toHaveLength(4);
     expect(affineRank(minimal.solverPoints.map((vertex) => vertex.point))).toBe(3);
+
+    const frame = new TransformN(4, Rotor4.fromPlanes([
+      { i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }
+    ]), new VecN([1.7, -0.3, 2, -1]));
+    const inFrame = (box: HyperboxSupportShape4) =>
+      new HyperboxSupportShape4(box.halfExtents, frame.compose(box.transform));
+    for (const expected of [minimal, patch]) {
+      const moved = hyperboxContactPatch4(inFrame(boxA), inFrame(boxB), {
+        maxSolverPoints: expected.solverPoints.length
+      }).patch!;
+      expect(moved.vertices.map(v => v.id)).toEqual(expected.vertices.map(v => v.id));
+      expect(moved.solverPoints.map(v => v.id)).toEqual(expected.solverPoints.map(v => v.id));
+      moved.solverPoints.forEach((v, i) => {
+        expect(v.point.distanceTo(frame.applyToPoint(expected.solverPoints[i]!.point))).toBeLessThan(1e-11);
+      });
+      expect(affineRank(moved.solverPoints.map(v => v.point))).toBe(3);
+    }
   });
 
   it('does not merge a distinct near-parallel cross axis needed by contact geometry', () => {

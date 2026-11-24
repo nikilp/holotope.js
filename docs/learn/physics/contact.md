@@ -510,7 +510,13 @@ retains the actual R4 feature ladder: isolated point, segment, 2D polygon, or
 3D polyhedron. Every vertex includes stable positive/negative local-axis masks
 for both boxes. Large aligned patches keep all geometric vertices while a
 deterministic extreme/farthest-point reduction supplies at most eight points
-for the bounded constraint path.
+by default for the bounded constraint path. The reducer visits vertices in
+local box-feature ID order. A later vertex replaces an extremum or farthest
+point only when the measured improvement exceeds `vertexTolerance`. This
+keeps a change of world axes from choosing a different corner of an otherwise
+equivalent patch through roundoff. The solver visits the selected features
+in ID order too. This matters for friction and spin because each impulse
+changes the velocity seen by the next contact point.
 
 This function remains contact geometry, not response: it never mutates a body.
 The normal solver below consumes its retained points through an explicit
