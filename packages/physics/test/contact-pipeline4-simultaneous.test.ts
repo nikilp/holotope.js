@@ -95,6 +95,21 @@ describe('same-time continuous impacts', () => {
     expect(refused.events[0]!.solve.response.totalNormalImpulse).toBe(0);
   });
 
+  it.each([false, true])('carries both pressing arms through a full second (oblique = %s)', oblique => {
+    const step = spinningArms(oblique, { poseIntervalsPerSubstep: 128, remainderCheckEvaluations: 128 });
+    expect(step.status).toBe('complete');
+    expect(step.advancedDt).toBe(1);
+    expect(step.remainingDt).toBe(0);
+    for (const id of [leftId, rightId]) {
+      const hit = step.events.find(event => event.pairId === id)!;
+      expect(hit.time).toBeCloseTo(0.39388932781, 8);
+      const pair = hit.solve.pairs.find(pair => pair.id === id)!;
+      const impulse = hit.solve.response.points.filter(point => pair.constraintIds.includes(point.id))
+        .reduce((sum, point) => sum + point.accumulatedImpulse, 0);
+      expect(impulse).toBeGreaterThan(1);
+    }
+  });
+
   it('reserves one budget entry per pair before solving a tied set', () => {
     const stopped = spinningArms(false, { maxEventsPerSubstep: 1 });
     expect(stopped.status).toBe('event-limit');

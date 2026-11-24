@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ContactPipeline4, GlomeCollider4, HyperboxCollider4, HyperplaneContactCollider4,
   NarrowphaseDispatcherN, PhysicsWorld4, RigidBody4, contactPairId4,
-  type NarrowphaseDispatchRequestN
+  type ConvexLinearCastOptionsN, type NarrowphaseDispatchRequestN
 } from '../src/index.js';
 
 const zero = [0, 0, 0, 0];
@@ -26,7 +26,50 @@ function hitSpinningBox(offset: number) {
   return { step, ball, hub };
 }
 
+// Rotation in XY leaves the W face fixed in the body frame. A 6e-11 gap
+// closing at unit speed therefore has a known, positive physical hit time.
+function castFromBoxGap(speed: number, castOptions: ConvexLinearCastOptionsN = {}, evaluations = 128) {
+  const body = new RigidBody4({ mass: 1, inertiaDiagonal: inertia,
+    position: [0, 0, 0, 0.2 + 6e-11], linearVelocity: [0, 0, 0, speed] });
+  body.setAngularVelocityWorld(new BivectorN(4, [0.3, 0, 0, 0, 0, 0]));
+  const world = new PhysicsWorld4({ gravity: zero }).addBody(body);
+  const box = { halfExtents: [0.1, 0.1, 0.1, 0.1], material: { friction: 0 } };
+  const pipeline = new ContactPipeline4({ solverOptions: { baumgarte: 0, iterations: 16 } })
+    .addCollider(new HyperboxCollider4({ ...box, id: 'body', participant: body }))
+    .addCollider(new HyperboxCollider4({ ...box, id: 'block' }));
+  return pipeline.stepWorldContinuous(world, 0.02, 1, {
+    castOptions: { maxIterations: 96, distanceTolerance: 1e-10, ...castOptions },
+    remainderCheckEvaluations: evaluations, remainderPolicy: 'stop'
+  }).substeps[0]!;
+}
+
 describe('swept pose intervals within a continuous force substep', () => {
+  it('recovers a closing box flight inside the cast band and leaves an opening pair alone', () => {
+    const closing = castFromBoxGap(-1);
+    expect(closing.status).toBe('complete');
+    expect(closing.events).toHaveLength(1);
+    const hit = closing.events[0]!;
+    expect(hit.time).toBeGreaterThan(5.9e-11);
+    expect(hit.time).toBeLessThanOrEqual(6.01e-11);
+    expect(hit.solve.response.totalNormalImpulse).toBeGreaterThan(0.9);
+    const opening = castFromBoxGap(1);
+    expect(opening.events).toHaveLength(0);
+    expect(opening.status).toBe('complete');
+  });
+
+  it('retains the original depth guard for standoff, inconclusive casts and limited checks', () => {
+    const standoff = castFromBoxGap(-1, { targetDistance: 1e-6 });
+    const inconclusive = castFromBoxGap(-1, { maxIterations: 1 });
+    const unchecked = castFromBoxGap(-1, {}, 1);
+    for (const step of [standoff, inconclusive, unchecked]) {
+      expect(step.status).toBe('partial');
+      expect(step.events).toHaveLength(0);
+      expect(step.uncertifiedRemainderPairIds).toEqual([contactPairId4('block', 'body')]);
+    }
+    for (const step of [standoff, inconclusive]) expect(step.advancedDt).toBeCloseTo(0.005 + 6e-11, 10);
+    expect(unchecked.advancedDt).toBe(0);
+  });
+
   it('catches an incoming ball between two empty endpoints and replans the rebound', () => {
     const { step, ball, hub } = hitSpinningBox(0);
     const id = contactPairId4('ball', 'hub');

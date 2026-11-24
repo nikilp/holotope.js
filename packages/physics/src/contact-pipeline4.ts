@@ -1046,6 +1046,7 @@ export class ContactPipeline4 {
       let intervalEnd = intervalDt;
       const initial = this.solve(intervalDt);
       let poseSolve = initial;
+      let eventsAtPose: readonly ContinuousImpact4[] = [];
       const events: ContactPipelineContinuousEvent4[] = [];
       const angularFallbackPairIds = new Set<string>();
       const kinematicFallbackPairIds = new Set<string>();
@@ -1074,7 +1075,8 @@ export class ContactPipeline4 {
           remainingDt,
           resolved,
           posePlans,
-          poseSolve
+          poseSolve,
+          eventsAtPose
         );
         sweptBroadphase.push(scan.broadphase);
         castPairs += scan.castPairs;
@@ -1131,6 +1133,7 @@ export class ContactPipeline4 {
           }
           const solve = this.solveWithBridges(intervalDt, bridges);
           poseSolve = solve;
+          eventsAtPose = scan.impacts;
           const respondingIds = new Set<string>();
           if (solve.contactPairs > 0) {
             for (const pair of solve.pairs) {
@@ -1147,6 +1150,7 @@ export class ContactPipeline4 {
           }
         } else if (laterIntervals > 0) {
           poseSolve = this.solve(intervalDt);
+          eventsAtPose = [];
         }
         if (remainingDt === 0 && laterIntervals > 0) {
           laterIntervals--;
@@ -1210,7 +1214,8 @@ export class ContactPipeline4 {
     remainingDt: number,
     options: ResolvedContinuousOptions4,
     posePlans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
-    poseSolve: ContactPipelineResult4
+    poseSolve: ContactPipelineResult4,
+    eventsAtPose: readonly ContinuousImpact4[]
   ): ContinuousImpactScan4 {
     const active = Array.from(this.colliders.values())
       .filter((collider) => collider.enabled)
@@ -1348,6 +1353,23 @@ export class ContactPipeline4 {
           (cast.status === 'impact' && cast.time === 0);
         if (startsInBand && requiresRigidCast && isHyperboxRoutePair4(colliderA, colliderB)) {
           inBandRotatingPairs.push({ pairId, colliderA, colliderB });
+          // The cast's overlap classification uses its distance band. A pair
+          // that received no contact can still have a positive flight to make.
+          // Keep the original depth check, even when a tighter cast finds it.
+          const contactTolerance = this.hyperboxContactOptions.contactTolerance ?? 1e-12;
+          if (targetDistance === 0 && distanceTolerance > contactTolerance &&
+              !respondingAtStart.has(pairId) && !eventsAtPose.some(event => event.pairId === pairId) &&
+              colliderA instanceof HyperboxCollider4 && colliderB instanceof HyperboxCollider4) {
+            const gap = hyperboxSat4(colliderA.shape, colliderB.shape, this.hyperboxContactOptions).separation;
+            if (gap > contactTolerance + geometryRoundingEnvelope4(colliderA.shape, colliderB.shape)) {
+              const physical = convexRigidCast4(
+                colliderA.shape, colliderRigidCastMotion4(colliderA, posePlans),
+                colliderB.shape, colliderRigidCastMotion4(colliderB, posePlans),
+                { ...options.castOptions, distanceTolerance: contactTolerance }
+              );
+              if (physical.status === 'impact' && physical.time !== null && physical.time > 0) cast = physical;
+            }
+          }
         }
         if (cast.status !== 'impact' || cast.time === null || cast.time <= 0) continue;
         // A small time difference can represent a large travel distance.

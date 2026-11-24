@@ -302,6 +302,15 @@ allowance again. More intervals cost additional sweeps and solves.
 `event.time` is measured from the start of the force substep, and
 `event.remainingFraction` is relative to the current sweep.
 
+When a rotating pair stops at its depth allowance, the two budgets answer
+different questions. Increasing `remainderCheckEvaluations` checks the same
+motion more closely. Increasing `poseIntervalsPerSubstep` lets contact
+impulses change that motion sooner. In a frictionless test with two arms
+pressing a moving box, a proposed pose reached 5.038 mm of overlap against a
+5 mm allowance. More evaluations located the stop more precisely. Doubling
+the pose intervals from 64 to 128 let the saved contact finish the second.
+The required cadence depends on the geometry and velocities.
+
 A glome can remain a few nanometres inside a rotating box while the generic
 cast reports another hit. For centered colliders at zero target distance,
 the pipeline can bound the glome–box gap over the entire proposed motion.
@@ -382,10 +391,18 @@ solver. With an explicit positive standoff, the original band remains active.
 A later physical crossing or an inconclusive strict sweep lists the pair in
 `indeterminatePairIds`. A separating sweep adds no event.
 
-For a rotating pair, the scan skips a pair that starts inside its contact
-band (an initial overlap or a zero-time impact). For rotating
-hyperbox/hyperbox and hyperbox/hyperplane pairs, the pipeline then checks the
-segment it actually advances. The check is read-only. The signed distance
+When at least one of two hyperboxes rotates, a cast can report an initial
+overlap while the boxes still have a gap. If
+the pair supplied no contact and had no event at this pose, the pipeline
+checks the separating axis. When the gap exceeds the box contact tolerance
+plus the rounding allowance, it can retry a wider-band cast at the tighter
+box tolerance. Only a positive-time impact on the current trajectories enters
+the event queue. This refinement applies at zero target distance. It also
+works just after another impact has changed a shared body's velocity.
+
+For rotating hyperbox/hyperbox and hyperbox/hyperplane pairs that start
+inside the cast band, the pipeline checks the segment it actually advances,
+including the flight to any recovered impact. The check is read-only. The signed distance
 changes no faster than the sum of each moving side's
 `RigidTrajectory4.pointSpeedBound` at its bounding radius. The check computes
 it strictly: box SAT with a zero contact tolerance, whatever the routes'
