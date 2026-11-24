@@ -187,6 +187,24 @@ preserve its status, time, witnesses, iteration counts, and trace semantics.
 Pure rotation is therefore a supported query even when both endpoint samples
 are separated.
 
+When GJK repeats a support point and cannot settle the distance, a zero-standoff
+cast between two rotating or translating 4D boxes can still prove that they are
+apart. It measures the gap between their extreme points along the witness
+direction, then tries the box separating axes if that direction is inconclusive.
+Only a positive gap above the distance tolerance and the rounding allowance
+can advance the search. On repeated stalls, the cast may skip a longer interval
+if the gap at both ends, reduced by the maximum curvature of the motion along
+that axis, stays above tolerance. This protects short crossings between two
+separated poses.
+
+With `recordTrace`, `separationLowerBound` records the gap used at a stalled
+query and `intervalSeparationLowerBound` records the bound on a longer step
+when one succeeds. An impact still requires an ordinary contact-band query.
+Very shallow grazing contacts, large coordinate offsets, or a small iteration
+budget can still return `indeterminate`. In that case `safeTime` gives the
+certified prefix. Positive-standoff and zero-angular casts keep their existing
+distance-query behavior.
+
 `planRigidBodyPose4()` freezes the exact momentum-derived Lie-midpoint
 generator used by `PhysicsWorld4.integratePoses()`. Applying any normalized
 sample of that plan is absolute, so collision queries and body advancement can

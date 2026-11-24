@@ -1,0 +1,144 @@
+import { BivectorN, Rotor4, TransformN, VecN, wedgeVectors } from '@holotope/core';
+import { describe, expect, it } from 'vitest';
+import {
+  ContactPipeline4, HyperboxCollider4, HyperboxSupportShape4, PhysicsWorld4, RigidBody4,
+  RigidTrajectory4, applyRigidBodyPosePlan4, contactPairId4, convexRigidCast4, planRigidBodyPose4,
+  type ConvexLinearCastOptionsN
+} from '../src/index.js';
+
+const peak = Math.atan2(0.6, 0.8);
+const distanceTolerance = 4e-8;
+
+// In the unrotated frame the slab ends at x=0. The bar's furthest reach
+// toward it is 4*(0.8*|cos θ| + 0.6*|sin θ|). Both bodies drift in W and
+// the slab turns in ZW, leaving that face and the analytic contact time intact.
+function sweep(offset: number, start = peak - 0.5, angle = 1, options: ConvexLinearCastOptionsN = {}) {
+  const frame = Rotor4.fromPlanes([{ i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }]);
+  const rotate = (v: number[]) => frame.applyToPoint(new VecN(v));
+  function box(x: number, rotation: Rotor4, extents: number[], i: number, j: number, spin: number) {
+    const transform = new TransformN(4, frame.multiply(rotation), rotate([4 * x, 0, 0, 0]));
+    const trajectory = new RigidTrajectory4({
+      start: transform,
+      linearDisplacement: rotate([0, 0, 0, 0.4]),
+      angularDisplacementWorld: wedgeVectors(
+        frame.applyToPoint(VecN.basis(4, i)), frame.applyToPoint(VecN.basis(4, j))
+      ).scale(spin)
+    });
+    return [new HyperboxSupportShape4(extents.map(e => 4 * e), transform), { trajectory }] as const;
+  }
+  return convexRigidCast4(
+    ...box(1 + offset, Rotor4.fromPlane(0, 1, start), [0.8, 0.6, 0.12, 0.15], 0, 1, angle),
+    ...box(-1, Rotor4.identity(), [1, 4, 4, 4], 2, 3, 0.12),
+    { distanceTolerance, maxIterations: 128, recordTrace: true, ...options }
+  );
+}
+
+describe('rotating hyperbox casts after a repeated GJK support', () => {
+  it('recovers the fourfold-scale arm sweep at its analytic first touch', () => {
+    const rotation = Rotor4.fromPlanes([{ i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }]);
+    const basis = rotation.toMatrix();
+    const options = {
+      rotation, inertiaDiagonal: Array(6).fill(16),
+      linearVelocity: basis.applyTo(new VecN([0, 0, 0.72, -0.92]))
+    };
+    const hub = new RigidBody4({ ...options, mass: 2 });
+    const arm = new RigidBody4({ ...options, mass: 1, position: basis.applyTo(new VecN([4, 0, 0, 0])) });
+    arm.setAngularVelocityWorld(wedgeVectors(
+      basis.applyTo(VecN.basis(4, 0)), basis.applyTo(VecN.basis(4, 1))
+    ).scale(Math.PI));
+    const a = new HyperboxCollider4({ id: 'hub', participant: hub, halfExtents: [0.4, 0.4, 0.4, 0.4] });
+    const b = new HyperboxCollider4({ id: 'arm', participant: arm, halfExtents: [0.8, 6, 0.8, 0.8] });
+    const dt = 1 / 128;
+    for (let i = 0; i < 50; i++) {
+      for (const body of [hub, arm]) applyRigidBodyPosePlan4(planRigidBodyPose4(body, dt), 1);
+    }
+    a.sync();
+    b.sync();
+    const cast = (h: number) => convexRigidCast4(
+      a.shape, planRigidBodyPose4(hub, h), b.shape, planRigidBodyPose4(arm, h),
+      { recordTrace: true, distanceTolerance: 4e-10, maxIterations: 96 }
+    );
+    // The arm's short face first reaches a hub corner at
+    // 0.9 cos(θ) - 0.1 sin(θ) = 0.2 in the unrotated unit-scale frame.
+    const time = (Math.acos(0.2 / Math.hypot(0.9, 0.1)) - Math.atan2(0.1, 0.9)) / Math.PI;
+    const hit = cast(dt);
+    expect(hit.status).toBe('impact');
+    expect(hit.time!).toBeCloseTo(time / dt - 50, 6);
+    expect(hit.trace!.some(e => (e.separationLowerBound ?? 0) > 4e-10)).toBe(true);
+    expect(cast(dt / 4).status).toBe('miss');
+  });
+
+  it('proves a near miss across the angle of maximum reach', () => {
+    const result = sweep(0.00001);
+    expect(result.status).toBe('miss');
+    expect(result.safeTime).toBe(1);
+    expect(result.trace!.some(e => (e.intervalSeparationLowerBound ?? 0) > distanceTolerance)).toBe(true);
+  });
+
+  it.each([0, -0.00001, -0.015])('retains first contact between separated endpoints at offset %s', offset => {
+    const result = sweep(offset);
+    expect(result.status).toBe('impact');
+    const firstTouch = 0.5 - Math.acos(1 + offset);
+    const firstInBand = 0.5 - Math.acos(1 + offset - distanceTolerance / 4);
+    expect(result.time!).toBeGreaterThanOrEqual(firstInBand - 1e-9);
+    expect(result.time!).toBeLessThanOrEqual(firstTouch + 1e-10);
+    expect(result.finalQuery.status).not.toBe('iteration-limit');
+    expect(result.trace!.some(e => (e.separationLowerBound ?? 0) > distanceTolerance)).toBe(true);
+  });
+
+  it('finds the next contact lobe after the two boxes separate', () => {
+    const start = 1;
+    const angle = 2;
+    const offset = -0.015;
+    const firstExit = peak + Math.acos(1 + offset);
+    const nextPeak = Math.PI - peak;
+    expect(start).toBeGreaterThan(firstExit);
+    const result = sweep(offset, start, angle);
+    expect(result.status).toBe('impact');
+    expect(result.time!).toBeCloseTo((nextPeak - Math.acos(1 + offset) - start) / angle, 6);
+  });
+
+  it('preserves deep initial overlap, standoff policy and explicit iteration limits', () => {
+    expect(sweep(-0.5, peak).status).toBe('initial-overlap');
+    for (const options of [{ targetDistance: 1e-4 }, { gjkOptions: { maxIterations: 1 } }]) {
+      const refused = sweep(-0.015, undefined, undefined, options);
+      expect(refused.status).toBe('indeterminate');
+      expect(refused.trace!.every(e => e.separationLowerBound === undefined)).toBe(true);
+    }
+    const limited = sweep(-0.015, undefined, undefined, { maxIterations: 1 });
+    expect(limited.reason).toBe('advancement-limit');
+    expect(limited.safeTime).toBeLessThan(0.5 - Math.acos(0.985));
+  });
+
+  it('replans two W rebounds and hits the original wall a second time', () => {
+    const material = { friction: 0, restitution: 1 };
+    const body = new RigidBody4({
+      mass: 1, inertiaDiagonal: Array(6).fill(1e10), linearVelocity: [0, 0, 0, 4]
+    });
+    body.setAngularVelocityWorld(new BivectorN(4, [0.3, 0, 0, 0, 0, 0]));
+    const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(body);
+    const pipeline = new ContactPipeline4({
+      solverOptions: { iterations: 32, baumgarte: 0, penetrationSlop: 0.0005, restitutionThreshold: 0 }
+    });
+    pipeline.addCollider(new HyperboxCollider4({ id: 'body', participant: body, halfExtents: [0.3, 0.2, 0.2, 0.1], material }));
+    for (const w of [-1.1, 1.1]) {
+      pipeline.addCollider(new HyperboxCollider4({
+        id: w > 0 ? 'right' : 'left', halfExtents: [3, 3, 3, 0.1], material,
+        transform: new TransformN(4, Rotor4.identity(), new VecN([0, 0, 0, w]))
+      }));
+    }
+    const step = pipeline.stepWorldContinuous(world, 1.2, 1, {
+      poseIntervalsPerSubstep: 64, remainderPolicy: 'stop', remainderCheckEvaluations: 128,
+      maxEventsPerSubstep: 8, contactBridgeGap: 1e-7, castOptions: { distanceTolerance: 1e-9, maxIterations: 128 }
+    }).substeps[0]!;
+    expect(step.status).toBe('complete');
+    expect(step.events.map(e => e.pairId)).toEqual(['right', 'left', 'right'].map(id => contactPairId4('body', id)));
+    for (const [i, event] of step.events.entries()) {
+      expect(event.time).toBeCloseTo(0.225 + i * 0.45, 8);
+      expect(event.solve.pairs.filter(p => p.responded).map(p => p.id)).toEqual([event.pairId]);
+      expect(event.solve.response.totalNormalImpulse).toBeCloseTo(8, 6);
+    }
+    expect(body.position.data[3]).toBeCloseTo(0.6, 7);
+    expect(body.linearVelocity.data[3]).toBeCloseTo(-4, 7);
+  });
+});

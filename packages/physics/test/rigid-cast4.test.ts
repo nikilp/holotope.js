@@ -175,9 +175,9 @@ describe('explicit R4 rigid trajectories and conservative casts', () => {
     expect(upper - cast.time!).toBeLessThan(2e-7);
     expect(cast.angularSpeedBound).toBeCloseTo(Math.PI, 13);
     const sampled = new HyperboxSupportShape4(box.halfExtents, path.poseAt(cast.time!));
-    expect(cast.featureId).toBe(
-      querySupportShapeHyperplane(sampled, plane).featureId
-    );
+    const atImpact = querySupportShapeHyperplane(sampled, plane);
+    expect(cast.featureId).toBe(atImpact.featureId);
+    expect(cast.finalQuery.signedDistance).toBeCloseTo(atImpact.signedDistance, 12);
   });
 
   it('detects pure spin into a hidden-coordinate plane', () => {

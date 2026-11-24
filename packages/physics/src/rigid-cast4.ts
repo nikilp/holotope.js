@@ -1,5 +1,6 @@
 import {
   Rotor4,
+  TransformN,
   VecN
 } from '@holotope/core';
 import {
@@ -20,6 +21,8 @@ import {
   type LinearCastStatusN
 } from './linear-cast.js';
 import { angularVelocityOperatorNorm4 } from './orientation-coordinates4.js';
+import { HyperboxSupportShape4 } from './hyperbox4.js';
+import { hyperboxSat4 } from './hyperbox-sat4.js';
 import { RigidTrajectory4 } from './rigid-trajectory4.js';
 import {
   GlomeSupportShapeN,
@@ -43,6 +46,10 @@ export interface RigidCastTraceEntry4 {
   readonly distance: number;
   readonly closingSpeedBound: number | null;
   readonly advance: number | null;
+  /** Rounded-down support-plane gap used to advance after a box distance query stalled. */
+  readonly separationLowerBound?: number;
+  /** Lower bound on the fixed-axis gap throughout a longer, curvature-bounded step. */
+  readonly intervalSeparationLowerBound?: number;
 }
 
 /**
@@ -78,13 +85,13 @@ export interface ConvexRigidCastResult4 {
   readonly time: number | null;
   /** Motion is proven contact-free up to here regardless of `status`. */
   readonly safeTime: number;
-  /** Separation at the final query, not at the impact. */
+  /** Final GJK distance estimate. On a refused query this is a witness estimate. */
   readonly distance: number;
-  /** Contact normal pointing from A to B; `null` when none was determined. */
+  /** Separating direction from B toward A. Null when none was determined. */
   readonly normal: VecN | null;
-  /** Closest point on A at the final query, in world coordinates. */
+  /** Final world-space witness on A. On a refused query it need not be closest. */
   readonly pointA: VecN;
-  /** Closest point on B at the final query, in world coordinates. */
+  /** Final world-space witness on B. On a refused query it need not be closest. */
   readonly pointB: VecN;
   /** Conservative-advancement steps taken. */
   readonly iterations: number;
@@ -152,6 +159,7 @@ export interface HyperplaneRigidCastResult4 {
 interface ResolvedRigidCastMotion4 {
   trajectory: RigidTrajectory4;
   boundingRadius: number;
+  geometricRadius: number;
   angularSpeedBound: number;
 }
 
@@ -271,6 +279,7 @@ export function convexRigidCast4(
   let previousNormal: VecN | null = null;
   let warmStart: GjkWarmStartN | undefined;
   let totalGjkIterations = 0;
+  let previousBoxRefusal = false;
   let finalQuery: GjkResult | undefined;
 
   for (let iteration = 0; iteration <= resolved.maxIterations; iteration++) {
@@ -283,7 +292,10 @@ export function convexRigidCast4(
     });
     finalQuery = query;
     totalGjkIterations += query.iterations;
-    if (query.status === 'iteration-limit') {
+    const boxGap = query.termination.reason === 'duplicate-support' && resolved.targetDistance === 0
+      ? boxSeparation4(movedA, movedB, query, resolvedA, resolvedB, resolved.distanceTolerance)
+      : undefined;
+    if (query.status === 'iteration-limit' && !(boxGap && boxGap.lower > resolved.distanceTolerance)) {
       trace?.push({
         iteration,
         time,
@@ -306,8 +318,7 @@ export function convexRigidCast4(
         trace
       );
     }
-    if (query.intersects ||
-        query.distance <= resolved.targetDistance + resolved.distanceTolerance) {
+    if (!boxGap && (query.intersects || query.distance <= resolved.targetDistance + resolved.distanceTolerance)) {
       trace?.push({
         iteration,
         time,
@@ -331,14 +342,14 @@ export function convexRigidCast4(
         trace
       );
     }
-    const normal = query.normal;
+    const normal = boxGap?.axis ?? query.normal;
     if (!normal) {
       throw new Error('convexRigidCast4: separated GJK result has no normal');
     }
     previousNormal = normal.clone();
-    const closingSpeedBound = -normal.dot(relativeDisplacement) +
-      angularClosingBound;
-    if (closingSpeedBound <= resolved.speedTolerance) {
+    const closingSpeedBound = boxGap?.speedBound ??
+      (-normal.dot(relativeDisplacement) + angularClosingBound);
+    if (closingSpeedBound <= (boxGap ? 0 : resolved.speedTolerance)) {
       trace?.push({
         iteration,
         time,
@@ -361,14 +372,23 @@ export function convexRigidCast4(
         trace
       );
     }
-    const advance = (query.distance - resolved.targetDistance) /
-      closingSpeedBound;
+    const clearance = boxGap?.lower ?? (query.distance - resolved.targetDistance);
+    const speedStep = clearance / closingSpeedBound;
+    // A single repeated support often resolves on the very next GJK call.
+    // Try a longer certified interval only if this refusal persists.
+    const interval = boxGap && previousBoxRefusal
+      ? separatedBoxInterval(movedA, movedB, boxGap, time, speedStep, resolved.distanceTolerance)
+      : undefined;
+    previousBoxRefusal = boxGap !== undefined;
+    const advance = interval?.step ?? speedStep;
     trace?.push({
       iteration,
       time,
       distance: query.distance,
       closingSpeedBound,
-      advance
+      advance,
+      ...(boxGap ? { separationLowerBound: boxGap.lower } : {}),
+      ...(interval ? { intervalSeparationLowerBound: interval.lower } : {})
     });
     if (!Number.isFinite(advance) || advance <= resolved.timeTolerance) {
       return convexResult(
@@ -572,6 +592,72 @@ export function supportShapeHyperplaneRigidCast4(
   );
 }
 
+interface BoxSeparation4 {
+  axis: VecN;
+  lower: number;
+  rounding: number;
+  speedBound: number;
+  accelerationBound: number;
+}
+
+function boxSeparation4(
+  a: RigidTrajectorySupportShape4, b: RigidTrajectorySupportShape4, query: GjkResult,
+  motionA: ResolvedRigidCastMotion4, motionB: ResolvedRigidCastMotion4, tolerance: number
+): BoxSeparation4 | undefined {
+  if (!(a.source instanceof HyperboxSupportShape4 && b.source instanceof HyperboxSupportShape4)) return undefined;
+  const speedBound = motionA.trajectory.linearDisplacement.distanceTo(motionB.trajectory.linearDisplacement) +
+    motionA.angularSpeedBound * motionA.geometricRadius + motionB.angularSpeedBound * motionB.geometricRadius;
+  const scale = (m: ResolvedRigidCastMotion4) =>
+    m.trajectory.start.position.length() + m.trajectory.linearDisplacement.length() + m.geometricRadius;
+  // Include how far a point can move per normalized time unit, since rounding
+  // t + advance also perturbs the position at which the next query is made.
+  const rounding = 64 * Number.EPSILON * Math.max(1, scale(motionA) + scale(motionB) + speedBound);
+  // Use the witness direction only to choose a plane. Prove the gap using
+  // actual extreme points, falling back to the box SAT axes if necessary.
+  const difference = query.closestPointA.clone().sub(query.closestPointB);
+  const distance = difference.length();
+  let axis = distance > 0 ? difference.multiplyScalar(1 / distance) : VecN.basis(4, 0);
+  let lower = projectedBoxGap(a, b, axis) - rounding;
+  if (lower <= tolerance) {
+    const sat = hyperboxSat4(a.boxAtCurrentPose(a.source), b.boxAtCurrentPose(b.source), { contactTolerance: 0 });
+    axis = sat.axis;
+    lower = projectedBoxGap(a, b, axis) - rounding;
+  }
+  return {
+    axis,
+    lower,
+    rounding,
+    speedBound,
+    accelerationBound: motionA.angularSpeedBound ** 2 * motionA.geometricRadius +
+      motionB.angularSpeedBound ** 2 * motionB.geometricRadius
+  };
+}
+
+function projectedBoxGap(a: RigidTrajectorySupportShape4, b: RigidTrajectorySupportShape4, axis: VecN): number {
+  return a.support(axis.clone().multiplyScalar(-1)).point.sub(b.support(axis).point).dot(axis);
+}
+
+function separatedBoxInterval(
+  a: RigidTrajectorySupportShape4, b: RigidTrajectorySupportShape4, gap: BoxSeparation4,
+  time: number, speedStep: number, tolerance: number
+): { step: number; lower: number } | undefined {
+  let step = 1 - time;
+  for (let trial = 0; trial < 6 && step > speedStep; trial++) {
+    a.setTime(time + step);
+    b.setTime(time + step);
+    const endGap = projectedBoxGap(a, b, gap.axis);
+    // Every material point pair stays within M h²/8 of its endpoint chord
+    // along this fixed axis, even when the extremal support vertices switch.
+    const lower = Math.min(gap.lower, endGap - gap.rounding) - gap.accelerationBound * step * step / 8;
+    if (lower > tolerance) return { step, lower };
+    // Search between the failed interval and the known point-speed step.
+    // A geometric midpoint also reaches the scale of a very shallow graze.
+    step = Math.sqrt(step * speedStep);
+  }
+  // The cast loop sets both private views to the next query time before use.
+  return undefined;
+}
+
 function resolveMotion(
   shape: SupportShapeN,
   motion: RigidCastMotion4,
@@ -601,7 +687,12 @@ function resolveMotion(
   const angularSpeedBound = angularVelocityOperatorNorm4(
     motion.trajectory.angularDisplacementWorld
   );
-  return { trajectory: motion.trajectory, boundingRadius, angularSpeedBound };
+  return {
+    trajectory: motion.trajectory,
+    boundingRadius,
+    geometricRadius: Math.max(inferred ?? 0, boundingRadius),
+    angularSpeedBound
+  };
 }
 
 function resolveOptions(
@@ -744,6 +835,15 @@ class RigidTrajectorySupportShape4 implements SupportShapeN {
       point: this.transformPoint(support.point),
       featureId: support.featureId
     };
+  }
+
+  boxAtCurrentPose(box: HyperboxSupportShape4): HyperboxSupportShape4 {
+    const start = box.transform.rotation;
+    const orientation = start instanceof Rotor4
+      ? this.rotation.multiply(start) : this.rotation.toMatrix().multiply(start);
+    return new HyperboxSupportShape4(box.halfExtents, new TransformN(
+      4, orientation, this.transformPoint(box.center)
+    ));
   }
 
   resolveFeature(featureId: SupportFeatureId): SupportVertexN | undefined {
