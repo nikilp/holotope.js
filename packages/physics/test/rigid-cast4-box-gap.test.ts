@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ContactPipeline4, HyperboxCollider4, HyperboxSupportShape4, PhysicsWorld4, RigidBody4,
   RigidTrajectory4, applyRigidBodyPosePlan4, contactPairId4, convexRigidCast4, planRigidBodyPose4,
-  type ConvexLinearCastOptionsN
+  supportShapeBoundingRadius4, type ConvexLinearCastOptionsN
 } from '../src/index.js';
 
 const peak = Math.atan2(0.6, 0.8);
@@ -15,11 +15,11 @@ const oblique = Rotor4.fromPlanes([{ i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, an
 // the slab turns in ZW, leaving that face and the analytic contact time intact.
 function sweep(
   offset: number, start = peak - 0.5, angle = 1, options: ConvexLinearCastOptionsN = {},
-  { frame = oblique, scale = 4 } = {}
+  { frame = oblique, scale = 4, shift = 0 } = {}
 ) {
   const rotate = (v: number[]) => frame.applyToPoint(new VecN(v));
   function box(x: number, rotation: Rotor4, extents: number[], i: number, j: number, spin: number) {
-    const transform = new TransformN(4, frame.multiply(rotation), rotate([scale * x, 0, 0, 0]));
+    const transform = new TransformN(4, frame.multiply(rotation), rotate([scale * x + shift, 0, 0, 0]));
     const trajectory = new RigidTrajectory4({
       start: transform,
       linearDisplacement: rotate([0, 0, 0, 0.1 * scale]),
@@ -37,6 +37,56 @@ function sweep(
 }
 
 describe('separating intervals for rotating hyperbox casts', () => {
+  it.each([-1e6, 1e6])('distinguishes a short crossing from a miss at offset %s', shift => {
+    const result = sweep(-0.015, undefined, undefined, {}, { shift });
+    expect(result.status).toBe('impact');
+    const firstTouch = 0.5 - Math.acos(0.985);
+    expect(result.time!).toBeGreaterThan(0.5 - Math.acos(0.985 - 1e-8) - 1e-9);
+    expect(result.time!).toBeLessThanOrEqual(firstTouch + 1e-9);
+    const miss = sweep(0.015, undefined, undefined, {}, { shift });
+    expect(miss.status).toBe('miss');
+    expect(miss.safeTime).toBe(1);
+  });
+
+  it('keeps world witnesses, local distances and feature IDs for distant, off-centre pivots', () => {
+    const translation = new VecN([2 ** 52, -(2 ** 52), 0, 0]);
+    function setup(origin: VecN) {
+      const makePose = (x: number) => new TransformN(4, oblique, origin.clone().add(new VecN([x, 0, 0, 0])));
+      const moving = new HyperboxSupportShape4([0.3, 0.2, 0.1, 0.15], makePose(1));
+      const target = new HyperboxSupportShape4([0.4, 0.3, 0.2, 0.1], makePose(4));
+      const motion = (x: number, spin: number) => ({ trajectory: new RigidTrajectory4({
+        start: makePose(x), angularDisplacementWorld: [spin, 0, 0, 0, 0, 0],
+        linearDisplacement: [0, 0, 0, 0]
+      }) });
+      return { moving, target, a: motion(0, 0.2), b: motion(4, 0) };
+    }
+    const cast = ({ moving, target, a, b }: ReturnType<typeof setup>) =>
+      convexRigidCast4(moving, a, target, b, { recordTrace: true });
+    const near = cast(setup(VecN.zero(4)));
+    const farSetup = setup(translation);
+    const far = cast(farSetup);
+    expect(far.status).toBe('miss');
+    expect(far.trace).toEqual(near.trace);
+    expect(far.distance).toBe(near.distance);
+    expect(far.normal).toEqual(near.normal);
+    expect(far.boundingRadiusA).toBe(supportShapeBoundingRadius4(farSetup.moving, farSetup.a.trajectory.start.position));
+    expect(far.boundingRadiusA).toBe(near.boundingRadiusA);
+    expect(() => convexRigidCast4(farSetup.moving, { ...farSetup.a, boundingRadius: 1 },
+      farSetup.target, farSetup.b)).toThrow(/smaller than inferred/);
+    expect(farSetup.a.trajectory.start.position).toEqual(translation);
+    expect(farSetup.moving.center).toEqual(translation.clone().add(VecN.basis(4, 0)));
+    const world = (p: VecN) => p.clone().add(translation);
+    expect(far.pointA).toEqual(world(near.pointA));
+    expect(far.pointB).toEqual(world(near.pointB));
+    expect(far.finalQuery.closestPointA).toEqual(far.pointA);
+    expect(far.finalQuery.closestPointB).toEqual(far.pointB);
+    expect(far.finalQuery.simplex).toEqual(near.finalQuery.simplex.map(v => ({
+      ...v, pointA: world(v.pointA), pointB: world(v.pointB)
+    })));
+    // Rounding the two absolute world points can lose a sub-unit separation.
+    expect(far.pointA.distanceTo(far.pointB)).not.toBeCloseTo(far.distance, 2);
+  });
+
   it.each([0, 0.00001, -0.00001])('decides a shallow unit-scale graze at offset %s', offset => {
     const result = sweep(offset, peak - 0.5, 1, { maxIterations: 32 }, { frame: Rotor4.identity(), scale: 1 });
     const intervals = result.trace!.filter(e => e.intervalSeparationLowerBound !== undefined);

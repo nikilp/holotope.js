@@ -200,6 +200,15 @@ If the bound dips below tolerance partway through, the cast can still use the
 opening portion where it stays above tolerance. The next query checks the actual
 boxes again. This protects short crossings between two separated poses.
 
+For nearby built-in hyperboxes far from the world origin, the rotating
+zero-standoff cast subtracts a common origin from the box centres and motion
+pivots before evaluating the sweep. This preserves small gaps that would
+otherwise be rounded away while constructing world-space supports. Returned
+witness points are in world coordinates. At very large coordinates, rounding
+those points can make their apparent separation differ from the distance
+computed in the local frame. Positions already rounded on input retain that
+uncertainty.
+
 With `recordTrace`, `separationLowerBound` records the gap used at a stalled
 query and `intervalSeparationLowerBound` records the bound on a longer step
 when one succeeds. An impact still requires an ordinary contact-band query.

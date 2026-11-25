@@ -53,6 +53,17 @@
   fast rotation can still carry a listed pair deep into another.
   Previously-unconsumed spinning throws therefore now usually report their
   event as consumed and their remainder as uncertified.
+- **A continuous step can stop at its last certified pose.** Set
+  `remainderPolicy: 'stop'` to retain unapplied pose time. A synchronous
+  `onBudgetStop` can grant more work in that force substep.
+  `poseIntervalsPerSubstep` checks for fresh impacts on shorter trajectories.
+  Pairs with exactly the same cast fraction are solved together. Rotating
+  boxes use local feature order when selecting contact points.
+- **Rotating box casts resolve more shallow hits and near misses.** At zero
+  standoff a separating-axis bound can certify a longer portion of a sweep.
+  Nearby built-in boxes far from the origin evaluate their rotation and
+  support points in a shared local frame and return world-space witnesses.
+  A cast that still cannot decide reports `indeterminate` and its safe time.
 
 ### `@holotope/three` — compatibility
 

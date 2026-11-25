@@ -199,6 +199,13 @@ export function supportShapeBoundingRadius4(
     const localPivot = shape.transform.inverse().applyToPoint(center);
     return supportShapeBoundingRadius4(shape.source, localPivot);
   }
+  if (isBuiltInBox(shape)) {
+    const origin = commonBoxOrigin(Math.max(...shape.halfExtents), [shape.transform.position, center]);
+    if (origin) {
+      shape = boxRelativeTo(shape, origin);
+      center.sub(origin);
+    }
+  }
   const vertices = supportShapeVerticesN(shape);
   if (vertices === undefined) return null;
   let radius = 0;
@@ -219,6 +226,81 @@ export function convexRigidCast4(
   if (shapeA.dim !== 4 || shapeB.dim !== 4) {
     throw new Error('convexRigidCast4: both shapes must be R4');
   }
+  if ((options.targetDistance ?? 0) === 0 && isBuiltInBox(shapeA) && isBuiltInBox(shapeB) &&
+      motionA.trajectory.constructor === RigidTrajectory4 && motionB.trajectory.constructor === RigidTrajectory4 &&
+      (motionA.trajectory.angularDisplacementWorld.coeffs.some(x => x !== 0) ||
+       motionB.trajectory.angularDisplacementWorld.coeffs.some(x => x !== 0))) {
+    const origin = commonBoxOrigin(Math.max(...shapeA.halfExtents, ...shapeB.halfExtents), [
+      shapeA.transform.position, shapeB.transform.position,
+      motionA.trajectory.start.position, motionB.trajectory.start.position
+    ]);
+    if (origin) {
+      const local = castInFrame(
+        boxRelativeTo(shapeA, origin), motionRelativeTo(motionA, origin),
+        boxRelativeTo(shapeB, origin), motionRelativeTo(motionB, origin), options
+      );
+      const query = local.finalQuery;
+      return {
+        ...local,
+        pointA: local.pointA.clone().add(origin),
+        pointB: local.pointB.clone().add(origin),
+        finalQuery: {
+          ...query,
+          closestPointA: query.closestPointA.clone().add(origin),
+          closestPointB: query.closestPointB.clone().add(origin),
+          simplex: query.simplex.map(v => ({
+            ...v, pointA: v.pointA.clone().add(origin), pointB: v.pointB.clone().add(origin)
+          }))
+        }
+      };
+    }
+  }
+  return castInFrame(shapeA, motionA, shapeB, motionB, options);
+}
+
+function isBuiltInBox(shape: SupportShapeN): shape is HyperboxSupportShape4 {
+  return shape.constructor === HyperboxSupportShape4;
+}
+
+// On each shifted axis all inputs have the same sign and lie within a
+// factor of two. Subtracting the shared coordinate is then exact in Float64.
+// Only change frames when the common part dwarfs the boxes and their spread.
+function commonBoxOrigin(extent: number, positions: readonly VecN[]): VecN | undefined {
+  const scale = 256 * extent;
+  if (!positions[0]!.data.some(x => Math.abs(x) > scale)) return undefined;
+  const origin = VecN.zero(4);
+  let needsLocalFrame = false;
+  for (let i = 0; i < 4; i++) {
+    let low = Infinity, high = -Infinity;
+    for (const position of positions) {
+      low = Math.min(low, position.data[i]!);
+      high = Math.max(high, position.data[i]!);
+    }
+    const nearest = low > 0 ? low : high < 0 ? high : 0;
+    const magnitude = Math.abs(nearest);
+    if (magnitude >= high - low) origin.data[i] = nearest;
+    if (magnitude > Math.max(scale, 256 * (high - low))) needsLocalFrame = true;
+  }
+  return needsLocalFrame ? origin : undefined;
+}
+
+function boxRelativeTo(box: HyperboxSupportShape4, origin: VecN): HyperboxSupportShape4 {
+  return new HyperboxSupportShape4(box.halfExtents,
+    new TransformN(4, box.transform.rotation, box.center.sub(origin)));
+}
+
+function motionRelativeTo(motion: RigidCastMotion4, origin: VecN): RigidCastMotion4 {
+  const { start, linearDisplacement, angularDisplacementWorld } = motion.trajectory;
+  return { ...motion, trajectory: new RigidTrajectory4({
+    start: new TransformN(4, start.rotation, start.position.clone().sub(origin)),
+    linearDisplacement, angularDisplacementWorld
+  }) };
+}
+
+function castInFrame(
+  shapeA: SupportShapeN, motionA: RigidCastMotion4, shapeB: SupportShapeN, motionB: RigidCastMotion4,
+  options: ConvexLinearCastOptionsN
+): ConvexRigidCastResult4 {
   const resolved = resolveOptions(options, 'convexRigidCast4');
   const resolvedA = resolveMotion(shapeA, motionA, 'motionA');
   const resolvedB = resolveMotion(shapeB, motionB, 'motionB');
