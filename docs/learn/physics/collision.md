@@ -192,10 +192,13 @@ cast between two rotating or translating 4D boxes can still prove that they are
 apart. It measures the gap between their extreme points along the witness
 direction, then tries the box separating axes if that direction is inconclusive.
 Only a positive gap above the distance tolerance and the rounding allowance
-can advance the search. On repeated stalls, the cast may skip a longer interval
-if the gap at both ends, reduced by the maximum curvature of the motion along
-that axis, stays above tolerance. This protects short crossings between two
-separated poses.
+can advance the search. When supports repeatedly stall, or an ordinary distance
+step makes little progress near a graze, the cast can use a longer interval.
+It projects both boxes' angular acceleration onto one fixed axis and bounds the
+gap throughout the interval using the endpoint gaps and that curvature bound.
+If the bound dips below tolerance partway through, the cast can still use the
+opening portion where it stays above tolerance. The next query checks the actual
+boxes again. This protects short crossings between two separated poses.
 
 With `recordTrace`, `separationLowerBound` records the gap used at a stalled
 query and `intervalSeparationLowerBound` records the bound on a longer step

@@ -8,32 +8,57 @@ import {
 
 const peak = Math.atan2(0.6, 0.8);
 const distanceTolerance = 4e-8;
+const oblique = Rotor4.fromPlanes([{ i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }]);
 
 // In the unrotated frame the slab ends at x=0. The bar's furthest reach
 // toward it is 4*(0.8*|cos θ| + 0.6*|sin θ|). Both bodies drift in W and
 // the slab turns in ZW, leaving that face and the analytic contact time intact.
-function sweep(offset: number, start = peak - 0.5, angle = 1, options: ConvexLinearCastOptionsN = {}) {
-  const frame = Rotor4.fromPlanes([{ i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }]);
+function sweep(
+  offset: number, start = peak - 0.5, angle = 1, options: ConvexLinearCastOptionsN = {},
+  { frame = oblique, scale = 4 } = {}
+) {
   const rotate = (v: number[]) => frame.applyToPoint(new VecN(v));
   function box(x: number, rotation: Rotor4, extents: number[], i: number, j: number, spin: number) {
-    const transform = new TransformN(4, frame.multiply(rotation), rotate([4 * x, 0, 0, 0]));
+    const transform = new TransformN(4, frame.multiply(rotation), rotate([scale * x, 0, 0, 0]));
     const trajectory = new RigidTrajectory4({
       start: transform,
-      linearDisplacement: rotate([0, 0, 0, 0.4]),
+      linearDisplacement: rotate([0, 0, 0, 0.1 * scale]),
       angularDisplacementWorld: wedgeVectors(
         frame.applyToPoint(VecN.basis(4, i)), frame.applyToPoint(VecN.basis(4, j))
       ).scale(spin)
     });
-    return [new HyperboxSupportShape4(extents.map(e => 4 * e), transform), { trajectory }] as const;
+    return [new HyperboxSupportShape4(extents.map(e => scale * e), transform), { trajectory }] as const;
   }
   return convexRigidCast4(
     ...box(1 + offset, Rotor4.fromPlane(0, 1, start), [0.8, 0.6, 0.12, 0.15], 0, 1, angle),
     ...box(-1, Rotor4.identity(), [1, 4, 4, 4], 2, 3, 0.12),
-    { distanceTolerance, maxIterations: 128, recordTrace: true, ...options }
+    { distanceTolerance: 1e-8 * scale, maxIterations: 128, recordTrace: true, ...options }
   );
 }
 
-describe('rotating hyperbox casts after a repeated GJK support', () => {
+describe('separating intervals for rotating hyperbox casts', () => {
+  it.each([0, 0.00001, -0.00001])('decides a shallow unit-scale graze at offset %s', offset => {
+    const result = sweep(offset, peak - 0.5, 1, { maxIterations: 32 }, { frame: Rotor4.identity(), scale: 1 });
+    const intervals = result.trace!.filter(e => e.intervalSeparationLowerBound !== undefined);
+    expect(intervals.some(e => e.separationLowerBound === undefined)).toBe(true);
+    for (const e of intervals) {
+      // Reach peaks at t=1/2. This gives the true minimum gap even for a
+      // certified interval whose two endpoints are both farther apart.
+      const closestTime = Math.max(e.time, Math.min(0.5, e.time + e.advance!));
+      const minimumGap = 1 + offset - Math.cos(closestTime - 0.5);
+      expect(e.intervalSeparationLowerBound!).toBeGreaterThan(1e-8);
+      expect(e.intervalSeparationLowerBound!).toBeLessThanOrEqual(minimumGap + 1e-14);
+    }
+    if (offset > 0) {
+      expect(result.status).toBe('miss');
+      expect(result.safeTime).toBe(1);
+    } else {
+      expect(result.status).toBe('impact');
+      expect(result.time!).toBeGreaterThanOrEqual(0.5 - Math.acos(1 + offset - 1e-8) - 1e-9);
+      expect(result.time!).toBeLessThanOrEqual(0.5 - Math.acos(1 + offset) + 1e-10);
+    }
+  });
+
   it('recovers the fourfold-scale arm sweep at its analytic first touch', () => {
     const rotation = Rotor4.fromPlanes([{ i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }]);
     const basis = rotation.toMatrix();

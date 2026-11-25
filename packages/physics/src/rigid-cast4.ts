@@ -280,6 +280,7 @@ export function convexRigidCast4(
   let warmStart: GjkWarmStartN | undefined;
   let totalGjkIterations = 0;
   let previousBoxRefusal = false;
+  let previousClearance = Infinity;
   let finalQuery: GjkResult | undefined;
 
   for (let iteration = 0; iteration <= resolved.maxIterations; iteration++) {
@@ -374,12 +375,19 @@ export function convexRigidCast4(
     }
     const clearance = boxGap?.lower ?? (query.distance - resolved.targetDistance);
     const speedStep = clearance / closingSpeedBound;
-    // A single repeated support often resolves on the very next GJK call.
-    // Try a longer certified interval only if this refusal persists.
-    const interval = boxGap && previousBoxRefusal
-      ? separatedBoxInterval(movedA, movedB, boxGap, time, speedStep, resolved.distanceTolerance)
+    // Try the extra support calls if a stall repeats or the previous step
+    // closed less than an eighth of the gap with most of the horizon ahead.
+    // These thresholds schedule an attempt; only geometry admits a step.
+    let intervalGap = previousBoxRefusal ? boxGap : undefined;
+    if (query.status === 'separated' && resolved.targetDistance === 0 &&
+        clearance >= 0.875 * previousClearance && speedStep < (1 - time) / 4) {
+      intervalGap = boxSeparation4(movedA, movedB, query, resolvedA, resolvedB, resolved.distanceTolerance);
+    }
+    const interval = intervalGap && intervalGap.lower > resolved.distanceTolerance
+      ? separatedBoxInterval(movedA, movedB, intervalGap, time, speedStep, resolved.distanceTolerance)
       : undefined;
     previousBoxRefusal = boxGap !== undefined;
+    previousClearance = clearance;
     const advance = interval?.step ?? speedStep;
     trace?.push({
       iteration,
@@ -628,9 +636,16 @@ function boxSeparation4(
     lower,
     rounding,
     speedBound,
-    accelerationBound: motionA.angularSpeedBound ** 2 * motionA.geometricRadius +
-      motionB.angularSpeedBound ** 2 * motionB.geometricRadius
+    accelerationBound: projectedAcceleration(motionA, axis) + projectedAcceleration(motionB, axis)
   };
+}
+
+function projectedAcceleration(motion: ResolvedRigidCastMotion4, axis: VecN): number {
+  // The centre travels linearly. For a material point at pivot radius R,
+  // |n · Ω²r| ≤ R ||Ω|| |Ωn|, including a spin parallel to the face.
+  const speed = motion.angularSpeedBound;
+  const projected = motion.trajectory.angularDisplacementWorld.toSkewMatrix().applyTo(axis).length();
+  return motion.geometricRadius * speed * (projected + 64 * Number.EPSILON * speed);
 }
 
 function projectedBoxGap(a: RigidTrajectorySupportShape4, b: RigidTrajectorySupportShape4, axis: VecN): number {
@@ -642,20 +657,41 @@ function separatedBoxInterval(
   time: number, speedStep: number, tolerance: number
 ): { step: number; lower: number } | undefined {
   let step = 1 - time;
-  for (let trial = 0; trial < 6 && step > speedStep; trial++) {
+  let best: { step: number; lower: number } | undefined;
+  // Leave enough clearance for a fresh support measurement at the next pose.
+  const threshold = tolerance + 2 * gap.rounding;
+  for (let trial = 0; trial < 3 && step > (best?.step ?? speedStep); trial++) {
     a.setTime(time + step);
     b.setTime(time + step);
-    const endGap = projectedBoxGap(a, b, gap.axis);
-    // Every material point pair stays within M h²/8 of its endpoint chord
-    // along this fixed axis, even when the extremal support vertices switch.
-    const lower = Math.min(gap.lower, endGap - gap.rounding) - gap.accelerationBound * step * step / 8;
-    if (lower > tolerance) return { step, lower };
-    // Search between the failed interval and the known point-speed step.
-    // A geometric midpoint also reaches the scale of a very shallow graze.
-    step = Math.sqrt(step * speedStep);
+    const end = projectedBoxGap(a, b, gap.axis) - gap.rounding;
+    const curvature = gap.accelerationBound * step * step / 2;
+    if (!Number.isFinite(curvature)) break;
+    // Each material-pair gap is above its endpoint chord minus C s(1-s).
+    // Taking endpoint minima over all pairs preserves that lower bound.
+    const margin = 64 * Number.EPSILON * Math.max(1, Math.abs(gap.lower), Math.abs(end), curvature);
+    const minimumAt = curvature > 0
+      ? Math.min(1, Math.max(0, 0.5 + (gap.lower - end) / (2 * curvature)))
+      : (end < gap.lower ? 1 : 0);
+    const lowerAt = (s: number) =>
+      (1 - s) * gap.lower + s * end - curvature * s * (1 - s) - margin;
+    const minimum = lowerAt(minimumAt);
+    if (minimum > threshold) return { step, lower: minimum };
+
+    // The lower parabola decreases up to its minimum. Even when the entire
+    // interval fails, its prefix can be certified without another pose query.
+    let lo = 0;
+    let hi = minimumAt;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (lowerAt(mid) > threshold) lo = mid;
+      else hi = mid;
+    }
+    if (lo * step > (best?.step ?? speedStep)) {
+      best = { step: lo * step, lower: lowerAt(lo) };
+    }
+    step = Math.sqrt(step * (best?.step ?? speedStep));
   }
-  // The cast loop sets both private views to the next query time before use.
-  return undefined;
+  return best;
 }
 
 function resolveMotion(
