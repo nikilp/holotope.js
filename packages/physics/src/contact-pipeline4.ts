@@ -1432,7 +1432,7 @@ export class ContactPipeline4 {
         // starting pivot and its displacement into the contact pose.
         const poseRounding = 64 * Number.EPSILON * (pivotScale(a) + pivotScale(b) +
           stepA.length() + stepB.length() + radius + travelA + travelB);
-        const gap = boxBridgeGap4(...start, this.hyperboxContactOptions);
+        const gap = boxBridgeGap4(...start, this.hyperboxContactOptions, cap - poseRounding, cast);
         if (gap !== undefined && gap + poseRounding <= cap) {
           result = {
             at, start, radius, poseRounding,
@@ -1482,8 +1482,8 @@ export class ContactPipeline4 {
    * positive `targetDistance` (a standoff is a gap, not a contact). The
    * decision uses an upper bound on the true gap, never the cast's distance
    * or a tolerance-rounded GJK distance: for two boxes, the distance between
-   * GJK's witness points after clamping each into its own box (any point pair
-   * of the two boxes bounds the gap from above); for a plane, the exact
+   * GJK's or the rigid cast's witness points, each clamped into its own box
+   * at the response pose (any such pair bounds the gap); for a plane, the exact
    * support distance. Both add `geometryRoundingEnvelope4`. The pair is
    * bridged only if that bound is at most
    * `min(castOptions.distanceTolerance, contactBridgeGap)`; a cap the bound
@@ -1505,7 +1505,8 @@ export class ContactPipeline4 {
     let contactTolerance: number;
     let gapUpperBound: number;
     if (colliderA instanceof HyperboxCollider4 && colliderB instanceof HyperboxCollider4) {
-      const gap = boxBridgeGap4(colliderA.shape, colliderB.shape, this.hyperboxContactOptions);
+      const gap = boxBridgeGap4(colliderA.shape, colliderB.shape, this.hyperboxContactOptions, cap,
+        cast.kind === 'rigid-convex' ? cast : undefined);
       if (gap === undefined) return null;
       gapUpperBound = gap;
       // A different, nearly tied SAT axis can measure a slightly wider gap

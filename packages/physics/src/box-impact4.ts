@@ -6,13 +6,21 @@ import type { HyperboxContactOptions4 } from './hyperbox-contact4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
 import { HyperplaneColliderN } from './hyperplane-collider.js';
 
-export function boxBridgeGap4(a: HyperboxSupportShape4, b: HyperboxSupportShape4, options: HyperboxContactOptions4): number | undefined {
+export function boxBridgeGap4(
+  a: HyperboxSupportShape4, b: HyperboxSupportShape4, options: HyperboxContactOptions4,
+  cap: number, cast?: { readonly pointA: VecN; readonly pointB: VecN }
+): number | undefined {
   if (hyperboxSat4(a, b, options).status !== 'separated') return undefined;
   const query = gjkDistance(a, b);
-  if (query.status === 'iteration-limit') return undefined;
-  const witnessA = clampIntoHyperbox4(a, query.closestPointA);
-  const witnessB = clampIntoHyperbox4(b, query.closestPointB);
-  return witnessA.distanceTo(witnessB) + geometryRoundingEnvelope4(a, b);
+  const rounding = geometryRoundingEnvelope4(a, b);
+  const gap = (p: VecN, q: VecN) => clampIntoHyperbox4(a, p).distanceTo(clampIntoHyperbox4(b, q)) + rounding;
+  if (query.status !== 'iteration-limit') {
+    const measured = gap(query.closestPointA, query.closestPointB);
+    if (measured <= cap) return measured;
+  }
+  // The cast can have a better pair of witnesses. Re-clamp both at this
+  // response pose, even when their original cast fraction was later.
+  return cast && gap(cast.pointA, cast.pointB);
 }
 
 /**
@@ -48,6 +56,30 @@ function clampIntoHyperbox4(shape: HyperboxSupportShape4, point: VecN): VecN {
   return shape.transform.applyToPoint(local);
 }
 
+/** A point in each box gives an upper bound on the physical gap. A strict
+ * interior point can also witness overlap at zero distance tolerance. */
+export function boxBandWitness4(
+  a: HyperboxSupportShape4, b: HyperboxSupportShape4, band: number, motionRounding: number
+): { pointA: VecN; pointB: VecN; interior: boolean } | undefined {
+  const margin = motionRounding + geometryRoundingEnvelope4(a, b);
+  for (const [source, target] of [[a, b], [b, a]] as const) {
+    const inverse = target.transform.inverse();
+    const orthogonal = rotationMatrix(target.transform.rotation).orthogonalityError() <= 8 * Number.EPSILON;
+    // Alternating projections from the other box's centre handle parallel
+    // faces whose corners all fall outside the opposing face.
+    const probes = [clampIntoHyperbox4(source, target.center), ...source.enumerateVertices().map(v => v.point)];
+    for (const point of probes) {
+      const local = inverse.applyToPoint(point);
+      const interior = orthogonal && local.data.every((v, i) => Math.abs(v) + margin < target.halfExtents[i]!);
+      const other = interior ? point.clone() : clampIntoHyperbox4(target, point);
+      if (interior || point.distanceTo(other) + margin <= band) {
+        return source === a ? { pointA: point, pointB: other, interior } : { pointA: other, pointB: point, interior };
+      }
+    }
+  }
+  return undefined;
+}
+
 type BoxPair4 = readonly [HyperboxSupportShape4, HyperboxSupportShape4];
 
 /** Check the first physical crossings on the unchanged free paths after the
@@ -71,7 +103,7 @@ export function shareBoxCrossing4(a: BoxImpactSweep4, b: BoxImpactSweep4, start:
     const upper = pair.at(hi);
     const margin = geometryRoundingEnvelope4(...upper) + pair.poseRounding;
     return (containsVertex(upper[0], upper[1], margin) || containsVertex(upper[1], upper[0], margin)) &&
-      separatedUntil(pair, lo, lo - start);
+      boxFacesSeparateInterval4(pair.start, pair.at(lo), pair, lo - start, 0);
   });
 }
 
@@ -86,13 +118,16 @@ function containsVertex(box: HyperboxSupportShape4, other: HyperboxSupportShape4
  * For every vertex difference d and rotating face normal n, (n·d)'' is
  * bounded by |n''||d| + 2|n'||d'| + |d''|. Every projected gap therefore
  * stays above its endpoint chord minus M h²/8, including at support changes. */
-function separatedUntil(pair: BoxImpactSweep4, lo: number, duration: number): boolean {
-  const start = pair.start, end = pair.at(lo);
+export function boxFacesSeparateInterval4(
+  start: BoxPair4, end: BoxPair4,
+  bounds: Pick<BoxImpactSweep4, 'radius' | 'speed' | 'spin' | 'acceleration' | 'poseRounding'>,
+  duration: number, target: number
+): boolean {
   const centers = start[0].center.sub(start[1].center);
-  const reach = centers.length() + pair.radius + pair.speed * duration;
-  const curvature = pair.spin ** 2 * reach + 2 * pair.spin * pair.speed + pair.acceleration;
+  const reach = centers.length() + bounds.radius + bounds.speed * duration;
+  const curvature = bounds.spin ** 2 * reach + 2 * bounds.spin * bounds.speed + bounds.acceleration;
   const allowance = Math.max(geometryRoundingEnvelope4(...start), geometryRoundingEnvelope4(...end)) +
-    pair.poseRounding + curvature * duration ** 2 / 8;
+    bounds.poseRounding + target;
   const gap = (boxes: BoxPair4, axis: VecN) => {
     const minimum = boxes[0].support(axis.clone().multiplyScalar(-1)).point;
     return axis.dot(minimum.sub(boxes[1].support(axis).point));
@@ -101,8 +136,16 @@ function separatedUntil(pair: BoxImpactSweep4, lo: number, duration: number): bo
     const endAxes = end[side]!.worldAxes();
     return box.worldAxes().some((axis, i) => {
       const sign = centers.dot(axis) < 0 ? -1 : 1;
-      return gap(start, axis.multiplyScalar(sign)) > allowance &&
-        gap(end, endAxes[i]!.multiplyScalar(sign)) > allowance;
+      const first = gap(start, axis.normalize().multiplyScalar(sign)) - allowance;
+      if (!(first > 0)) return false;
+      const last = gap(end, endAxes[i]!.normalize().multiplyScalar(sign)) - allowance;
+      if (!(last > 0)) return false;
+      const bend = curvature * duration ** 2 / 2;
+      // The minimum of the lower quadratic is at an endpoint if its
+      // slope does not change sign.
+      if (Math.abs(last - first) >= bend) return true;
+      const u = 0.5 + (first - last) / (2 * bend);
+      return (1 - u) * first + u * last > bend * u * (1 - u);
     });
   });
 }

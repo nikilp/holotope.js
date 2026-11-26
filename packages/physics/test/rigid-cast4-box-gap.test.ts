@@ -61,6 +61,55 @@ describe('separating intervals for rotating hyperbox casts', () => {
     expect(run(1e6)).toEqual(near);
   });
 
+  it('keeps the safe prefix before a tiny box crossing, in either operand order', () => {
+    const half = 1e-8;
+    const box = (x: number, y: number, dx: number, spin: number) => {
+      const start = new TransformN(4, Rotor4.identity(), new VecN([x, y, 0, 0]));
+      return [new HyperboxSupportShape4(Array(4).fill(half), start), { trajectory: new RigidTrajectory4({
+        start, linearDisplacement: [dx, 0, 0, 0], angularDisplacementWorld: [0, 0, 0, 0, 0, spin]
+      }) }] as const;
+    };
+    const a = box(0, 0, 3 * half, 0.01), b = box(3 * half, 0, 0, 0);
+    const options = { distanceTolerance: 1e-12, maxIterations: 96 };
+    // ZW rotation leaves both X slabs unchanged. Their centres close by 3h
+    // over the sweep and the original gap is h, so first touch is at 1/3.
+    for (const [left, right] of [[a, b], [b, a]] as const) {
+      const hit = convexRigidCast4(...left, ...right, options);
+      expect(hit.status).toBe('impact');
+      expect(hit.time!).toBeGreaterThanOrEqual((half - options.distanceTolerance) / (3 * half));
+      expect(hit.time!).toBeLessThanOrEqual(1 / 3);
+      expect(hit.safeTime).toBeLessThanOrEqual(1 / 3);
+      const limited = convexRigidCast4(...left, ...right, { ...options, maxIterations: 1 });
+      expect(limited.safeTime).toBeLessThanOrEqual(1 / 3);
+      const standoff = convexRigidCast4(...left, ...right, { ...options, targetDistance: half / 2 });
+      expect(standoff.status).toBe('impact');
+      expect(standoff.time!).toBeLessThanOrEqual(1 / 6);
+    }
+    expect(convexRigidCast4(...a, ...box(3 * half, 4 * half, 0, 0), options).status).toBe('miss');
+  });
+
+  it('recognizes a hub corner already inside the distance band of a tilted arm', () => {
+    const rotation = Rotor4.fromPlanes([{ i: 0, j: 1, angle: 0.3 }, { i: 0, j: 2, angle: 1e-8 }]);
+    const normal = rotation.applyToPoint(VecN.basis(4, 0));
+    const hub = new HyperboxSupportShape4([0.1, 0.1, 0.1, 0.1]);
+    const hubExtent = hub.support(normal).point.dot(normal);
+    const arm = new HyperboxSupportShape4([0.2, 1.5, 0.2, 0.2],
+      new TransformN(4, rotation, normal.clone().multiplyScalar(hubExtent + 0.2 + 3e-11)));
+    const hubMotion = { trajectory: new RigidTrajectory4({ start: hub.transform,
+      linearDisplacement: [0, 0, 0, 0], angularDisplacementWorld: [0, 0, 0, 0, 0, 0.001] }) };
+    for (const speed of [-0.01, 0.01]) {
+      const armMotion = { trajectory: new RigidTrajectory4({ start: arm.transform,
+        linearDisplacement: normal.clone().multiplyScalar(speed), angularDisplacementWorld: [0, 0, 0, 0, 0, 0] }) };
+      const hit = convexRigidCast4(hub, hubMotion, arm, armMotion, { distanceTolerance: 1e-10 });
+      expect(hit.status).toBe('impact');
+      expect(hit.time).toBe(0);
+      expect(hit.safeTime).toBe(0);
+      expect(hit.finalQuery.distance).toBeGreaterThan(1e-10);
+      expect(hit.pointA.distanceTo(hit.pointB)).toBeCloseTo(3e-11, 14);
+      expect(hit.distance).toBe(hit.pointA.distanceTo(hit.pointB));
+    }
+  });
+
   it.each([-1e6, 1e6])('distinguishes a short crossing from a miss at offset %s', shift => {
     const result = sweep(-0.015, undefined, undefined, {}, { shift });
     expect(result.status).toBe('impact');

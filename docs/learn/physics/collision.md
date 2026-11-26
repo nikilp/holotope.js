@@ -212,7 +212,16 @@ geometry in the original coordinate frame.
 
 With `recordTrace`, `separationLowerBound` records the gap used at a stalled
 query and `intervalSeparationLowerBound` records the bound on a longer step
-when one succeeds. An impact still requires an ordinary contact-band query.
+when one succeeds. For rotating built-in boxes, the cast also checks whether
+a converged GJK witness has enough precision to justify the proposed motion.
+The residual divided by the witness distance measures how much smaller the
+projected gap could be. If needed, a moving box face can establish separation
+throughout the proposed step. Otherwise the cast uses a measured support-plane
+gap to limit travel. A pair of points verified inside their respective boxes
+can establish entry into the distance band. When this recovers a contact,
+`pointA`, `pointB` and `distance` use that witness pair and `finalQuery`
+retains the original GJK result. An unresolved check returns the last safe
+prefix.
 Very shallow grazing contacts, large coordinate offsets, or a small iteration
 budget can still return `indeterminate`. In that case `safeTime` gives the
 certified prefix. Positive-standoff and zero-angular casts keep their existing

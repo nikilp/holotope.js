@@ -68,6 +68,9 @@
   standoff a separating-axis bound can certify a longer portion of a sweep.
   Nearby built-in boxes far from the origin evaluate their rotation and
   support points in a shared local frame and return world-space witnesses.
+  A loose GJK witness now needs a geometric check before it can advance a
+  rotating box pair. This fixes false misses for very small boxes and
+  overlong safe intervals when an arm returns to contact.
   Boxes with custom support or vertex methods keep their supplied geometry.
   A cast that still cannot decide reports `indeterminate` and its safe time.
 

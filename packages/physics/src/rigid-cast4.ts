@@ -22,6 +22,7 @@ import {
 } from './linear-cast.js';
 import { angularVelocityOperatorNorm4 } from './orientation-coordinates4.js';
 import { HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
+import { boxBandWitness4, boxFacesSeparateInterval4 } from './box-impact4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
 import { RigidTrajectory4 } from './rigid-trajectory4.js';
 import {
@@ -46,7 +47,7 @@ export interface RigidCastTraceEntry4 {
   readonly distance: number;
   readonly closingSpeedBound: number | null;
   readonly advance: number | null;
-  /** Rounded-down support-plane gap used to advance after a box distance query stalled. */
+  /** Rounded-down support-plane gap at a stalled or inconclusive box distance query. */
   readonly separationLowerBound?: number;
   /** Lower bound on the fixed-axis gap throughout a longer, curvature-bounded step. */
   readonly intervalSeparationLowerBound?: number;
@@ -85,11 +86,11 @@ export interface ConvexRigidCastResult4 {
   readonly time: number | null;
   /** Motion is proven contact-free up to here regardless of `status`. */
   readonly safeTime: number;
-  /** Final GJK distance estimate. On a refused query this is a witness estimate. */
+  /** Final GJK distance estimate, or the verified point-pair distance for a box contact recovered geometrically. */
   readonly distance: number;
   /** Separating direction from B toward A. Null when none was determined. */
   readonly normal: VecN | null;
-  /** Final world-space witness on A. On a refused query it need not be closest. */
+  /** World-space witness on A. A recovered box contact can improve on the final GJK witnesses. */
   readonly pointA: VecN;
   /** Final world-space witness on B. On a refused query it need not be closest. */
   readonly pointB: VecN;
@@ -357,7 +358,9 @@ function castInFrame(
   let previousNormal: VecN | null = null;
   let warmStart: GjkWarmStartN | undefined;
   let totalGjkIterations = 0;
-  let previousBoxRefusal = false;
+  const ordinaryBoxes = isBuiltInBox(shapeA) && isBuiltInBox(shapeB);
+  const band = resolved.targetDistance + resolved.distanceTolerance;
+  let previousBoxGap = false;
   let previousClearance = Infinity;
   let finalQuery: GjkResult | undefined;
 
@@ -371,9 +374,30 @@ function castInFrame(
     });
     finalQuery = query;
     totalGjkIterations += query.iterations;
-    const boxGap = query.termination.reason === 'duplicate-support' && resolved.targetDistance === 0
-      ? boxSeparation4(movedA, movedB, query, resolvedA, resolvedB, resolved.distanceTolerance)
-      : undefined;
+    // GJK's support gap is squared-length evidence. Dividing by the
+    // witness distance gives the possible excess over the projected gap.
+    const looseWitness = ordinaryBoxes && query.status === 'separated' && query.distance > band &&
+      (query.termination.supportGap >= query.distance * (query.distance - band) ||
+       query.termination.supportGap > 64 * Number.EPSILON * query.distance * Math.max(1, query.distance));
+    const weakPlane = looseWitness && !coversWitnessStep4(movedA, movedB, shapeA, shapeB,
+      resolvedA, resolvedB, query, relativeDisplacement, angularClosingBound, time, resolved);
+    const duplicate = query.termination.reason === 'duplicate-support' && resolved.targetDistance === 0;
+    const boxGap = duplicate || weakPlane
+      ? boxSeparation4(movedA, movedB, query, resolvedA, resolvedB, band) : undefined;
+    if (weakPlane && boxGap && boxGap.lower <= band) {
+      const a = movedA.boxAtCurrentPose(shapeA), b = movedB.boxAtCurrentPose(shapeB);
+      const witness = boxBandWitness4(a, b, band, boxGap.rounding);
+      trace?.push({ iteration, time, distance: query.distance, closingSpeedBound: null, advance: null,
+        separationLowerBound: boxGap.lower });
+      if (witness) {
+        const initial = time === 0 && witness.interior;
+        const hit = convexResult(initial ? 'initial-overlap' : 'impact', initial ? 'initial-overlap' : 'contact-band',
+          true, time, time, boxGap.axis, iteration + 1, totalGjkIterations, query, resolvedA, resolvedB, trace);
+        return { ...hit, distance: witness.pointA.distanceTo(witness.pointB), pointA: witness.pointA, pointB: witness.pointB };
+      }
+      return convexResult('indeterminate', 'advancement-stalled', null, null, safeTime, boxGap.axis,
+        iteration + 1, totalGjkIterations, query, resolvedA, resolvedB, trace);
+    }
     if (query.status === 'iteration-limit' && !(boxGap && boxGap.lower > resolved.distanceTolerance)) {
       trace?.push({
         iteration,
@@ -451,12 +475,12 @@ function castInFrame(
         trace
       );
     }
-    const clearance = boxGap?.lower ?? (query.distance - resolved.targetDistance);
+    const clearance = (boxGap?.lower ?? query.distance) - resolved.targetDistance;
     const speedStep = clearance / closingSpeedBound;
     // Try the extra support calls if a stall repeats or the previous step
     // closed less than an eighth of the gap with most of the horizon ahead.
     // These thresholds schedule an attempt; only geometry admits a step.
-    let intervalGap = previousBoxRefusal ? boxGap : undefined;
+    let intervalGap = previousBoxGap && resolved.targetDistance === 0 ? boxGap : undefined;
     if (query.status === 'separated' && resolved.targetDistance === 0 &&
         clearance >= 0.875 * previousClearance && speedStep < (1 - time) / 4) {
       intervalGap = boxSeparation4(movedA, movedB, query, resolvedA, resolvedB, resolved.distanceTolerance);
@@ -464,7 +488,7 @@ function castInFrame(
     const interval = intervalGap && intervalGap.lower > resolved.distanceTolerance
       ? separatedBoxInterval(movedA, movedB, intervalGap, time, speedStep, resolved.distanceTolerance)
       : undefined;
-    previousBoxRefusal = boxGap !== undefined;
+    previousBoxGap = boxGap !== undefined;
     previousClearance = clearance;
     const advance = interval?.step ?? speedStep;
     trace?.push({
@@ -676,6 +700,43 @@ export function supportShapeHyperplaneRigidCast4(
     resolvedMotion,
     trace
   );
+}
+
+// Preserve an existing proposed step when a material face demonstrates
+// separation over the entire interval. Restore both detached sampled poses
+// before continuing the original cast.
+function coversWitnessStep4(
+  a: RigidTrajectorySupportShape4, b: RigidTrajectorySupportShape4,
+  boxA: HyperboxSupportShape4, boxB: HyperboxSupportShape4,
+  motionA: ResolvedRigidCastMotion4, motionB: ResolvedRigidCastMotion4,
+  query: GjkResult, relative: VecN, angular: number, time: number,
+  options: ResolvedRigidCastOptions4
+): boolean {
+  const closing = -query.normal!.dot(relative) + angular;
+  const step = closing <= options.speedTolerance ? Infinity : (query.distance - options.targetDistance) / closing;
+  const horizonMiss = step > 1 - time + options.timeTolerance;
+  const dt = Math.min(1 - time, step);
+  const target = options.targetDistance + (horizonMiss ? options.distanceTolerance : 0);
+  const radius = motionA.geometricRadius + motionB.geometricRadius;
+  const speed = relative.length() + angular;
+  const spin = Math.max(motionA.angularSpeedBound, motionB.angularSpeedBound);
+  const acceleration = motionA.geometricRadius * motionA.angularSpeedBound ** 2 +
+    motionB.geometricRadius * motionB.angularSpeedBound ** 2;
+  const poseRounding = 64 * Number.EPSILON * Math.max(1, radius + speed +
+    motionA.trajectory.start.position.length() + motionB.trajectory.start.position.length() +
+    motionA.trajectory.linearDisplacement.length() + motionB.trajectory.linearDisplacement.length());
+  // The GJK residual gives a lower bound along its simplex direction.
+  // If even the worst material travel leaves clearance, no extra pose
+  // evaluations are necessary.
+  const lower = query.distance - Math.max(0, query.termination.supportGap) / query.distance;
+  if (lower - speed * dt > target + poseRounding) return true;
+  const start = [a.boxAtCurrentPose(boxA), b.boxAtCurrentPose(boxB)] as const;
+  a.setTime(time + dt);
+  b.setTime(time + dt);
+  const end = [a.boxAtCurrentPose(boxA), b.boxAtCurrentPose(boxB)] as const;
+  a.setTime(time);
+  b.setTime(time);
+  return boxFacesSeparateInterval4(start, end, { radius, speed, spin, acceleration, poseRounding }, dt, target);
 }
 
 interface BoxSeparation4 {

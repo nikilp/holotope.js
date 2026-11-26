@@ -783,6 +783,11 @@ Positive impacts are resolved in time order. When several casts report the
 same earliest positive fraction, the pipeline advances once and solves their
 contacts together. Each pair gets an event in stable pair-ID order. Those
 events share one `solve` result, so count its total impulse once.
+For rotating built-in boxes, a loose distance estimate triggers a check of
+the proposed motion. A separating face can certify the interval, and a
+verified pair of material points can establish a hit inside the distance
+tolerance. In that case the cast's witnesses can be more accurate than its
+retained `finalQuery`.
 Rotating boxes pressing a shared dynamic body can also share a response
 when both pairs qualify for the zero-standoff contact bridge at the earliest
 pose. The pipeline checks for roundoff-scale differences in time and travel.

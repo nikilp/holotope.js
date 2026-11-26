@@ -196,7 +196,16 @@ describe('same-time continuous impacts', () => {
     // Both arrivals fit the same broad distance band. Moving the right pivot
     // by four picometres makes its geometric crossing measurably later.
     const delayed = spinningArms(frame, options, 1e-12, scaled);
-    expect(delayed.status).toBe('complete');
+    // At 128 pose intervals the later sustained contact reaches the depth
+    // limit. Preserve the stop, and check the full second at finer cadence.
+    expect(delayed.status).toBe('partial');
+    expect(delayed.uncertifiedRemainderPairIds).toHaveLength(1);
+    expect(delayed.unconsumedEventPairIds).toEqual([]);
+    expect(delayed.remainingDt).toBeGreaterThan(0);
+    const finer = spinningArms(frame, { ...options, poseIntervalsPerSubstep: 256 }, 1e-12, scaled);
+    expect(finer.status).toBe('complete');
+    expect(finer.advancedDt).toBe(1);
+    expect(finer.events[0]!.solve).not.toBe(finer.events[1]!.solve);
     // At this scale either pair can report entry into the tolerance band
     // first. Each physical crossing must still get its own response.
     expect(delayed.events.slice(0, 2).map(e => e.pairId).sort()).toEqual([leftId, rightId]);
