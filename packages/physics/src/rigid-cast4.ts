@@ -22,7 +22,7 @@ import {
 } from './linear-cast.js';
 import { angularVelocityOperatorNorm4 } from './orientation-coordinates4.js';
 import { HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
-import { boxBandWitness4, boxFacesSeparateInterval4 } from './box-impact4.js';
+import { boxBandWitness4, boxFacesSeparateInterval4, looseBoxWitness4 } from './box-impact4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
 import { RigidTrajectory4 } from './rigid-trajectory4.js';
 import {
@@ -374,11 +374,7 @@ function castInFrame(
     });
     finalQuery = query;
     totalGjkIterations += query.iterations;
-    // GJK's support gap is squared-length evidence. Dividing by the
-    // witness distance gives the possible excess over the projected gap.
-    const looseWitness = ordinaryBoxes && query.status === 'separated' && query.distance > band &&
-      (query.termination.supportGap >= query.distance * (query.distance - band) ||
-       query.termination.supportGap > 64 * Number.EPSILON * query.distance * Math.max(1, query.distance));
+    const looseWitness = ordinaryBoxes && looseBoxWitness4(query, band);
     const weakPlane = looseWitness && !coversWitnessStep4(movedA, movedB, shapeA, shapeB,
       resolvedA, resolvedB, query, relativeDisplacement, angularClosingBound, time, resolved);
     const duplicate = query.termination.reason === 'duplicate-support' && resolved.targetDistance === 0;

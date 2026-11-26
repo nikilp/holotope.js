@@ -12,7 +12,9 @@ import {
   HyperboxSupportShape4,
   HyperplaneColliderN,
   TransformedSupportShapeN,
+  RigidTrajectory4,
   convexLinearCastN,
+  convexRigidCast4,
   hyperboxSat4,
   supportShapeHyperplaneLinearCastN
 } from '../src/index.js';
@@ -60,6 +62,35 @@ function randomRotor(random: () => number): Rotor4 {
 }
 
 describe('dimension-independent linear convex casting', () => {
+  it('detects a 20-nanometre box crossing in the direct and zero-spin rigid casts', () => {
+    const h = 1e-8;
+    const box = (x: number, y = 0) => new HyperboxSupportShape4(Array(4).fill(h),
+      new TransformN(4, Rotor4.identity(), new VecN([x, y, 0, 0])));
+    const move = [3 * h, 0, 0, 0], still = [0, 0, 0, 0];
+    const motion = (shape: HyperboxSupportShape4, linearDisplacement: number[]) => ({
+      trajectory: new RigidTrajectory4({ start: shape.transform, linearDisplacement,
+        angularDisplacementWorld: [0, 0, 0, 0, 0, 0] })
+    });
+    const a = box(0), b = box(3 * h);
+    for (const targetDistance of [0, h / 2]) {
+      const options = { distanceTolerance: 1e-12, targetDistance };
+      const first = (h - targetDistance) / (3 * h);
+      for (const [left, dx, right, dy] of [[a, move, b, still], [b, still, a, move]] as const) {
+        const hit = convexLinearCastN(left, dx, right, dy, options);
+        expect(hit.status).toBe('impact');
+        expect(hit.time!).toBeGreaterThanOrEqual(first - options.distanceTolerance / (3 * h));
+        expect(hit.time!).toBeLessThanOrEqual(first);
+        expect(hit.pointA.distanceTo(hit.pointB)).toBeLessThanOrEqual(targetDistance + options.distanceTolerance);
+        const rigid = convexRigidCast4(left, motion(left, dx), right, motion(right, dy), options);
+        expect(rigid.time).toBe(hit.time);
+        expect(rigid.safeTime).toBe(hit.safeTime);
+        expect(rigid.pointA).toEqual(hit.pointA);
+        expect(rigid.pointB).toEqual(hit.pointB);
+      }
+      expect(convexLinearCastN(a, move, box(3 * h, 4 * h), still, options).status).toBe('miss');
+    }
+  });
+
   it('finds oblique glome impacts along a changing line of centres', () => {
     for (const dim of [2, 4, 6]) {
       const n = new VecN(Array.from({ length: dim }, (_, i) => i + 1)).normalize();

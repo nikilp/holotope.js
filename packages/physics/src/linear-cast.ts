@@ -1,4 +1,4 @@
-import { VecN } from '@holotope/core';
+import { TransformN, VecN } from '@holotope/core';
 import {
   gjkDistance,
   type GjkOptions,
@@ -16,6 +16,9 @@ import {
   type SupportShapeN,
   type SupportVertexN
 } from './support-shape.js';
+import { boxBandWitness4, geometryRoundingEnvelope4, looseBoxWitness4 } from './box-impact4.js';
+import { HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
+import { hyperboxSat4 } from './hyperbox-sat4.js';
 
 export type LinearCastStatusN =
   | 'impact'
@@ -173,6 +176,8 @@ export function convexLinearCastN(
   const resolved = resolveConvexOptions(options);
   const movedA = new OffsetSupportShapeN(shapeA);
   const movedB = new OffsetSupportShapeN(shapeB);
+  const boxes = isBuiltInBox(shapeA) && isBuiltInBox(shapeB);
+  const band = resolved.targetDistance + resolved.distanceTolerance;
   const glomeSupport = GlomeSupportShapeN.prototype.support;
   const glomes = shapeA instanceof GlomeSupportShapeN && shapeA.support === glomeSupport &&
     shapeB instanceof GlomeSupportShapeN && shapeB.support === glomeSupport;
@@ -271,13 +276,45 @@ export function convexLinearCastN(
 
     // Subtracting nearly coincident witnesses loses the radial direction at a
     // grazing contact. The centre separation still has the scale of the radii.
-    const normal = radial ?? query.normal;
+    let normal = radial ?? query.normal;
     if (!normal) {
       throw new Error('convexLinearCastN: separated GJK result has no normal');
     }
+    let closingSpeed = -normal.dot(relativeDisplacement);
+    let speedTolerance = resolved.speedTolerance;
+    let clearance = query.distance - resolved.targetDistance;
+    if (boxes && looseBoxWitness4(query, band)) {
+      const a = new HyperboxSupportShape4(shapeA.halfExtents, new TransformN(4, shapeA.transform.rotation, movedA.center));
+      const b = new HyperboxSupportShape4(shapeB.halfExtents, new TransformN(4, shapeB.transform.rotation, movedB.center));
+      const axis = hyperboxSat4(a, b, { contactTolerance: 0 }).axis;
+      const motionRounding = 64 * Number.EPSILON * (shapeA.center.length() + shapeB.center.length() +
+        deltaA.length() + deltaB.length());
+      const lower = axis.dot(a.support(axis.clone().multiplyScalar(-1)).point.sub(b.support(axis).point)) -
+        geometryRoundingEnvelope4(a, b) - motionRounding;
+      const projectedClosing = -axis.dot(relativeDisplacement);
+      const proposed = closingSpeed <= speedTolerance ? Infinity : clearance / closingSpeed;
+      const target = proposed > 1 - time + resolved.timeTolerance ? band : resolved.targetDistance;
+      // Fixed orientations make the signed gap along this axis affine.
+      // Preserve the existing step if the entire interval is separated.
+      if (!(lower - Math.max(0, projectedClosing) * Math.min(proposed, 1 - time) > target)) {
+        if (!(lower > band)) {
+          const witness = boxBandWitness4(a, b, band, motionRounding);
+          trace?.push({ iteration, time, distance: query.distance, closingSpeed: null, advance: null });
+          if (!witness) return convexResult('indeterminate', 'advancement-stalled', null, null, safeTime,
+            axis, iteration + 1, totalGjkIterations, query, trace);
+          const initial = time === 0 && witness.interior;
+          const hit = convexResult(initial ? 'initial-overlap' : 'impact', initial ? 'initial-overlap' : 'contact-band',
+            true, time, time, initial ? null : axis, iteration + 1, totalGjkIterations, query, trace);
+          return { ...hit, distance: witness.pointA.distanceTo(witness.pointB), pointA: witness.pointA, pointB: witness.pointB };
+        }
+        normal = axis;
+        clearance = lower - resolved.targetDistance;
+        closingSpeed = projectedClosing;
+        speedTolerance = 0;
+      }
+    }
     previousNormal = normal.clone();
-    const closingSpeed = -normal.dot(relativeDisplacement);
-    if (closingSpeed <= resolved.speedTolerance) {
+    if (closingSpeed <= speedTolerance) {
       trace?.push({
         iteration,
         time,
@@ -298,7 +335,7 @@ export function convexLinearCastN(
         trace
       );
     }
-    const advance = (query.distance - resolved.targetDistance) / closingSpeed;
+    const advance = clearance / closingSpeed;
     trace?.push({
       iteration,
       time,

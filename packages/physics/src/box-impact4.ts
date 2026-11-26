@@ -1,10 +1,18 @@
 import { rotationMatrix, type VecN } from '@holotope/core';
 import type { BoxImpactSweep4 } from './contact-pipeline4.js';
-import { gjkDistance } from './gjk.js';
+import { gjkDistance, type GjkResult } from './gjk.js';
 import { HyperboxSupportShape4 } from './hyperbox4.js';
 import type { HyperboxContactOptions4 } from './hyperbox-contact4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
 import { HyperplaneColliderN } from './hyperplane-collider.js';
+
+/** Convert the squared-length support residual to the possible excess of
+ * the witness distance over its separating-plane gap. */
+export function looseBoxWitness4(query: GjkResult, band: number): boolean {
+  return query.status === 'separated' && query.distance > band &&
+    (query.termination.supportGap >= query.distance * (query.distance - band) ||
+     query.termination.supportGap > 64 * Number.EPSILON * query.distance * Math.max(1, query.distance));
+}
 
 export function boxBridgeGap4(
   a: HyperboxSupportShape4, b: HyperboxSupportShape4, options: HyperboxContactOptions4,

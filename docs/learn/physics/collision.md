@@ -220,8 +220,10 @@ throughout the proposed step. Otherwise the cast uses a measured support-plane
 gap to limit travel. A pair of points verified inside their respective boxes
 can establish entry into the distance band. When this recovers a contact,
 `pointA`, `pointB` and `distance` use that witness pair and `finalQuery`
-retains the original GJK result. An unresolved check returns the last safe
-prefix.
+retains the original GJK result. Translating built-in boxes use the same
+witness check. Their gap projected on a fixed axis changes linearly, so
+the endpoint gaps bound the whole proposed translation. An unresolved
+check returns the last safe prefix.
 Very shallow grazing contacts, large coordinate offsets, or a small iteration
 budget can still return `indeterminate`. In that case `safeTime` gives the
 certified prefix. Positive-standoff and zero-angular casts keep their existing
