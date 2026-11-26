@@ -200,6 +200,14 @@ If the bound dips below tolerance partway through, the cast can still use the
 opening portion where it stays above tolerance. The next query checks the actual
 boxes again. This protects short crossings between two separated poses.
 
+Two boxes turning together can move apart along one of their own faces while
+the gap along a fixed world axis remains small. If short steps threaten to
+exhaust the cast budget, a zero-standoff cast can follow that face. It checks
+both endpoint gaps and bounds how far the gap can bend between them. A gap
+that opens and then closes can therefore produce a later impact in the same
+sweep. When the initial distance estimate is loose, points on the actual
+boxes can also establish that they already start within the contact tolerance.
+
 For nearby built-in hyperboxes far from the world origin, the rotating
 zero-standoff cast subtracts a common origin from the box centres and motion
 pivots before evaluating the sweep. This preserves small gaps that would

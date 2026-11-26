@@ -71,6 +71,9 @@
   A loose GJK witness now needs a geometric check before it can advance a
   rotating or translating 4D box pair. This fixes false misses for very small boxes and
   overlong safe intervals when an arm returns to contact.
+  A stalled rotating cast can also follow a separating face as it turns,
+  distinguishing an opening gap from a later return. Actual point pairs can
+  recover a contact at the start of the sweep or on the returning face.
   Boxes with custom support or vertex methods keep their supplied geometry.
   A cast that still cannot decide reports `indeterminate` and its safe time.
 

@@ -97,9 +97,9 @@ describe('separating intervals for rotating hyperbox casts', () => {
       new TransformN(4, rotation, normal.clone().multiplyScalar(hubExtent + 0.2 + 3e-11)));
     const hubMotion = { trajectory: new RigidTrajectory4({ start: hub.transform,
       linearDisplacement: [0, 0, 0, 0], angularDisplacementWorld: [0, 0, 0, 0, 0, 0.001] }) };
-    for (const speed of [-0.01, 0.01]) {
+    for (const [speed, spin] of [[-0.01, 0], [0.01, 0], [-1e-5, 0.001], [0, 0.001], [1e-5, 0.001]] as const) {
       const armMotion = { trajectory: new RigidTrajectory4({ start: arm.transform,
-        linearDisplacement: normal.clone().multiplyScalar(speed), angularDisplacementWorld: [0, 0, 0, 0, 0, 0] }) };
+        linearDisplacement: normal.clone().multiplyScalar(speed), angularDisplacementWorld: [0, 0, 0, 0, 0, spin] }) };
       const hit = convexRigidCast4(hub, hubMotion, arm, armMotion, { distanceTolerance: 1e-10 });
       expect(hit.status).toBe('impact');
       expect(hit.time).toBe(0);
@@ -107,6 +107,45 @@ describe('separating intervals for rotating hyperbox casts', () => {
       expect(hit.finalQuery.distance).toBeGreaterThan(1e-10);
       expect(hit.pointA.distanceTo(hit.pointB)).toBeCloseTo(3e-11, 14);
       expect(hit.distance).toBe(hit.pointA.distanceTo(hit.pointB));
+    }
+  });
+
+  it.each([1, 4])('distinguishes opening and returning faces at scale %s', scale => {
+    const x = 2 + 2e-9, y = 0.01, tolerance = 1e-10;
+    const phase = Math.atan2(y, x), radius = Math.hypot(x, y);
+    for (const frame of [Rotor4.identity(), oblique]) {
+      const rotate = (coordinates: number[]) => frame.applyToPoint(new VecN(coordinates));
+      const plane = wedgeVectors(rotate([1, 0, 0, 0]), rotate([0, 1, 0, 0]));
+      for (const angle of [0.003, 0.02]) {
+        const box = (cx: number, cy: number) => {
+          const start = new TransformN(4, frame, rotate([cx * scale, cy * scale, 0, 0]));
+          return [new HyperboxSupportShape4([scale, scale, 0.25 * scale, 0.25 * scale], start), {
+            trajectory: new RigidTrajectory4({ start, angularDisplacementWorld: plane.clone().scale(angle),
+              linearDisplacement: rotate([0, 0, 0.1 * scale, 0.2 * scale]) })
+          }] as const;
+        };
+        const a = box(0, 0), b = box(x, y);
+        // In the common material frame, the X gap is x cos(θ) + y sin(θ) − 2.
+        // All other slabs overlap. Its maximum occurs at θ = phase.
+        for (const [left, right] of [[a, b], [b, a]] as const) {
+          const hit = convexRigidCast4(...left, ...right, { distanceTolerance: tolerance * scale, maxIterations: 96 });
+          if (angle < phase) {
+            expect(hit.status).toBe('miss');
+            expect(hit.safeTime).toBe(1);
+          } else {
+            const firstInBand = (phase + Math.acos((2 + tolerance) / radius)) / angle;
+            const firstTouch = (phase + Math.acos(2 / radius)) / angle;
+            expect(hit.status).toBe('impact');
+            expect(hit.time!).toBeGreaterThanOrEqual(firstInBand - 1e-9);
+            expect(hit.time!).toBeLessThanOrEqual(firstTouch);
+            expect(hit.safeTime).toBeLessThanOrEqual(firstTouch);
+            const theta = angle * hit.time!;
+            const actualGap = scale * (x * Math.cos(theta) + y * Math.sin(theta) - 2);
+            expect(hit.pointA.distanceTo(hit.pointB)).toBeGreaterThanOrEqual(actualGap - 1e-13 * scale);
+            expect(hit.distance).toBeLessThanOrEqual(tolerance * scale);
+          }
+        }
+      }
     }
   });
 

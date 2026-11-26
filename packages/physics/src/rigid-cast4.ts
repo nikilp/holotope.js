@@ -359,41 +359,80 @@ function castInFrame(
   let warmStart: GjkWarmStartN | undefined;
   let totalGjkIterations = 0;
   const ordinaryBoxes = isBuiltInBox(shapeA) && isBuiltInBox(shapeB);
+  const faceBounds = ordinaryBoxes ? materialFaceBounds4(resolvedA, resolvedB, relativeDisplacement.length()) : undefined;
   const band = resolved.targetDistance + resolved.distanceTolerance;
   let previousBoxGap = false;
   let previousClearance = Infinity;
+  let initialDistance = 0;
+  let extendingOpenMotion = false;
+  const gjkOptions = { ...resolved.gjkOptions, absoluteTolerance: resolved.distanceTolerance };
   let finalQuery: GjkResult | undefined;
 
   for (let iteration = 0; iteration <= resolved.maxIterations; iteration++) {
     movedA.setTime(time);
     movedB.setTime(time);
     const query = gjkDistance(movedA, movedB, {
-      ...resolved.gjkOptions,
-      absoluteTolerance: resolved.distanceTolerance,
+      ...gjkOptions,
       ...(warmStart ? { warmStart } : {})
     });
     finalQuery = query;
     totalGjkIterations += query.iterations;
+    if (iteration === 0) initialDistance = query.distance;
     const looseWitness = ordinaryBoxes && looseBoxWitness4(query, band);
-    const weakPlane = looseWitness && !coversWitnessStep4(movedA, movedB, shapeA, shapeB,
-      resolvedA, resolvedB, query, relativeDisplacement, angularClosingBound, time, resolved);
+    const initialBandPossible = time === 0 && looseWitness &&
+      query.distance - query.termination.supportGap / query.distance <= band;
+    const weakPlane = looseWitness && faceBounds && !coversWitnessStep4(movedA, movedB, shapeA, shapeB,
+      faceBounds, query, relativeDisplacement, angularClosingBound, time, resolved);
     const duplicate = query.termination.reason === 'duplicate-support' && resolved.targetDistance === 0;
-    const boxGap = duplicate || weakPlane
+    const returningAtBand = extendingOpenMotion &&
+      (query.intersects || query.distance <= band || (duplicate && query.status === 'iteration-limit'));
+    const measuredGap = duplicate || weakPlane || initialBandPossible || returningAtBand
       ? boxSeparation4(movedA, movedB, query, resolvedA, resolvedB, band) : undefined;
-    if (weakPlane && boxGap && boxGap.lower <= band) {
-      const a = movedA.boxAtCurrentPose(shapeA), b = movedB.boxAtCurrentPose(shapeB);
-      const witness = boxBandWitness4(a, b, band, boxGap.rounding);
-      trace?.push({ iteration, time, distance: query.distance, closingSpeedBound: null, advance: null,
-        separationLowerBound: boxGap.lower });
+    if (ordinaryBoxes && measuredGap && measuredGap.lower <= band && (weakPlane || initialBandPossible || returningAtBand)) {
+      const witnessHere = () => boxBandWitness4(
+        movedA.boxAtCurrentPose(shapeA), movedB.boxAtCurrentPose(shapeB), band, measuredGap.rounding);
+      let witness = witnessHere();
+      let witnessQuery = query;
+      let witnessIteration = iteration;
+      // At the tolerance boundary a rounded distance can read zero while the
+      // material points still have a positive gap. On a return, look one
+      // conservative speed step ahead for a pair that actually fits the band.
+      // If that fails, keep the original query and iteration budget.
+      if (!witness && returningAtBand && iteration < resolved.maxIterations && measuredGap.lower > 0) {
+        const step = measuredGap.lower / measuredGap.speedBound;
+        const next = time + step;
+        if (step > resolved.timeTolerance && next > time && next <= 1) {
+          movedA.setTime(next);
+          movedB.setTime(next);
+          witness = witnessHere();
+          if (witness) {
+            trace?.push({ iteration, time, distance: query.distance, closingSpeedBound: measuredGap.speedBound,
+              separationLowerBound: measuredGap.lower, advance: step });
+            time = next;
+            witnessIteration++;
+            witnessQuery = gjkDistance(movedA, movedB, { ...gjkOptions, warmStart: query.warmStart });
+            totalGjkIterations += witnessQuery.iterations;
+          } else {
+            movedA.setTime(time);
+            movedB.setTime(time);
+          }
+        }
+      }
       if (witness) {
+        trace?.push({ iteration: witnessIteration, time, distance: witnessQuery.distance, closingSpeedBound: null, advance: null });
         const initial = time === 0 && witness.interior;
         const hit = convexResult(initial ? 'initial-overlap' : 'impact', initial ? 'initial-overlap' : 'contact-band',
-          true, time, time, boxGap.axis, iteration + 1, totalGjkIterations, query, resolvedA, resolvedB, trace);
+          true, time, time, measuredGap.axis, witnessIteration + 1, totalGjkIterations, witnessQuery, resolvedA, resolvedB, trace);
         return { ...hit, distance: witness.pointA.distanceTo(witness.pointB), pointA: witness.pointA, pointB: witness.pointB };
       }
-      return convexResult('indeterminate', 'advancement-stalled', null, null, safeTime, boxGap.axis,
-        iteration + 1, totalGjkIterations, query, resolvedA, resolvedB, trace);
+      if (weakPlane) {
+        trace?.push({ iteration, time, distance: query.distance, closingSpeedBound: null, advance: null,
+          separationLowerBound: measuredGap.lower });
+        return convexResult('indeterminate', 'advancement-stalled', null, null, safeTime, measuredGap.axis,
+          iteration + 1, totalGjkIterations, query, resolvedA, resolvedB, trace);
+      }
     }
+    const boxGap = duplicate || weakPlane ? measuredGap : undefined;
     if (query.status === 'iteration-limit' && !(boxGap && boxGap.lower > resolved.distanceTolerance)) {
       trace?.push({
         iteration,
@@ -486,7 +525,36 @@ function castInFrame(
       : undefined;
     previousBoxGap = boxGap !== undefined;
     previousClearance = clearance;
-    const advance = interval?.step ?? speedStep;
+    let advance = interval?.step ?? speedStep;
+    // If the gap has opened and the current pace would exhaust the cast
+    // budget, try a plane that turns with the box. The distance trend only
+    // selects trials. A curvature bound decides every accepted interval.
+    if (faceBounds && ordinaryBoxes && resolved.targetDistance === 0 && iteration >= 4 &&
+        advance * Math.max(1, resolved.maxIterations - iteration) < 1 - time && query.status === 'separated' &&
+        (extendingOpenMotion || query.distance >= initialDistance ||
+          (iteration >= resolved.maxIterations / 2 && query.distance >= initialDistance / 2))) {
+      movedA.setTime(time);
+      movedB.setTime(time);
+      const start = [movedA.boxAtCurrentPose(shapeA), movedB.boxAtCurrentPose(shapeB)] as const;
+      // A failed long trial says nothing about its prefix. Shorten the
+      // horizon and test the same material face at both ends of each trial.
+      let step = 1 - time;
+      for (let trial = 0; trial < 12 && step > advance; trial++, step *= 0.25) {
+        movedA.setTime(time + step);
+        movedB.setTime(time + step);
+        const end = [movedA.boxAtCurrentPose(shapeA), movedB.boxAtCurrentPose(shapeB)] as const;
+        if (boxFacesSeparateInterval4(start, end, faceBounds, step, band)) {
+          if (step === 1 - time) {
+            trace?.push({ iteration, time, distance: query.distance, closingSpeedBound, advance: step });
+            return convexResult('miss', 'past-horizon', false, null, 1, normal,
+              iteration + 1, totalGjkIterations, query, resolvedA, resolvedB, trace);
+          }
+          advance = step;
+          extendingOpenMotion = true;
+          break;
+        }
+      }
+    }
     trace?.push({
       iteration,
       time,
@@ -494,7 +562,7 @@ function castInFrame(
       closingSpeedBound,
       advance,
       ...(boxGap ? { separationLowerBound: boxGap.lower } : {}),
-      ...(interval ? { intervalSeparationLowerBound: interval.lower } : {})
+      ...(interval && interval.step === advance ? { intervalSeparationLowerBound: interval.lower } : {})
     });
     if (!Number.isFinite(advance) || advance <= resolved.timeTolerance) {
       return convexResult(
@@ -698,13 +766,28 @@ export function supportShapeHyperplaneRigidCast4(
   );
 }
 
+function materialFaceBounds4(
+  motionA: ResolvedRigidCastMotion4, motionB: ResolvedRigidCastMotion4, relativeSpeed: number
+) {
+  const radius = motionA.geometricRadius + motionB.geometricRadius;
+  const speed = relativeSpeed + motionA.angularSpeedBound * motionA.geometricRadius +
+    motionB.angularSpeedBound * motionB.geometricRadius;
+  const spin = Math.max(motionA.angularSpeedBound, motionB.angularSpeedBound);
+  const acceleration = motionA.geometricRadius * motionA.angularSpeedBound ** 2 +
+    motionB.geometricRadius * motionB.angularSpeedBound ** 2;
+  const poseRounding = 64 * Number.EPSILON * Math.max(1, radius + speed +
+    motionA.trajectory.start.position.length() + motionB.trajectory.start.position.length() +
+    motionA.trajectory.linearDisplacement.length() + motionB.trajectory.linearDisplacement.length());
+  return { radius, speed, spin, acceleration, poseRounding };
+}
+
 // Preserve an existing proposed step when a material face demonstrates
 // separation over the entire interval. Restore both detached sampled poses
 // before continuing the original cast.
 function coversWitnessStep4(
   a: RigidTrajectorySupportShape4, b: RigidTrajectorySupportShape4,
   boxA: HyperboxSupportShape4, boxB: HyperboxSupportShape4,
-  motionA: ResolvedRigidCastMotion4, motionB: ResolvedRigidCastMotion4,
+  bounds: ReturnType<typeof materialFaceBounds4>,
   query: GjkResult, relative: VecN, angular: number, time: number,
   options: ResolvedRigidCastOptions4
 ): boolean {
@@ -713,14 +796,7 @@ function coversWitnessStep4(
   const horizonMiss = step > 1 - time + options.timeTolerance;
   const dt = Math.min(1 - time, step);
   const target = options.targetDistance + (horizonMiss ? options.distanceTolerance : 0);
-  const radius = motionA.geometricRadius + motionB.geometricRadius;
-  const speed = relative.length() + angular;
-  const spin = Math.max(motionA.angularSpeedBound, motionB.angularSpeedBound);
-  const acceleration = motionA.geometricRadius * motionA.angularSpeedBound ** 2 +
-    motionB.geometricRadius * motionB.angularSpeedBound ** 2;
-  const poseRounding = 64 * Number.EPSILON * Math.max(1, radius + speed +
-    motionA.trajectory.start.position.length() + motionB.trajectory.start.position.length() +
-    motionA.trajectory.linearDisplacement.length() + motionB.trajectory.linearDisplacement.length());
+  const { speed, poseRounding } = bounds;
   // The GJK residual gives a lower bound along its simplex direction.
   // If even the worst material travel leaves clearance, no extra pose
   // evaluations are necessary.
@@ -732,7 +808,7 @@ function coversWitnessStep4(
   const end = [a.boxAtCurrentPose(boxA), b.boxAtCurrentPose(boxB)] as const;
   a.setTime(time);
   b.setTime(time);
-  return boxFacesSeparateInterval4(start, end, { radius, speed, spin, acceleration, poseRounding }, dt, target);
+  return boxFacesSeparateInterval4(start, end, bounds, dt, target);
 }
 
 interface BoxSeparation4 {

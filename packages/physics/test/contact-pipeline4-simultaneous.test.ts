@@ -112,6 +112,43 @@ describe('same-time continuous impacts', () => {
     expect(refused.events[0]!.solve.response.totalNormalImpulse).toBe(0);
   });
 
+  it('responds to a returning arm after a fourth arm changes the hub motion', () => {
+    const rotation = Rotor4.fromPlanes([
+      { i: 0, j: 2, angle: -0.62 }, { i: 1, j: 3, angle: 0.29 }, { i: 0, j: 3, angle: 0.37 }
+    ]);
+    const axis = (i: number) => rotation.applyToPoint(VecN.basis(4, i));
+    const motion = { rotation, inertiaDiagonal: Array(6).fill(1),
+      linearVelocity: rotation.applyToPoint(new VecN([0, 0, 0.18, -0.23])) };
+    const hub = new RigidBody4({ ...motion, mass: 2 });
+    const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(hub);
+    const pipeline = new ContactPipeline4({ solverOptions: { iterations: 32, baumgarte: 0, penetrationSlop: 0.005 } });
+    pipeline.addCollider(new HyperboxCollider4({ id: 'hub', participant: hub,
+      halfExtents: Array(4).fill(0.1), collisionGroup: 2, collisionMask: 1, material }));
+    for (const [id, i, offset] of [['x+', 0, 1], ['x-', 0, -1], ['z+', 2, 1], ['z-', 2, -1.000001]] as const) {
+      const arm = new RigidBody4({ ...motion, mass: 1, position: axis(i).multiplyScalar(offset) });
+      arm.setAngularVelocityWorld(wedgeVectors(axis(i), axis(i + 1)).scale(Math.PI));
+      world.addBody(arm);
+      const extents = Array(4).fill(0.2);
+      extents[i + 1] = 1.5;
+      pipeline.addCollider(new HyperboxCollider4({ id, participant: arm, halfExtents: extents,
+        collisionGroup: 1, collisionMask: 2, material }));
+    }
+    const step = pipeline.stepWorldContinuous(world, 1, 1, {
+      poseIntervalsPerSubstep: 128, remainderPolicy: 'stop', remainderCheckEvaluations: 128,
+      maxEventsPerSubstep: 8, contactBridgeGap: 1e-8, castOptions: { maxIterations: 96, distanceTolerance: 1e-10 }
+    }).substeps[0]!;
+    expect(step.events.slice(0, 5).map(e => e.pairId)).toEqual(
+      ['x+', 'x-', 'z+', 'z-', 'x-'].map(id => contactPairId4('hub', id)));
+    const [first, opposite, third, late, returning] = step.events;
+    expect(opposite!.solve).toBe(first!.solve);
+    expect(third!.solve).toBe(first!.solve);
+    expect(late!.time).toBeGreaterThan(first!.time);
+    expect(returning!.time).toBeGreaterThan(late!.time);
+    expect(step.events.every(e => e.solve.pairs.some(p => p.id === e.pairId && p.responded))).toBe(true);
+    expect(step.indeterminatePairIds).toEqual([]);
+    expect(step.unconsumedEventPairIds).toEqual([]);
+  });
+
   it.each([false, true])('carries both pressing arms through a full second (oblique = %s)', oblique => {
     const step = spinningArms(oblique, { poseIntervalsPerSubstep: 128, remainderCheckEvaluations: 128 });
     expect(step.status).toBe('complete');
