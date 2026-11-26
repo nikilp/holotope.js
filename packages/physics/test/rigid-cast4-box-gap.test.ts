@@ -37,6 +37,30 @@ function sweep(
 }
 
 describe('separating intervals for rotating hyperbox casts', () => {
+  it('preserves custom box supports and their inferred pivot radius far from the origin', () => {
+    function run(x: number) {
+      const pose = (at: number) => new TransformN(4, Rotor4.identity(), new VecN([at, 0, 0, 0]));
+      const makeBox = (at: number, halfWidth: number) =>
+        new HyperboxSupportShape4([halfWidth, 0.5, 0.5, 0.5], pose(at));
+      const actual = makeBox(x, 2);
+      const a = makeBox(x, 0.25);
+      a.support = actual.support.bind(actual);
+      a.resolveFeature = actual.resolveFeature.bind(actual);
+      a.enumerateVertices = actual.enumerateVertices.bind(actual);
+      const b = makeBox(x + 1.5, 0.25);
+      const motion = (box: HyperboxSupportShape4, spin: number) => ({
+        trajectory: new RigidTrajectory4({ start: box.transform, linearDisplacement: [0, 0, 0, 0],
+          angularDisplacementWorld: [0, 0, 0, 0, 0, spin] })
+      });
+      return { radius: supportShapeBoundingRadius4(a),
+        status: convexRigidCast4(a, motion(a, 0.1), b, motion(b, 0)).status };
+    }
+    const near = run(0);
+    expect(near.status).toBe('initial-overlap');
+    expect(near.radius).toBeCloseTo(Math.sqrt(4.75), 14);
+    expect(run(1e6)).toEqual(near);
+  });
+
   it.each([-1e6, 1e6])('distinguishes a short crossing from a miss at offset %s', shift => {
     const result = sweep(-0.015, undefined, undefined, {}, { shift });
     expect(result.status).toBe('impact');

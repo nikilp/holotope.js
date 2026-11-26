@@ -86,6 +86,14 @@ export class HyperboxSupportShape4 implements SupportShapeN {
   }
 }
 
+// Rebuilding a box from its extents and pose must preserve its support map.
+// A plain instance can also provide custom geometry through its own members.
+const boxGeometryMembers = ['center', 'worldAxes', 'support', 'resolveFeature', 'enumerateVertices', 'polytopeTopology'];
+export function isBuiltInBox(shape: SupportShapeN): shape is HyperboxSupportShape4 {
+  return Object.getPrototypeOf(shape) === HyperboxSupportShape4.prototype &&
+    !boxGeometryMembers.some(member => Object.hasOwn(shape, member));
+}
+
 function assertDirection4(direction: VecN): void {
   if (
     direction.dim !== 4 ||

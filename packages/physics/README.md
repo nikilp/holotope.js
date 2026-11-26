@@ -783,6 +783,12 @@ Positive impacts are resolved in time order. When several casts report the
 same earliest positive fraction, the pipeline advances once and solves their
 contacts together. Each pair gets an event in stable pair-ID order. Those
 events share one `solve` result, so count its total impulse once.
+Rotating boxes pressing a shared dynamic body can also share a response
+when both pairs qualify for the zero-standoff contact bridge at the earliest
+pose. The pipeline checks for roundoff-scale differences in time and travel.
+For centered boxes it can also verify that the two physical crossings lie in
+the same narrow interval on their frozen paths. Read `event.remainingFraction` for the fraction advanced and
+`event.cast.time` for the individual cast. The event budget counts every pair.
 For sustained contacts, set `poseIntervalsPerSubstep` to sweep and solve at
 regular intervals within the force update. Each interval searches the whole
 scene for arriving pairs. A value of 4 adds three boundaries per substep.

@@ -207,7 +207,8 @@ otherwise be rounded away while constructing world-space supports. Returned
 witness points are in world coordinates. At very large coordinates, rounding
 those points can make their apparent separation differ from the distance
 computed in the local frame. Positions already rounded on input retain that
-uncertainty.
+uncertainty. Boxes with custom support or vertex methods keep their supplied
+geometry in the original coordinate frame.
 
 With `recordTrace`, `separationLowerBound` records the gap used at a stalled
 query and `intervalSeparationLowerBound` records the bound on a longer step
@@ -300,8 +301,38 @@ events. The scan includes positive impact times below the pipeline's
 can move a significant distance in either. At the earliest positive cast
 fraction, all pairs reporting exactly that fraction enter one contact solve.
 Each pair gets a separate event in stable pair-ID order. The events share
-the same `solve` object and its aggregate impulse. Different reported
-fractions stay in time order, even within `timeTolerance`. An unconsumed
+the same `solve` object and its aggregate impulse.
+
+Two rotating box pairs pressing the same dynamic body can produce slightly
+different cast times for one contact under a change of world orientation.
+Each pair must qualify for the zero-standoff contact bridge at the earlier
+frozen pose using its own clamped gap witnesses, with a rounding allowance
+for the original pivot and its planned motion. Both must fit the bridge cap
+in relative surface travel between their reported times. With at most eight
+machine epsilons of time difference per force substep and at most
+`64 * Number.EPSILON` times each pair's summed pivot radii in relative travel,
+the pipeline can share the response directly.
+
+Centered boxes can also report different entry times within the same distance
+band. For nearby reports the pipeline can check both free paths for a physical
+crossing in one narrow interval. A moving separating face must keep each pair
+apart up to the lower endpoint. The bound accounts for the face turning and
+for changes of supporting vertex. At the upper endpoint, a vertex of one box
+must lie strictly inside the other by more than the rounding allowance.
+Across that entire interval, relative travel in each pair must fit the
+smaller of the bridge cap and `1024 * Number.EPSILON` times its summed pivot
+radii. A grazing touch or edge crossing without this evidence keeps its
+cast order. The solver still responds at the earlier measured bridge pose.
+Within the distance tolerance, independent cast-entry order can differ from
+the order of exact physical contact.
+
+Every added pair must share a dynamic body
+with an original earliest pair. A refused intervening event ends the group.
+The group reserves one budget slot per pair before advancing. Each event's
+`remainingFraction` identifies the common response pose and `cast.time`
+preserves the fraction independently reported by its own cast.
+
+Other distinct impacts stay in time order, even within `timeTolerance`. An unconsumed
 event within `timeTolerance` seconds of a scan's start also lists that pair in
 `indeterminatePairIds`. The search continues for other events within the
 usual event budget. Each remaining interval gets one frozen pose plan per dynamic or
@@ -483,6 +514,9 @@ If the budget runs out at the start, the prefix can be zero even for safe
 motion. A later safe endpoint cannot bridge an unresolved part of the path.
 Earlier impact responses stand. Any impact beyond the stop stays unprocessed.
 An exhausted event budget also stops the substep.
+Other causes of a `partial` result, including an indeterminate cast, can
+still leave zero remaining pose time. Inspect the substep's pair lists to
+see what the step established.
 
 Read `result.remainingPoseDt` for the total unadvanced pose time in seconds,
 including substeps that never started. Each started substep integrates gravity,
@@ -498,7 +532,7 @@ Return a larger integer to extend that budget or return nothing to stop.
 Each substep can extend its pose-evaluation budget once and its event budget
 once. The new evaluation ceiling counts samples already taken. The check
 retains its original depth allowance. Each pending pair uses one event slot.
-If a group at the same cast fraction exceeds the remaining budget, the
+If a group sharing one response pose exceeds the remaining budget, the
 callback receives every pair ID in that group before any pose advances to it.
 Grant enough slots for the entire group to resume at its cast time.
 

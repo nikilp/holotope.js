@@ -14,7 +14,7 @@ import type { ContactMaterial4 } from './contact-material4.js';
 import { HyperboxCollider4 } from './hyperbox-contact-pipeline4.js';
 import type { HyperboxContactOptions4, HyperboxContactPatch4 } from './hyperbox-contact4.js';
 import { HyperplaneColliderN } from './hyperplane-collider.js';
-import { HyperboxSupportShape4 } from './hyperbox4.js';
+import { HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
 import {
   convexLinearCastN,
   supportShapeHyperplaneLinearCastN,
@@ -23,7 +23,7 @@ import {
   type HyperplaneLinearCastOptionsN,
   type HyperplaneLinearCastResultN
 } from './linear-cast.js';
-import { gjkDistance } from './gjk.js';
+import { boxBridgeGap4, geometryRoundingEnvelope4, shareBoxCrossing4 } from './box-impact4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
 import {
   convexRigidCast4,
@@ -502,7 +502,7 @@ export interface ContactPipelineContinuousOptions4 {
    * entire substep. Default 1.
    */
   readonly poseIntervalsPerSubstep?: number;
-  /** Maximum impact-pair records per substep. Exact-time ties must fit together. Default 8. */
+  /** Maximum impact-pair records per substep. All pairs sharing a response must fit together. Default 8. */
   readonly maxEventsPerSubstep?: number;
   /**
    * An unconsumed event within this many seconds of the scan start is also
@@ -582,10 +582,11 @@ export interface ContactPipelineContinuousEvent4 {
   readonly pairId: string;
   /** Time from the beginning of this substep. */
   readonly time: number;
-  /** Cast fraction of the remaining pose interval immediately before this event. */
+  /** Fraction of the remaining trajectory actually advanced to the shared response pose. */
   readonly remainingFraction: number;
+  /** Original pair query, including the time it independently entered the contact band. */
   readonly cast: ContactPipelineContinuousCast4;
-  /** Events from the same impact scan at exactly the same fraction share one solve result. */
+  /** Events resolved at the same pose share one solve result. */
   readonly solve: ContactPipelineResult4;
 }
 
@@ -1076,7 +1077,8 @@ export class ContactPipeline4 {
           resolved,
           posePlans,
           poseSolve,
-          eventsAtPose
+          eventsAtPose,
+          requestedDt
         );
         sweptBroadphase.push(scan.broadphase);
         castPairs += scan.castPairs;
@@ -1095,7 +1097,7 @@ export class ContactPipeline4 {
             break;
           }
         }
-        const fraction = scan.impacts[0]?.cast.time ?? 1;
+        const fraction = scan.impactFraction;
         let observedFraction = 0;
         const canExtendCheck = onBudgetStop && checkBudget === resolved.remainderCheckEvaluations;
         const advanceFraction = this.checkedAdvanceFraction(
@@ -1215,7 +1217,8 @@ export class ContactPipeline4 {
     options: ResolvedContinuousOptions4,
     posePlans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
     poseSolve: ContactPipelineResult4,
-    eventsAtPose: readonly ContinuousImpact4[]
+    eventsAtPose: readonly ContinuousImpact4[],
+    substepDt: number
   ): ContinuousImpactScan4 {
     const active = Array.from(this.colliders.values())
       .filter((collider) => collider.enabled)
@@ -1224,6 +1227,11 @@ export class ContactPipeline4 {
     const hyperplanes = active.filter(isHyperplaneContactCollider);
     const targetDistance = options.castOptions.targetDistance ?? 0;
     const distanceTolerance = options.castOptions.distanceTolerance ?? DEFAULT_CONTINUOUS_DISTANCE_TOLERANCE;
+    const bridgeCap = Math.min(distanceTolerance, options.contactBridgeGap);
+    const clockWindow = Math.min(1, 8 * Number.EPSILON * (substepDt / remainingDt));
+    // The wider search only nominates hits for a geometric crossing check.
+    const fractionWindow = targetDistance === 0 && bridgeCap > 0
+      ? Math.max(clockWindow, Math.sqrt(Number.EPSILON)) : 0;
     const padding = Math.max(this.broadphasePadding, targetDistance + distanceTolerance);
     const proxies: BroadphaseProxyN<CompactContactCollider4>[] = compact.map(
       (collider) => ({
@@ -1372,16 +1380,21 @@ export class ContactPipeline4 {
           }
         }
         if (cast.status !== 'impact' || cast.time === null || cast.time <= 0) continue;
-        // A small time difference can represent a large travel distance.
-        // Only identical fractions on this common free trajectory form a tie.
         if (cast.time < earliest) {
+          if (earliest - cast.time > fractionWindow) impacts.length = 0;
           earliest = cast.time;
-          impacts.length = 0;
         }
-        if (cast.time === earliest) impacts.push({ pairId, colliderA, colliderB, cast });
+        if (cast.time - earliest <= fractionWindow) impacts.push({ pairId, colliderA, colliderB, cast });
+    }
+    const first = impacts.filter(impact => impact.cast.time === earliest);
+    if (first.length < impacts.length) {
+      const later = impacts.filter(impact => impact.cast.time! > earliest &&
+        impact.cast.time! - earliest <= fractionWindow);
+      this.collectSharedBoxImpacts(first, later, earliest, posePlans, bridgeCap, clockWindow);
     }
     return {
-      impacts: impacts.sort((a, b) => compareIds(a.pairId, b.pairId)),
+      impactFraction: impacts.length ? earliest : 1,
+      impacts: first.sort((a, b) => compareIds(a.pairId, b.pairId)),
       inBandRotatingPairs,
       castPairs,
       broadphase,
@@ -1389,6 +1402,76 @@ export class ContactPipeline4 {
       kinematicFallbackPairIds: Array.from(kinematicFallbackPairIds),
       indeterminatePairIds: Array.from(indeterminatePairIds)
     };
+  }
+
+  /** A later hit needs an original earliest partner and its own bridge at the response pose. */
+  private collectSharedBoxImpacts(
+    first: ContinuousImpact4[], later: ContinuousImpact4[], time: number,
+    plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>, cap: number, clockWindow: number
+  ): void {
+    if (later.length === 0 || cap <= 0) return;
+    const anchors = first.slice();
+    const sweeps = new Map<ContinuousImpact4, BoxImpactSweep4 | null>();
+    const sweep = (impact: ContinuousImpact4): BoxImpactSweep4 | null => {
+      if (sweeps.has(impact)) return sweeps.get(impact)!;
+      const { colliderA: a, colliderB: b, cast } = impact;
+      let result: BoxImpactSweep4 | null = null;
+      if (cast.kind === 'rigid-convex' && cast.reason === 'contact-band' &&
+          a instanceof HyperboxCollider4 && b instanceof HyperboxCollider4 &&
+          isBuiltInBox(a.shape) && isBuiltInBox(b.shape)) {
+        const at = (t: number): [HyperboxSupportShape4, HyperboxSupportShape4] =>
+          [hyperboxShapeAt4(a, plans, t), hyperboxShapeAt4(b, plans, t)];
+        const start = at(time);
+        const stepA = colliderPlannedDisplacement4(a, plans), stepB = colliderPlannedDisplacement4(b, plans);
+        const travelA = cast.angularSpeedBoundA * cast.boundingRadiusA;
+        const travelB = cast.angularSpeedBoundB * cast.boundingRadiusB;
+        const radius = cast.boundingRadiusA + cast.boundingRadiusB;
+        const pivotScale = (c: HyperboxCollider4) => ownsColliderPose(c.participant)
+          ? plans.get(c.participant)!.trajectory.start.position.length() : c.shape.center.length();
+        // The evaluated centres alone can hide cancellation between a large
+        // starting pivot and its displacement into the contact pose.
+        const poseRounding = 64 * Number.EPSILON * (pivotScale(a) + pivotScale(b) +
+          stepA.length() + stepB.length() + radius + travelA + travelB);
+        const gap = boxBridgeGap4(...start, this.hyperboxContactOptions);
+        if (gap !== undefined && gap + poseRounding <= cap) {
+          result = {
+            at, start, radius, poseRounding,
+            speed: stepA.distanceTo(stepB) + travelA + travelB,
+            spin: Math.max(cast.angularSpeedBoundA, cast.angularSpeedBoundB),
+            acceleration: travelA * cast.angularSpeedBoundA + travelB * cast.angularSpeedBoundB,
+            centered: a.localTransform.position.lengthSq() === 0 && b.localTransform.position.lengthSq() === 0
+          };
+        }
+      }
+      sweeps.set(impact, result);
+      return result;
+    };
+    later.sort((a, b) => a.cast.time! - b.cast.time!);
+    // Never chain approximate ties or advance past an intervening event.
+    // Each equal-time batch is admitted in full before taking the next one.
+    for (let start = 0; start < later.length;) {
+      let end = start + 1;
+      const nextTime = later[start]!.cast.time!;
+      while (end < later.length && later[end]!.cast.time === nextTime) end++;
+      const batch = later.slice(start, end);
+      const interval = nextTime - time;
+      for (const hit of batch) {
+        const sharesBody = (anchor: ContinuousImpact4) =>
+          [hit.colliderA.participant, hit.colliderB.participant].some(body =>
+            body instanceof RigidBody4 && (body === anchor.colliderA.participant || body === anchor.colliderB.participant));
+        const joins = anchors.some(anchor => {
+          if (!sharesBody(anchor)) return false;
+          const a = sweep(anchor), b = sweep(hit);
+          if (!a || !b || interval * Math.max(a.speed, b.speed) > cap) return false;
+          if (interval <= clockWindow && [a, b].every(pair =>
+            interval * pair.speed <= 64 * Number.EPSILON * pair.radius)) return true;
+          return shareBoxCrossing4(a, b, time, cap);
+        });
+        if (!joins) return;
+      }
+      for (const hit of batch) first.push(hit);
+      start = end;
+    }
   }
 
   /**
@@ -1422,14 +1505,9 @@ export class ContactPipeline4 {
     let contactTolerance: number;
     let gapUpperBound: number;
     if (colliderA instanceof HyperboxCollider4 && colliderB instanceof HyperboxCollider4) {
-      const sat = hyperboxSat4(colliderA.shape, colliderB.shape, this.hyperboxContactOptions);
-      if (sat.status !== 'separated') return null;
-      const gjk = gjkDistance(colliderA.shape, colliderB.shape);
-      if (gjk.status === 'iteration-limit') return null;
-      const witnessA = clampIntoHyperbox4(colliderA.shape, gjk.closestPointA);
-      const witnessB = clampIntoHyperbox4(colliderB.shape, gjk.closestPointB);
-      gapUpperBound = witnessA.distanceTo(witnessB) +
-        geometryRoundingEnvelope4(colliderA.shape, colliderB.shape);
+      const gap = boxBridgeGap4(colliderA.shape, colliderB.shape, this.hyperboxContactOptions);
+      if (gap === undefined) return null;
+      gapUpperBound = gap;
       // A different, nearly tied SAT axis can measure a slightly wider gap
       // when the contact tolerance changes. Both projections are bounded by
       // the distance between these witnesses, including its rounding margin.
@@ -1633,6 +1711,19 @@ interface ResolvedContinuousOptions4 {
   readonly remainderCheckEvaluations: number;
 }
 
+/** Internal frozen geometry and motion bounds supplied by the impact scheduler. */
+export interface BoxImpactSweep4 {
+  readonly start: readonly [HyperboxSupportShape4, HyperboxSupportShape4];
+  readonly at: (fraction: number) => BoxImpactSweep4['start'];
+  readonly radius: number;
+  /** Bounds on relative material-point speed and acceleration per cast fraction. */
+  readonly speed: number;
+  readonly acceleration: number;
+  readonly spin: number;
+  readonly poseRounding: number;
+  readonly centered: boolean;
+}
+
 interface ContinuousImpact4 {
   readonly pairId: string;
   readonly colliderA: ContactCollider4;
@@ -1665,6 +1756,7 @@ interface BridgedEvent4 {
 }
 
 interface ContinuousImpactScan4 {
+  readonly impactFraction: number;
   readonly impacts: readonly ContinuousImpact4[];
   readonly inBandRotatingPairs: readonly InBandPair4[];
   readonly castPairs: number;
@@ -1685,39 +1777,6 @@ function isHyperboxRoutePair4(colliderA: ContactCollider4, colliderB: ContactCol
 function hyperboxPlaneDistance4(box: HyperboxSupportShape4, plane: HyperplaneColliderN): number {
   const support = box.support(plane.normal.clone().multiplyScalar(-1));
   return plane.normal.dot(support.point) - plane.offset;
-}
-
-/**
- * Declared absolute rounding envelope for one evaluation of SAT, a support
- * distance, or a box clamp in R4: 64 machine epsilons times the coordinate
- * magnitude involved (each box's centre norm plus its summed half extents; a
- * plane's offset). These evaluations are short sums of products of unit
- * vectors with coordinates of that magnitude, whose rounding error is a small
- * multiple of epsilon times it; 64 leaves a wide margin. Away from the
- * origin it grows: at 1e6 world units it exceeds the default 1e-8 bridge
- * cap, so such a contact is never bridged.
- */
-function geometryRoundingEnvelope4(
-  shapeA: HyperboxSupportShape4,
-  shapeB: HyperboxSupportShape4 | HyperplaneColliderN
-): number {
-  const magnitude = (shape: HyperboxSupportShape4 | HyperplaneColliderN): number => {
-    if (shape instanceof HyperplaneColliderN) return Math.abs(shape.offset);
-    let extents = 0;
-    for (const extent of shape.halfExtents) extents += extent;
-    return shape.transform.position.length() + extents;
-  };
-  return 64 * Number.EPSILON * Math.max(1, magnitude(shapeA) + magnitude(shapeB));
-}
-
-/** The closest point of a box to `point`: clamped in the box's own frame. */
-function clampIntoHyperbox4(shape: HyperboxSupportShape4, point: VecN): VecN {
-  const local = shape.transform.inverse().applyToPoint(point);
-  for (let axis = 0; axis < 4; axis++) {
-    const extent = shape.halfExtents[axis]!;
-    local.data[axis] = Math.min(extent, Math.max(-extent, local.data[axis]!));
-  }
-  return shape.transform.applyToPoint(local);
 }
 
 /** A fresh box shape at normalized plan time `time`, as sync would pose it. */

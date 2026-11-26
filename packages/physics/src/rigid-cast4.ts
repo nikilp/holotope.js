@@ -21,7 +21,7 @@ import {
   type LinearCastStatusN
 } from './linear-cast.js';
 import { angularVelocityOperatorNorm4 } from './orientation-coordinates4.js';
-import { HyperboxSupportShape4 } from './hyperbox4.js';
+import { HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
 import { RigidTrajectory4 } from './rigid-trajectory4.js';
 import {
@@ -256,10 +256,6 @@ export function convexRigidCast4(
     }
   }
   return castInFrame(shapeA, motionA, shapeB, motionB, options);
-}
-
-function isBuiltInBox(shape: SupportShapeN): shape is HyperboxSupportShape4 {
-  return shape.constructor === HyperboxSupportShape4;
 }
 
 // On each shifted axis all inputs have the same sign and lie within a

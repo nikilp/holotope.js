@@ -17,35 +17,52 @@ const material = { friction: 0, restitution: 0 };
 const leftId = contactPairId4('hub', 'left');
 const rightId = contactPairId4('hub', 'right');
 
-function spinningArms(oblique: boolean, options: ContactPipelineContinuousOptions4 = {}, rightOffset = 0) {
-  const rotation = Rotor4.fromPlanes(oblique ? [{ i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }] : []);
+function spinningArms(
+  oblique: boolean | Rotor4, options: ContactPipelineContinuousOptions4 = {}, rightOffset = 0,
+  { separateHubs = false, scale = 1 } = {}
+) {
+  const rotation = oblique instanceof Rotor4 ? oblique :
+    Rotor4.fromPlanes(oblique ? [{ i: 0, j: 3, angle: 0.53 }, { i: 1, j: 2, angle: -0.41 }] : []);
   const basis = rotation.toMatrix();
   const motion = {
-    rotation, inertiaDiagonal: [1, 1, 1, 1, 1, 1],
-    linearVelocity: basis.applyTo(new VecN([0, 0, 0.18, -0.23]))
+    rotation, inertiaDiagonal: Array(6).fill(scale ** 2),
+    linearVelocity: basis.applyTo(new VecN([0, 0, 0.18 * scale, -0.23 * scale]))
   };
   const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
-  const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0 } });
+  const pipeline = new ContactPipeline4({ solverOptions: { iterations: 16, baumgarte: 0, penetrationSlop: 0.005 * scale } });
   const spin = wedgeVectors(basis.applyTo(VecN.basis(4, 0)), basis.applyTo(VecN.basis(4, 1))).scale(Math.PI);
   const hub = new RigidBody4({ ...motion, mass: 2 });
   world.addBody(hub);
   pipeline.addCollider(new HyperboxCollider4({
-    id: 'hub', participant: hub, halfExtents: [0.1, 0.1, 0.1, 0.1],
+    id: 'hub', participant: hub, halfExtents: Array(4).fill(0.1 * scale),
     collisionGroup: 2, collisionMask: 1, material
   }));
+  if (separateHubs) {
+    const secondHub = new RigidBody4({ ...motion, mass: 2 });
+    world.addBody(secondHub);
+    pipeline.addCollider(new HyperboxCollider4({
+      id: 'second-hub', participant: secondHub, halfExtents: Array(4).fill(0.1 * scale),
+      collisionGroup: 8, collisionMask: 4, material
+    }));
+  }
   for (const [id, x] of [['right', -1 - rightOffset], ['left', 1]] as const) {
-    const arm = new RigidBody4({ ...motion, mass: 1, position: basis.applyTo(new VecN([x, 0, 0, 0])) });
+    const arm = new RigidBody4({ ...motion, mass: 1, position: basis.applyTo(new VecN([x * scale, 0, 0, 0])) });
     arm.setAngularVelocityWorld(spin);
     world.addBody(arm);
     pipeline.addCollider(new HyperboxCollider4({
-      id, participant: arm, halfExtents: [0.2, 1.5, 0.2, 0.2],
-      collisionGroup: 1, collisionMask: 2, material
+      id, participant: arm, halfExtents: [0.2, 1.5, 0.2, 0.2].map(v => v * scale),
+      collisionGroup: separateHubs && id === 'right' ? 4 : 1,
+      collisionMask: separateHubs && id === 'right' ? 8 : 2, material
     }));
   }
-  return pipeline.stepWorldContinuous(world, 1, 1, {
-    castOptions: { maxIterations: 96, distanceTolerance: 1e-10 },
+  const step = pipeline.stepWorldContinuous(world, 1, 1, {
+    castOptions: { maxIterations: 96, distanceTolerance: 1e-10 * scale },
     remainderPolicy: 'stop', remainderCheckEvaluations: 1, ...options
   }).substeps[0]!;
+  const inverse = basis.transpose();
+  return { ...step, bodies: world.bodies.map(body => ({
+    position: inverse.applyTo(body.position), velocity: inverse.applyTo(body.linearVelocity)
+  })) };
 }
 
 // An R4 ball reaching perpendicular X and W walls has independent normal
@@ -100,6 +117,12 @@ describe('same-time continuous impacts', () => {
     expect(step.status).toBe('complete');
     expect(step.advancedDt).toBe(1);
     expect(step.remainingDt).toBe(0);
+    const [left, right] = step.events;
+    expect(left!.solve).toBe(right!.solve);
+    expect(left!.time).toBe(right!.time);
+    expect(left!.remainingFraction).toBe(Math.min(left!.cast.time!, right!.cast.time!));
+    expect(right!.remainingFraction).toBe(left!.remainingFraction);
+    if (oblique) expect(left!.cast.time).not.toBe(right!.cast.time);
     for (const id of [leftId, rightId]) {
       const hit = step.events.find(event => event.pairId === id)!;
       expect(hit.time).toBeCloseTo(0.39388932781, 8);
@@ -107,6 +130,91 @@ describe('same-time continuous impacts', () => {
       const impulse = hit.solve.response.points.filter(point => pair.constraintIds.includes(point.id))
         .reduce((sum, point) => sum + point.accumulatedImpulse, 0);
       expect(impulse).toBeGreaterThan(1);
+    }
+  });
+
+  it('charges both rounded arm contacts before solving and preserves a staggered crossing', () => {
+    const options = { poseIntervalsPerSubstep: 128, remainderCheckEvaluations: 128 };
+    const limited = spinningArms(true, { ...options, maxEventsPerSubstep: 1 });
+    expect(limited.status).toBe('event-limit');
+    expect(limited.events).toHaveLength(0);
+    expect(limited.advancedDt).toBe(50 / 128);
+    const stops: string[][] = [];
+    const resumed = spinningArms(true, { ...options, maxEventsPerSubstep: 1, onBudgetStop(stop) {
+      if (stop.reason === 'event-limit') { stops.push([...stop.pairIds]); return 2; }
+    } });
+    expect(stops).toEqual([[leftId, rightId]]);
+    expect(resumed.status).toBe('complete');
+    expect(resumed.events[0]!.solve).toBe(resumed.events[1]!.solve);
+    const staggered = spinningArms(true, options, 1e-6);
+    expect(staggered.events[0]!.time).toBeLessThan(staggered.events[1]!.time);
+    expect(staggered.events[0]!.solve).not.toBe(staggered.events[1]!.solve);
+  });
+
+  it('advances to the earliest cast even when the other pair sorts first', () => {
+    const frame = Rotor4.fromPlanes([
+      { i: 0, j: 3, angle: 0.17249908857047558 }, { i: 0, j: 2, angle: -0.48246128344908357 },
+      { i: 1, j: 3, angle: -0.395697140134871 }, { i: 1, j: 2, angle: 0.6899529495276511 }
+    ]);
+    const options = { poseIntervalsPerSubstep: 128, remainderCheckEvaluations: 128 };
+    const reference = spinningArms(false, options);
+    const rotated = spinningArms(frame, options);
+    const [left, right] = rotated.events;
+    expect(rotated.status).toBe('complete');
+    expect(rotated.events.map(e => e.pairId)).toEqual([leftId, rightId]);
+    expect(left!.cast.time!).toBeGreaterThan(right!.cast.time!);
+    expect(left!.remainingFraction).toBe(right!.cast.time);
+    expect(left!.solve).toBe(right!.solve);
+    for (const [i, body] of rotated.bodies.entries()) {
+      expect(body.position.distanceTo(reference.bodies[i]!.position)).toBeLessThan(1e-11);
+      expect(body.velocity.distanceTo(reference.bodies[i]!.velocity)).toBeLessThan(1e-11);
+    }
+  });
+
+  it('checks physical crossings when symmetric arms enter the contact band at different times', () => {
+    const frame = Rotor4.fromPlanes([
+      { i: 0, j: 2, angle: -0.62 }, { i: 1, j: 3, angle: 0.29 }, { i: 0, j: 3, angle: 0.37 }
+    ]);
+    const options = { poseIntervalsPerSubstep: 128, remainderCheckEvaluations: 128 };
+    const scaled = { scale: 4 };
+    const reference = spinningArms(false, options, 0, scaled);
+    const hit = spinningArms(frame, options, 0, scaled);
+    expect(hit.status).toBe('complete');
+    expect(hit.events).toHaveLength(2);
+    const [a, b] = hit.events;
+    expect(Math.abs(a!.cast.time! - b!.cast.time!) / 128).toBeGreaterThan(8 * Number.EPSILON);
+    expect(a!.solve).toBe(b!.solve);
+    for (const event of hit.events) {
+      expect(event.solve.pairs.find(pair => pair.id === event.pairId)?.responded).toBe(true);
+    }
+    // The response still uses the earliest band entry. Allow one nanometre
+    // of accumulated position error and one nanometre per second in velocity.
+    for (const [i, body] of hit.bodies.entries()) {
+      expect(body.position.distanceTo(reference.bodies[i]!.position)).toBeLessThan(1e-9);
+      expect(body.velocity.distanceTo(reference.bodies[i]!.velocity)).toBeLessThan(1e-9);
+    }
+    // Both arrivals fit the same broad distance band. Moving the right pivot
+    // by four picometres makes its geometric crossing measurably later.
+    const delayed = spinningArms(frame, options, 1e-12, scaled);
+    expect(delayed.status).toBe('complete');
+    // At this scale either pair can report entry into the tolerance band
+    // first. Each physical crossing must still get its own response.
+    expect(delayed.events.slice(0, 2).map(e => e.pairId).sort()).toEqual([leftId, rightId]);
+    expect(delayed.events[0]!.time).toBeLessThan(delayed.events[1]!.time);
+    expect(delayed.events[0]!.solve).not.toBe(delayed.events[1]!.solve);
+  });
+
+  it('keeps distinct cast times for independent hubs, disabled bridging and positive standoff', () => {
+    const options = { poseIntervalsPerSubstep: 128, remainderCheckEvaluations: 128, maxEventsPerSubstep: 1 };
+    for (const step of [
+      spinningArms(true, options, 0, { separateHubs: true }),
+      spinningArms(true, { ...options, contactBridgeGap: 0 }),
+      spinningArms(true, { ...options, castOptions: {
+        maxIterations: 96, distanceTolerance: 1e-10, targetDistance: 1e-6
+      } })
+    ]) {
+      expect(step.events).toHaveLength(1);
+      expect(step.events[0]!.remainingFraction).toBe(step.events[0]!.cast.time);
     }
   });
 

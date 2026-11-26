@@ -58,11 +58,17 @@
   `onBudgetStop` can grant more work in that force substep.
   `poseIntervalsPerSubstep` checks for fresh impacts on shorter trajectories.
   Pairs with exactly the same cast fraction are solved together. Rotating
-  boxes use local feature order when selecting contact points.
+  boxes pressing a shared body can also respond together when their cast
+  times differ by roundoff or their centered boxes cross in the same
+  geometrically checked interval. Each pair must qualify for the contact
+  bridge at the earlier pose. Both events retain their individual
+  cast times and consume a budget slot. Rotating boxes use local feature
+  order when selecting contact points.
 - **Rotating box casts resolve more shallow hits and near misses.** At zero
   standoff a separating-axis bound can certify a longer portion of a sweep.
   Nearby built-in boxes far from the origin evaluate their rotation and
   support points in a shared local frame and return world-space witnesses.
+  Boxes with custom support or vertex methods keep their supplied geometry.
   A cast that still cannot decide reports `indeterminate` and its safe time.
 
 ### `@holotope/three` — compatibility
