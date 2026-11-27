@@ -389,7 +389,14 @@ impulses change that motion sooner. In a frictionless test with two arms
 pressing a moving box, a proposed pose reached 5.038 mm of overlap against a
 5 mm allowance. More evaluations located the stop more precisely. Doubling
 the pose intervals from 64 to 128 let the saved contact finish the second.
-The required cadence depends on the geometry and velocities.
+The required cadence depends on the geometry and velocities. A four-arm
+example makes the distinction visible. Three arms reach a hub together, the
+fourth arrives slightly later, and one of the original arms strikes the hub
+again. Both 128 and 256 pose intervals resolve all five impacts. Over the
+one-second step, 128 stops at the 5 mm penetration allowance and 256 finishes
+with the same allowance. When choosing a cadence for a scene, replay at twice
+the pose rate and compare impact order, timing and body poses at the same
+elapsed time.
 
 A glome can remain a few nanometres inside a rotating box while the generic
 cast reports another hit. For centered colliders at zero target distance,

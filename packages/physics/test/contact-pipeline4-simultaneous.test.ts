@@ -112,7 +112,7 @@ describe('same-time continuous impacts', () => {
     expect(refused.events[0]!.solve.response.totalNormalImpulse).toBe(0);
   });
 
-  it('responds to a returning arm after a fourth arm changes the hub motion', () => {
+  it.each([128, 256])('responds to a returning arm at %i pose intervals', intervals => {
     const rotation = Rotor4.fromPlanes([
       { i: 0, j: 2, angle: -0.62 }, { i: 1, j: 3, angle: 0.29 }, { i: 0, j: 3, angle: 0.37 }
     ]);
@@ -134,10 +134,10 @@ describe('same-time continuous impacts', () => {
         collisionGroup: 1, collisionMask: 2, material }));
     }
     const step = pipeline.stepWorldContinuous(world, 1, 1, {
-      poseIntervalsPerSubstep: 128, remainderPolicy: 'stop', remainderCheckEvaluations: 128,
+      poseIntervalsPerSubstep: intervals, remainderPolicy: 'stop', remainderCheckEvaluations: 128,
       maxEventsPerSubstep: 8, contactBridgeGap: 1e-8, castOptions: { maxIterations: 96, distanceTolerance: 1e-10 }
     }).substeps[0]!;
-    expect(step.events.slice(0, 5).map(e => e.pairId)).toEqual(
+    expect(step.events.map(e => e.pairId)).toEqual(
       ['x+', 'x-', 'z+', 'z-', 'x-'].map(id => contactPairId4('hub', id)));
     const [first, opposite, third, late, returning] = step.events;
     expect(opposite!.solve).toBe(first!.solve);
@@ -147,6 +147,15 @@ describe('same-time continuous impacts', () => {
     expect(step.events.every(e => e.solve.pairs.some(p => p.id === e.pairId && p.responded))).toBe(true);
     expect(step.indeterminatePairIds).toEqual([]);
     expect(step.unconsumedEventPairIds).toEqual([]);
+    if (intervals === 256) {
+      expect(step.status).toBe('complete');
+      expect(step.remainingDt).toBe(0);
+      expect(step.uncertifiedRemainderPairIds).toEqual([]);
+    } else {
+      expect(step.status).toBe('partial');
+      expect(step.remainingDt).toBeGreaterThan(0);
+      expect(step.uncertifiedRemainderPairIds).toEqual([contactPairId4('hub', 'z+')]);
+    }
   });
 
   it.each([false, true])('carries both pressing arms through a full second (oblique = %s)', oblique => {
