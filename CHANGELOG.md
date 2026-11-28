@@ -1,83 +1,52 @@
 # Changelog
 
-## Unreleased
+## v0.0.24
 
-### `@holotope/physics` — changed
+This release improves continuous contact between rotating 4D bodies and adds
+Three.js r187 to the adapter’s tested peer range. All five packages advance
+together. The implementation changes are in `@holotope/physics`.
 
-- **`stepWorldContinuous` reports events whose own pair did not respond.**
-  Each `ContactPipelineContinuousSubstep4` gains a readonly
-  `unconsumedEventPairIds`: the sorted, deduplicated pairs for which a
-  recorded event's solve at the event pose did not contain that pair with
-  `responded === true`. A non-empty list makes the substep `partial`;
-  `event-limit` still takes precedence, and the world-step status aggregates as
-  before. Consumption is judged per pair — another pair's contact in the same
-  solve does not count — and a later response does not clear an earlier miss.
-  This tightens what `complete` means: previously it excluded only an exhausted
-  event budget, prescribed-motion or angular fallback and indeterminate casts,
-  and those results honoured that documented meaning. A spinning hyperbox whose
-  certified impact meets a still-separated manifold (cast band wider than the
-  SAT contact tolerance), the same against a plane, and a glome against a
-  general vertex polytope (no response route) were reported `complete` while
-  passing through; they are now `partial` and list the pair. Reporting only:
-  poses, velocities, momenta, impulses, events and casts are bitwise
-  unchanged, so those bodies still pass through. Fast linear continuous
-  contacts that respond are unaffected and remain `complete`. Two rotational
-  tests that asserted or implied a caught tunnel are retitled and now expect
-  `partial`.
-- **Rotating hyperbox events within a small measured gap now respond.** A
-  contact-band event of a hyperbox/hyperbox or hyperbox/hyperplane pair that
-  the event solve would see as separated has its gap bounded from above at the
-  event pose. For two boxes the bound is the distance between GJK's witness
-  points clamped into the boxes; for a plane it is the exact support distance.
-  Each adds a declared rounding envelope. The cast's reported distance, the SAT
-  lower bound and GJK's tolerance-rounded distance never decide. If the bound
-  is at most `min(castOptions.distanceTolerance, contactBridgeGap)`, the pair is
-  admitted to the event solve and solved as touching at its measured
-  separation, with zero depth on its real separating axis. A cap the bound
-  cannot resolve is refused. The new option `contactBridgeGap` defaults to
-  `1e-8` (`0` disables it). This changes motion: a spinning box that previously
-  swept through a floor now rebounds from it. Larger gaps, and every cast with a
-  positive `targetDistance` however small, are not bridged and keep the old
-  behaviour.
-- **Unprotected rotating hyperbox motion is checked.** Each
-  `ContactPipelineContinuousSubstep4` gains a readonly
-  `uncertifiedRemainderPairIds`. When CCD skips a rotating hyperbox/hyperbox or
-  hyperbox/hyperplane pair because it starts inside its contact band, the
-  segment the pipeline advances is checked read-only. The check uses a
-  certified Lipschitz bound and strict SAT or plane distances, which ignore the
-  routes' contact tolerances and are lowered by a rounding envelope. The pair is
-  listed, and the substep made `partial`, if it may get deeper than its starting
-  depth plus the solver's `penetrationSlop`, or if the new
-  `remainderCheckEvaluations` budget (default 1024) runs out. The budget counts
-  every evaluation, the segment's two ends included. This is reporting only: the motion is unchanged, so
-  fast rotation can still carry a listed pair deep into another.
-  Previously-unconsumed spinning throws therefore now usually report their
-  event as consumed and their remainder as uncertified.
-- **A continuous step can stop at its last certified pose.** Set
-  `remainderPolicy: 'stop'` to retain unapplied pose time. A synchronous
-  `onBudgetStop` can grant more work in that force substep.
-  `poseIntervalsPerSubstep` checks for fresh impacts on shorter trajectories.
-  Pairs with exactly the same cast fraction are solved together. Rotating
-  boxes pressing a shared body can also respond together when their cast
-  times differ by roundoff or their centered boxes cross in the same
-  geometrically checked interval. Each pair must qualify for the contact
-  bridge at the earlier pose. Both events retain their individual
-  cast times and consume a budget slot. Rotating boxes use local feature
-  order when selecting contact points.
-- **Rotating box casts resolve more shallow hits and near misses.** At zero
-  standoff a separating-axis bound can certify a longer portion of a sweep.
-  Nearby built-in boxes far from the origin evaluate their rotation and
-  support points in a shared local frame and return world-space witnesses.
-  A loose GJK witness now needs a geometric check before it can advance a
-  rotating or translating 4D box pair. This fixes false misses for very small boxes and
-  overlong safe intervals when an arm returns to contact.
-  A stalled rotating cast can also follow a separating face as it turns,
-  distinguishing an opening gap from a later return. Actual point pairs can
-  recover a contact at the start of the sweep or on the returning face.
-  Boxes with custom support or vertex methods keep their supplied geometry.
-  A cast that still cannot decide reports `indeterminate` and its safe time.
+### `@holotope/physics@0.0.24` — continuous collision and response
 
-### `@holotope/three` — compatibility
+- **Each recorded impact accounts for its own response.** A substep lists pairs
+  whose event produced no constraints in `unconsumedEventPairIds` and reports
+  `partial`. An exhausted event budget takes precedence. This makes it possible
+  to distinguish a detected impact from a pair that actually responded.
+- **Rotating boxes can respond across a measured gap.** At zero standoff, a
+  box/box or box/plane event can produce a zero-depth contact when its measured
+  gap and rounding allowance fit both `castOptions.distanceTolerance` and
+  `contactBridgeGap`. The latter defaults to `1e-8`. Set it to zero to disable
+  bridging. A spinning box can now rebound in cases where it passed through a
+  floor in 0.0.23. Unsupported contact routes still report their limitations.
+- **Callers can retain a checked pose.** A rotating box pair that starts inside
+  its contact band can reach the solver’s depth allowance before the end of
+  the step. The default remainder policy reports this in
+  `uncertifiedRemainderPairIds`. Set `remainderPolicy: 'stop'` to keep the
+  checked prefix, then read `remainingPoseDt` for the time left. The synchronous
+  `onBudgetStop` callback can grant more evaluations or events within the same
+  force update.
+- **Multiple impacts can share a response.** `poseIntervalsPerSubstep` permits
+  additional sweeps between force updates. Pairs at an identical cast time share
+  one solve and each consumes an event slot. Built-in boxes pressing the same
+  body can also share a solve when geometry establishes a common crossing
+  interval and each pair qualifies for a bridge at the earlier pose. The
+  events retain their individual cast times. The check uses relative motion
+  and local feature ordering. Two independently timed four-arm mechanisms now
+  keep their grouped impacts, separate late hits and returning contacts after
+  an eight-unit shift along W in the tested aligned and oblique setups.
+- **Rigid casts distinguish more shallow crossings, returns and near misses.**
+  Separating-axis bounds limit advances for rotating and translating boxes.
+  Built-in boxes can evaluate distant geometry in a shared local frame and
+  follow a separating face as it turns. Custom support maps keep their own
+  geometry. An unresolved cast reports `indeterminate` together with its safe
+  time. Translating glome pairs use their line of centres to resolve grazing
+  approaches.
+
+Code that constructs continuous-step result objects directly should include
+the two new substep pair lists and the world result’s `remainingPoseDt`.
+The budget callback argument type is exported as `ContactPipelineBudgetStop4`.
+
+### `@holotope/three@0.0.24` — compatibility
 
 - **This source's `three` peer range is `>=0.184.0 <0.188.0`**, widened from
   the `>=0.184.0 <0.187.0` that `0.0.23` declares. No adapter source changed;
@@ -109,6 +78,9 @@
     changed visibly. Directly lit scenes matched exactly, except highlights on
     roughness-0.05 spheres, which shifted by up to 24/255. Hemisphere light
     changed by at most 1/255. Other lighting setups were not compared.
+
+`@holotope/core`, `@holotope/experiment` and `@holotope/experiment-physics`
+receive synchronized package versions. Their implementations and exports are unchanged.
 
 ## v0.0.23
 
