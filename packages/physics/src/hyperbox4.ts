@@ -94,6 +94,12 @@ export function isBuiltInBox(shape: SupportShapeN): shape is HyperboxSupportShap
     !boxGeometryMembers.some(member => Object.hasOwn(shape, member));
 }
 
+/** Express an unmodified built-in box in translated coordinates. */
+export function boxRelativeTo(box: HyperboxSupportShape4, origin: VecN): HyperboxSupportShape4 {
+  return new HyperboxSupportShape4(box.halfExtents,
+    new TransformN(4, box.transform.rotation, box.center.sub(origin)));
+}
+
 function assertDirection4(direction: VecN): void {
   if (
     direction.dim !== 4 ||

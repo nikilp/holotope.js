@@ -21,7 +21,7 @@ import {
   type LinearCastStatusN
 } from './linear-cast.js';
 import { angularVelocityOperatorNorm4 } from './orientation-coordinates4.js';
-import { HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
+import { boxRelativeTo, HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
 import { boxBandWitness4, boxFacesSeparateInterval4, looseBoxWitness4 } from './box-impact4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
 import { RigidTrajectory4 } from './rigid-trajectory4.js';
@@ -279,11 +279,6 @@ function commonBoxOrigin(extent: number, positions: readonly VecN[]): VecN | und
     if (magnitude > Math.max(scale, 256 * (high - low))) needsLocalFrame = true;
   }
   return needsLocalFrame ? origin : undefined;
-}
-
-function boxRelativeTo(box: HyperboxSupportShape4, origin: VecN): HyperboxSupportShape4 {
-  return new HyperboxSupportShape4(box.halfExtents,
-    new TransformN(4, box.transform.rotation, box.center.sub(origin)));
 }
 
 function motionRelativeTo(motion: RigidCastMotion4, origin: VecN): RigidCastMotion4 {

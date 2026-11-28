@@ -85,6 +85,35 @@ function corner(wLag: number) {
   return { ball, step };
 }
 
+
+const pressFrame = Rotor4.fromPlanes([
+  { i: 0, j: 2, angle: -0.62 }, { i: 1, j: 3, angle: 0.29 }, { i: 0, j: 3, angle: 0.37 }
+]);
+
+function addPress(world: PhysicsWorld4, pipeline: ContactPipeline4, rotation: Rotor4,
+  { prefix = '', rate = 1, w = 0, group = 1 } = {}) {
+  const axis = (i: number) => rotation.applyToPoint(VecN.basis(4, i));
+  const origin = new VecN([0, 0, 0, w]);
+  const motion = { rotation, inertiaDiagonal: Array(6).fill(1),
+    linearVelocity: rotation.applyToPoint(new VecN([0, 0, 0.18 * rate, -0.23 * rate])) };
+  const hub = new RigidBody4({ ...motion, mass: 2, position: origin.clone() });
+  world.addBody(hub);
+  pipeline.addCollider(new HyperboxCollider4({ id: prefix + 'hub', participant: hub,
+    halfExtents: Array(4).fill(0.1), collisionGroup: 2 * group, collisionMask: group, material }));
+  const bodies = [hub];
+  for (const [id, i, offset] of [['x+', 0, 1], ['x-', 0, -1], ['z+', 2, 1], ['z-', 2, -1.000001]] as const) {
+    const arm = new RigidBody4({ ...motion, mass: 1, position: axis(i).multiplyScalar(offset).add(origin) });
+    arm.setAngularVelocityWorld(wedgeVectors(axis(i), axis(i + 1)).scale(Math.PI * rate));
+    world.addBody(arm);
+    const extents = Array(4).fill(0.2);
+    extents[i + 1] = 1.5;
+    pipeline.addCollider(new HyperboxCollider4({ id: prefix + id, participant: arm, halfExtents: extents,
+      collisionGroup: group, collisionMask: 2 * group, material }));
+    bodies.push(arm);
+  }
+  return bodies;
+}
+
 describe('same-time continuous impacts', () => {
   it.each([false, true])('resolves both rotating arms together (oblique = %s)', oblique => {
     const step = spinningArms(oblique);
@@ -113,26 +142,9 @@ describe('same-time continuous impacts', () => {
   });
 
   it.each([128, 256])('responds to a returning arm at %i pose intervals', intervals => {
-    const rotation = Rotor4.fromPlanes([
-      { i: 0, j: 2, angle: -0.62 }, { i: 1, j: 3, angle: 0.29 }, { i: 0, j: 3, angle: 0.37 }
-    ]);
-    const axis = (i: number) => rotation.applyToPoint(VecN.basis(4, i));
-    const motion = { rotation, inertiaDiagonal: Array(6).fill(1),
-      linearVelocity: rotation.applyToPoint(new VecN([0, 0, 0.18, -0.23])) };
-    const hub = new RigidBody4({ ...motion, mass: 2 });
-    const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] }).addBody(hub);
+    const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
     const pipeline = new ContactPipeline4({ solverOptions: { iterations: 32, baumgarte: 0, penetrationSlop: 0.005 } });
-    pipeline.addCollider(new HyperboxCollider4({ id: 'hub', participant: hub,
-      halfExtents: Array(4).fill(0.1), collisionGroup: 2, collisionMask: 1, material }));
-    for (const [id, i, offset] of [['x+', 0, 1], ['x-', 0, -1], ['z+', 2, 1], ['z-', 2, -1.000001]] as const) {
-      const arm = new RigidBody4({ ...motion, mass: 1, position: axis(i).multiplyScalar(offset) });
-      arm.setAngularVelocityWorld(wedgeVectors(axis(i), axis(i + 1)).scale(Math.PI));
-      world.addBody(arm);
-      const extents = Array(4).fill(0.2);
-      extents[i + 1] = 1.5;
-      pipeline.addCollider(new HyperboxCollider4({ id, participant: arm, halfExtents: extents,
-        collisionGroup: 1, collisionMask: 2, material }));
-    }
+    addPress(world, pipeline, pressFrame);
     const step = pipeline.stepWorldContinuous(world, 1, 1, {
       poseIntervalsPerSubstep: intervals, remainderPolicy: 'stop', remainderCheckEvaluations: 128,
       maxEventsPerSubstep: 8, contactBridgeGap: 1e-8, castOptions: { maxIterations: 96, distanceTolerance: 1e-10 }
@@ -157,6 +169,48 @@ describe('same-time continuous impacts', () => {
       expect(step.uncertifiedRemainderPairIds).toEqual([contactPairId4('hub', 'z+')]);
     }
   });
+
+  it.each([false, true])('preserves a translated contact cluster and its return (oblique = %s)', oblique => {
+    const rotation = oblique ? pressFrame : Rotor4.identity();
+    const run = (w: number, paired: boolean) => {
+      const world = new PhysicsWorld4({ gravity: [0, 0, 0, 0] });
+      const pipeline = new ContactPipeline4({ solverOptions: { iterations: 32, baumgarte: 0, penetrationSlop: 0.005 } });
+      if (paired) addPress(world, pipeline, rotation, { prefix: 'A/' });
+      const bodies = addPress(world, pipeline, rotation, { prefix: 'B/', group: 4, rate: 0.5, w });
+      const step = pipeline.stepWorldContinuous(world, 1, 1, { poseIntervalsPerSubstep: 256,
+        remainderPolicy: 'stop', remainderCheckEvaluations: 128, maxEventsPerSubstep: 16,
+        contactBridgeGap: 1e-8, castOptions: { maxIterations: 96, distanceTolerance: 1e-10 } }).substeps[0]!;
+      expect(step.status).toBe('complete');
+      expect(step.advancedDt).toBe(1);
+      expect(step.events).toHaveLength(paired ? 10 : 5);
+      const ids = ['x+', 'x-', 'z+', 'z-', 'x-'].map(id => contactPairId4('B/hub', 'B/' + id));
+      const hits = step.events.filter(e => ids.includes(e.pairId));
+      expect(hits.map(e => e.pairId)).toEqual(ids);
+      expect(hits[0]!.solve).toBe(hits[1]!.solve);
+      expect(hits[0]!.solve).toBe(hits[2]!.solve);
+      expect(hits[3]!.time).toBeGreaterThan(hits[2]!.time);
+      expect(hits[4]!.time).toBeGreaterThan(hits[3]!.time);
+      for (const e of step.events) {
+        const pair = e.solve.pairs.find(p => p.id === e.pairId)!;
+        expect(e.solve.response.points.some(p => pair.constraintIds.includes(p.id) && p.accumulatedImpulse > 0)).toBe(true);
+      }
+      return { bodies, hits };
+    };
+    const reference = run(0, false);
+    for (const paired of [false, true]) {
+      const shifted = run(8, paired);
+      // The final arm returns slowly: the distance band allows a wider time
+      // spread there. Still require the same pair, order and positive impulse.
+      for (const [i, e] of shifted.hits.entries()) {
+        expect(Math.abs(e.time - reference.hits[i]!.time)).toBeLessThan(i === 4 ? 1e-7 : 1e-9);
+      }
+      for (const [i, body] of shifted.bodies.entries()) {
+        const relative = body.position.clone().sub(new VecN([0, 0, 0, 8]));
+        expect(relative.distanceTo(reference.bodies[i]!.position)).toBeLessThan(1e-7);
+        expect(body.linearVelocity.distanceTo(reference.bodies[i]!.linearVelocity)).toBeLessThan(1e-7);
+      }
+    }
+  }, 30_000);
 
   it.each([false, true])('carries both pressing arms through a full second (oblique = %s)', oblique => {
     const step = spinningArms(oblique, { poseIntervalsPerSubstep: 128, remainderCheckEvaluations: 128 });
@@ -217,14 +271,16 @@ describe('same-time continuous impacts', () => {
     }
   });
 
-  it('checks physical crossings when symmetric arms enter the contact band at different times', () => {
+  it('checks physical crossings when nearly symmetric arms enter the contact band at different times', () => {
     const frame = Rotor4.fromPlanes([
       { i: 0, j: 2, angle: -0.62 }, { i: 1, j: 3, angle: 0.29 }, { i: 0, j: 3, angle: 0.37 }
     ]);
     const options = { poseIntervalsPerSubstep: 128, remainderCheckEvaluations: 128 };
     const scaled = { scale: 4 };
     const reference = spinningArms(false, options, 0, scaled);
-    const hit = spinningArms(frame, options, 0, scaled);
+    // Give the two casts a measured timing difference independent of the
+    // floating-point drift of the preceding free-flight intervals.
+    const hit = spinningArms(frame, options, 128 * Number.EPSILON, scaled);
     expect(hit.status).toBe('complete');
     expect(hit.events).toHaveLength(2);
     const [a, b] = hit.events;

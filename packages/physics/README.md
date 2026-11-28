@@ -807,7 +807,9 @@ cast-uncertainty fallbacks, and lists in `unconsumedEventPairIds` every pair
 whose own event solve did not respond. A rotating hyperbox event whose gap is
 bounded from above, by clamped witness points plus a rounding envelope, within
 `min(castOptions.distanceTolerance, contactBridgeGap)` (default `1e-8`) is
-solved as a zero-depth touching contact, so it responds. A cast with a positive
+solved as a zero-depth touching contact, so it responds. Two built-in boxes
+can remeasure a marginal gap in relative coordinates when the world-coordinate
+rounding allowance fits the cap. A cast with a positive
 `targetDistance` is never bridged. A rotating hyperbox pair that CCD skips
 because it starts inside its contact band gets a read-only certified check of
 the motion it advances, with strict geometry independent of the routes' contact

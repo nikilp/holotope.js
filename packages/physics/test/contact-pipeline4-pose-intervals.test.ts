@@ -109,6 +109,15 @@ describe('swept pose intervals within a continuous force substep', () => {
     }
   });
 
+  it('preserves constant drift over many pose intervals at translated coordinates', () => {
+    const body = new RigidBody4({ mass: 1, inertiaDiagonal: inertia,
+      position: [8, -8, 0, 2], linearVelocity: [0.09, -0.115, 0, 0] });
+    const world = new PhysicsWorld4({ gravity: zero }).addBody(body);
+    const result = new ContactPipeline4().stepWorldContinuous(world, 1, 1, { poseIntervalsPerSubstep: 256 });
+    expect(result.status).toBe('complete');
+    expect(Array.from(body.position.data)).toEqual([8 + 0.09, -8 - 0.115, 0, 2]);
+  });
+
   it.each([false, true])('keeps one event budget across intervals, extend = %s', extend => {
     const world = new PhysicsWorld4({ gravity: zero });
     const pipe = new ContactPipeline4().addCollider(new HyperplaneContactCollider4({

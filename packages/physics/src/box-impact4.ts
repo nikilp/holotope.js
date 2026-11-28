@@ -1,7 +1,7 @@
 import { rotationMatrix, type VecN } from '@holotope/core';
 import type { BoxImpactSweep4 } from './contact-pipeline4.js';
 import { gjkDistance, type GjkResult } from './gjk.js';
-import { HyperboxSupportShape4 } from './hyperbox4.js';
+import { boxRelativeTo, HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
 import type { HyperboxContactOptions4 } from './hyperbox-contact4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
 import { HyperplaneColliderN } from './hyperplane-collider.js';
@@ -19,8 +19,28 @@ export function boxBridgeGap4(
   cap: number, cast?: { readonly pointA: VecN; readonly pointB: VecN }
 ): number | undefined {
   if (hyperboxSat4(a, b, options).status !== 'separated') return undefined;
-  const query = gjkDistance(a, b);
   const rounding = geometryRoundingEnvelope4(a, b);
+  if (rounding > cap) return undefined;
+  const worldGap = measuredBoxGap4(a, b, rounding, cap, cast);
+  if ((worldGap !== undefined && worldGap <= cap) || !isBuiltInBox(a) || !isBuiltInBox(b)) return worldGap;
+
+  // Re-clamp witnesses to the represented event poses in A's frame. The
+  // subtraction forming B's centre costs at most epsilon times its relative
+  // magnitude. Refuse caps below world-coordinate resolution above.
+  const origin = a.center;
+  const localA = boxRelativeTo(a, origin), localB = boxRelativeTo(b, origin);
+  const localRounding = geometryRoundingEnvelope4(localA, localB) + 2 * Number.EPSILON * localB.center.length();
+  if (localRounding >= rounding) return worldGap;
+  return measuredBoxGap4(localA, localB, localRounding, cap, cast && {
+    pointA: cast.pointA.clone().sub(origin), pointB: cast.pointB.clone().sub(origin)
+  });
+}
+
+function measuredBoxGap4(
+  a: HyperboxSupportShape4, b: HyperboxSupportShape4, rounding: number, cap: number,
+  cast?: { readonly pointA: VecN; readonly pointB: VecN }
+): number | undefined {
+  const query = gjkDistance(a, b);
   const gap = (p: VecN, q: VecN) => clampIntoHyperbox4(a, p).distanceTo(clampIntoHyperbox4(b, q)) + rounding;
   if (query.status !== 'iteration-limit') {
     const measured = gap(query.closestPointA, query.closestPointB);

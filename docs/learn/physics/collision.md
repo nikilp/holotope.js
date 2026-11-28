@@ -334,8 +334,10 @@ the pipeline can share the response directly.
 
 Centered boxes can also report different entry times within the same distance
 band. For nearby reports the pipeline can check both free paths for a physical
-crossing in one narrow interval. A moving separating face must keep each pair
-apart up to the lower endpoint. The bound accounts for the face turning and
+crossing in one narrow interval. It evaluates each pair in the translating
+frame of its first pivot, using the relative starting position and relative
+displacement from the frozen trajectories. A moving separating face must
+keep each pair apart up to the lower endpoint. The bound accounts for the face turning and
 for changes of supporting vertex. At the upper endpoint, a vertex of one box
 must lie strictly inside the other by more than the rounding allowance.
 Across that entire interval, relative travel in each pair must fit the
@@ -398,6 +400,13 @@ with the same allowance. When choosing a cadence for a scene, replay at twice
 the pose rate and compare impact order, timing and body poses at the same
 elapsed time.
 
+Across full pose intervals the pipeline carries small translation roundoff
+forward while a dynamic body's velocity stays constant. The swept bounds,
+casts and pose advance use the same corrected displacement. A fractional
+advance clears the carry. In a two-hub test, translating the slower four-arm
+mechanism eight units along W preserves its three-way impact, delayed fourth
+arm and subsequent return, including when the whole setup is rotated.
+
 A glome can remain a few nanometres inside a rotating box while the generic
 cast reports another hit. For centered colliders at zero target distance,
 the pipeline can bound the glome–box gap over the entire proposed motion.
@@ -426,7 +435,7 @@ plane it uses the exact support distance. The cast's own reported distance,
 the SAT separation (a lower bound) and GJK's tolerance-rounded distance never
 decide.
 
-Each bound adds a declared rounding envelope, `64 * Number.EPSILON * max(1, M)`.
+The world-coordinate bound adds a declared rounding envelope, `64 * Number.EPSILON * max(1, M)`.
 `M` is the combined magnitude of the two shapes at the event pose: for each box,
 the norm of its world centre plus the sum of its four half extents, and for a
 plane, the absolute value of its offset. It is not a world radius. A large box
@@ -438,13 +447,16 @@ only if
 gap bound + 64 * Number.EPSILON * max(1, M) <= min(castOptions.distanceTolerance, contactBridgeGap)
 ```
 
-Otherwise it is refused, including when the effective cap is too small for the
-bound to resolve. Here `gap bound` is the upper bound above. `contactBridgeGap`
+When that sum exceeds the cap for two built-in boxes, a second measurement
+can use the first box’s centre as its origin. It clamps both witnesses again
+in that frame and includes the local rounding envelope plus an allowance for
+subtracting the two centres. The world-coordinate envelope by itself must
+still fit the cap. A pair for which neither measurement fits is refused.
+Here `gap bound` is the upper bound above. `contactBridgeGap`
 defaults to `1e-8`, the box manifold's own vertex merge band, and
 `castOptions.distanceTolerance` defaults to `1e-12`, so with every default the
 effective cap is `1e-12`. The bridge therefore depends on the effective cap and
-on `M`, not on the default `contactBridgeGap` alone. Bridging stops wherever the
-envelope no longer fits in the cap left over after the gap.
+on the coordinate scale of the measurement.
 
 As a rough guide, assuming a gap much smaller than the cap, `M` can reach
 about `cap / (64 * Number.EPSILON)`, roughly `7e13 * cap`. That is about 70

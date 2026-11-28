@@ -991,12 +991,13 @@ describe('mixed ContactPipeline4', () => {
         impact: { pairId: string; colliderA: HyperboxCollider4; colliderB: HyperboxCollider4; cast: { status: string; reason: string } },
         options: { castOptions: { distanceTolerance: number }; contactBridgeGap: number }
       ) => unknown;
-      const decide = (delta: number, cap: number): boolean => {
-        const a = new HyperboxCollider4({ id: 'a', halfExtents: [1, 1, 1, 1] });
+      const decide = (delta: number, cap: number, w = 0): boolean => {
+        const a = new HyperboxCollider4({ id: 'a', halfExtents: [1, 1, 1, 1],
+          transform: new TransformN(4, Rotor4.identity(), new VecN([0, 0, 0, w])) });
         const b = new HyperboxCollider4({
           id: 'b',
           halfExtents: [1, 1, 1, 1],
-          transform: new TransformN(4, Rotor4.identity(), new VecN([2 + delta, 2 + delta, 2 + delta, 2 + delta]))
+          transform: new TransformN(4, Rotor4.identity(), new VecN([2 + delta, 2 + delta, 2 + delta, w + 2 + delta]))
         });
         const pipeline = new ContactPipeline4({ hyperboxContactOptions: { contactTolerance: 0 } });
         const bridge = (pipeline as unknown as { bridgeEvent: Bridge }).bridgeEvent(
@@ -1013,6 +1014,8 @@ describe('mixed ContactPipeline4', () => {
       expect(decide(4e-13, 1e-12)).toBe(true);
       expect(decide(4e-9, 1e-8)).toBe(true); // true gap 8e-9
       expect(decide(6e-9, 1e-8)).toBe(false); // true gap 1.2e-8
+      expect(decide(6e-9, 1e-8, 8)).toBe(false);
+      expect(decide(4e-9, 1e-8, 1e6)).toBe(false); // World-coordinate allowance alone exceeds the cap.
     });
 
     it('uses both endpoint poses to certify tangential translation and spin on a fixed normal', () => {

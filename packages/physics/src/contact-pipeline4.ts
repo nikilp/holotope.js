@@ -1060,6 +1060,7 @@ export class ContactPipeline4 {
       let remainingDt = intervalDt;
       let laterIntervals = intervalCount - 1;
       const referenceDepths = intervalCount > 1 ? new Map<string, number>() : undefined;
+      const translationCarry = intervalCount > 1 ? new Map<RigidBody4, TranslationCarry4>() : undefined;
       let eventLimit = false;
       let poseClipped = false;
       let eventBudget = resolved.maxEventsPerSubstep;
@@ -1070,7 +1071,7 @@ export class ContactPipeline4 {
         const posePlans = planContinuousPoses4(
           world,
           this.colliders.values(),
-          remainingDt
+          remainingDt, translationCarry
         );
         const scan = this.scanContinuousImpacts(
           remainingDt,
@@ -1116,6 +1117,9 @@ export class ContactPipeline4 {
         );
         poseClipped = advanceFraction < fraction;
         const advanceDt = remainingDt * advanceFraction;
+        // Carries are computed for a whole frozen plan. A fractional event
+        // or stop ends that run of full translations.
+        if (advanceFraction !== 1) translationCarry?.clear();
         if (advanceDt > 0) {
           if (advanceFraction !== observedFraction) {
             applyContinuousPosePlans4(posePlans, advanceFraction);
@@ -1238,7 +1242,9 @@ export class ContactPipeline4 {
         id: collider.id,
         bounds: sweptColliderBounds4(
           collider,
-          remainingDt,
+          ownsColliderPose(collider.participant)
+            ? posePlans.get(collider.participant)!.trajectory.linearDisplacement
+            : colliderLinearDisplacement4(collider, remainingDt),
           padding
         ),
         value: collider
@@ -1419,27 +1425,39 @@ export class ContactPipeline4 {
       if (cast.kind === 'rigid-convex' && cast.reason === 'contact-band' &&
           a instanceof HyperboxCollider4 && b instanceof HyperboxCollider4 &&
           isBuiltInBox(a.shape) && isBuiltInBox(b.shape)) {
-        const at = (t: number): [HyperboxSupportShape4, HyperboxSupportShape4] =>
-          [hyperboxShapeAt4(a, plans, t), hyperboxShapeAt4(b, plans, t)];
-        const start = at(time);
+        const worldStart: BoxImpactSweep4['start'] = [hyperboxShapeAt4(a, plans, time), hyperboxShapeAt4(b, plans, time)];
         const stepA = colliderPlannedDisplacement4(a, plans), stepB = colliderPlannedDisplacement4(b, plans);
         const travelA = cast.angularSpeedBoundA * cast.boundingRadiusA;
         const travelB = cast.angularSpeedBoundB * cast.boundingRadiusB;
         const radius = cast.boundingRadiusA + cast.boundingRadiusB;
-        const pivotScale = (c: HyperboxCollider4) => ownsColliderPose(c.participant)
-          ? plans.get(c.participant)!.trajectory.start.position.length() : c.shape.center.length();
+        const pivot = (c: HyperboxCollider4) => ownsColliderPose(c.participant)
+          ? plans.get(c.participant)!.trajectory.start.position : c.shape.center;
+        const pivotA = pivot(a), pivotB = pivot(b);
         // The evaluated centres alone can hide cancellation between a large
         // starting pivot and its displacement into the contact pose.
-        const poseRounding = 64 * Number.EPSILON * (pivotScale(a) + pivotScale(b) +
+        const poseRounding = 64 * Number.EPSILON * (pivotA.length() + pivotB.length() +
           stepA.length() + stepB.length() + radius + travelA + travelB);
-        const gap = boxBridgeGap4(...start, this.hyperboxContactOptions, cap - poseRounding, cast);
+        const gap = boxBridgeGap4(...worldStart, this.hyperboxContactOptions, cap - poseRounding, cast);
         if (gap !== undefined && gap + poseRounding <= cap) {
+          const centered = [a, b].every(box => box.localTransform.position.data.every(x => x === 0));
+          // The bridge above uses the actual world pose. For the crossing proof
+          // translate both centered boxes with A's pivot. Relative centres are
+          // formed from the frozen scan inputs before sampling the paths.
+          const separation = pivotB.clone().sub(pivotA);
+          const travel = stepB.sub(stepA);
+          const at = (t: number): BoxImpactSweep4['start'] => [
+            hyperboxShapeAt4(a, plans, t, centered ? VecN.zero(4) : undefined),
+            hyperboxShapeAt4(b, plans, t, centered ? separation.clone().add(travel.clone().multiplyScalar(t)) : undefined)
+          ];
           result = {
-            at, start, radius, poseRounding,
-            speed: stepA.distanceTo(stepB) + travelA + travelB,
+            at, start: centered ? at(time) : worldStart, radius,
+            // Subtracting represented inputs rounds relative to the difference.
+            // Include both terms even when they cancel near the sampled time.
+            poseRounding: 64 * Number.EPSILON * (separation.length() + travel.length() + radius + travelA + travelB),
+            speed: travel.length() + travelA + travelB,
             spin: Math.max(cast.angularSpeedBoundA, cast.angularSpeedBoundB),
             acceleration: travelA * cast.angularSpeedBoundA + travelB * cast.angularSpeedBoundB,
-            centered: a.localTransform.position.lengthSq() === 0 && b.localTransform.position.lengthSq() === 0
+            centered
           };
         }
       }
@@ -1484,7 +1502,9 @@ export class ContactPipeline4 {
    * or a tolerance-rounded GJK distance: for two boxes, the distance between
    * GJK's or the rigid cast's witness points, each clamped into its own box
    * at the response pose (any such pair bounds the gap); for a plane, the exact
-   * support distance. Both add `geometryRoundingEnvelope4`. The pair is
+   * support distance. Both include a rounding allowance. Built-in boxes can
+   * retry the witness measurement in a local frame if the world allowance
+   * alone fits the cap. The pair is
    * bridged only if that bound is at most
    * `min(castOptions.distanceTolerance, contactBridgeGap)`; a cap the bound
    * cannot resolve is not bridged. The box/box route uses the checked
@@ -1784,13 +1804,18 @@ function hyperboxPlaneDistance4(box: HyperboxSupportShape4, plane: HyperplaneCol
 function hyperboxShapeAt4(
   collider: HyperboxCollider4,
   plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>,
-  time: number
+  time: number,
+  centeredPivot?: VecN
 ): HyperboxSupportShape4 {
   const participant = collider.participant;
-  if (!ownsColliderPose(participant)) return collider.shape;
+  if (!ownsColliderPose(participant)) {
+    return centeredPivot === undefined ? collider.shape : new HyperboxSupportShape4(
+      collider.shape.halfExtents, new TransformN(4, collider.shape.transform.rotation, centeredPivot)
+    );
+  }
   const plan = plans.get(participant)!;
   const pose = plan.trajectory.poseAt(time);
-  const root = new TransformN(4, (pose.rotation as Rotor4).clone().normalize(), pose.position);
+  const root = new TransformN(4, (pose.rotation as Rotor4).clone().normalize(), centeredPivot ?? pose.position);
   return new HyperboxSupportShape4(collider.shape.halfExtents, root.compose(collider.localTransform));
 }
 
@@ -1855,13 +1880,12 @@ function glomeBoxSweepGapBounds4(
 
 function sweptColliderBounds4(
   collider: CompactContactCollider4,
-  remainingDt: number,
+  displacement: VecN,
   padding: number
 ): AxisAlignedBoundsN {
   const start = collider instanceof HyperboxCollider4
     ? hyperboxBounds4(collider.shape, padding)
     : supportShapeBoundsN(collider.shape, padding);
-  const displacement = colliderLinearDisplacement4(collider, remainingDt);
   const participant = collider.participant;
   if (!participant || !hasGeometricAngularMotion(collider)) {
     return sweptBoundsN(start, displacement);
@@ -1907,18 +1931,47 @@ function colliderLinearDisplacement4(
 type ContinuousPoseOwner4 = RigidBody4 | KinematicBody4;
 type ContinuousPosePlan4 = RigidBodyPosePlan4 | KinematicBodyPosePlan4;
 
+interface TranslationCarry4 { velocity: VecN; error: VecN }
+
 function planContinuousPoses4(
   world: PhysicsWorld4,
   colliders: Iterable<ContactCollider4>,
-  duration: number
+  duration: number,
+  translationCarry?: Map<RigidBody4, TranslationCarry4>
 ): ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4> {
-  const plans = new Map<ContinuousPoseOwner4, ContinuousPosePlan4>(
-    world.bodies.map((body) => [body, planRigidBodyPose4(body, duration)])
-  );
+  const plans = new Map<ContinuousPoseOwner4, ContinuousPosePlan4>();
+  for (const body of world.bodies) {
+    const plan = planRigidBodyPose4(body, duration);
+    if (translationCarry) compensatePlannedTranslation4(plan, translationCarry);
+    plans.set(body, plan);
+  }
   for (const body of collectKinematicBodies4(colliders)) {
     plans.set(body, planKinematicBodyPose4(body, duration));
   }
   return plans;
+}
+
+/** Carry the roundoff of consecutive full intervals into their frozen paths.
+ * A velocity change starts a new path on that axis. Limit the correction to
+ * sqrt(epsilon) of the requested travel so a sub-resolution displacement or
+ * a very short next interval cannot inherit a materially different speed. */
+function compensatePlannedTranslation4(plan: RigidBodyPosePlan4, carries: Map<RigidBody4, TranslationCarry4>): void {
+  const body = plan.body;
+  const carry = carries.get(body) ?? { velocity: body.linearVelocity.clone(), error: VecN.zero(4) };
+  const step = plan.trajectory.linearDisplacement.data;
+  for (let i = 0; i < 4; i++) {
+    const p = body.position.data[i]!, velocity = body.linearVelocity.data[i]!;
+    const error = carry.error.data[i]!;
+    if (velocity === carry.velocity.data[i] && Math.abs(error) <= Math.sqrt(Number.EPSILON) * Math.abs(step[i]!)) {
+      step[i] = step[i]! + error;
+    }
+    const d = step[i]!, end = p + d;
+    // FastTwoSum, with the larger magnitude first, recovers the residual
+    // of exactly the addition poseAt(1) will perform.
+    carry.error.data[i] = Math.abs(p) >= Math.abs(d) ? d - (end - p) : p - (end - d);
+    carry.velocity.data[i] = velocity;
+  }
+  carries.set(body, carry);
 }
 
 function applyContinuousPosePlans4(
