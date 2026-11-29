@@ -1,8 +1,8 @@
 {
   "page": "examples/showcase/public/cdn.html",
   "adapter": "@holotope/three",
-  "version": "0.0.23",
-  "peerThree": ">=0.184.0 <0.187.0",
-  "resolvedThree": "0.186.1",
-  "observed": "2026-10-20T11:20:14Z: registry.npmjs.org peerDependencies of @holotope/three@0.0.23 (also its latest), and the three import of cdn.jsdelivr.net/npm/@holotope/three@0.0.23/+esm"
+  "version": "0.0.24",
+  "peerThree": ">=0.184.0 <0.188.0",
+  "resolvedThree": "0.187.0",
+  "observed": "2026-11-29T07:51:34.247Z — registry.npmjs.org latest and peerDependencies for @holotope/three@0.0.24, and the Three.js import in https://cdn.jsdelivr.net/npm/@holotope/three@0.0.24/+esm"
 }

@@ -32,9 +32,9 @@
       packages straight from jsDelivr and checks itself.
     </p>
 
-    <pre><code>import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.186.1/+esm';
-import { createHypercube, cuboidCellFacetN } from 'https://cdn.jsdelivr.net/npm/@holotope/core@0.0.23/+esm';
-import { SlicedComplex3D } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.0.23/+esm';</code></pre>
+    <pre><code>import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/+esm';
+import { createHypercube, cuboidCellFacetN } from 'https://cdn.jsdelivr.net/npm/@holotope/core@0.0.24/+esm';
+import { SlicedComplex3D } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.0.24/+esm';</code></pre>
 
     <p>
       The <code>+esm</code> suffix matters. Without it the adapter packages
@@ -52,24 +52,22 @@ import { SlicedComplex3D } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.
     </p>
 
     <p>
-      It follows the adapter as published, not the repository. The published
-      <code>@holotope/three@0.0.23</code> declares <code>three</code>
-      <code>&gt;=0.184.0 &lt;0.187.0</code>, and jsDelivr resolves it against
-      <code>0.186.1</code>, the newest release in that range when this page
-      was last checked. The repository's compatibility tests sample that range
-      at <code>0.184.0</code>, <code>0.185.1</code> and <code>0.186.0</code>,
-      not every patch release; the five checks below run here with
-      <code>0.186.1</code>. Earlier releases follow their own
-      published range: <code>@holotope/three@0.0.22</code> declares
-      <code>&gt;=0.184.0 &lt;0.186.0</code> and pairs with
-      <code>0.185.1</code>.
+      The published <code>@holotope/three@0.0.24</code> declares a
+      <code>three</code> peer range of <code>&gt;=0.184.0 &lt;0.188.0</code>.
+      jsDelivr resolves that adapter against <code>0.187.0</code>, which
+      this page uses for the five browser checks below. The repository tests
+      one version per supported minor release: <code>0.184.0</code>,
+      <code>0.185.1</code>, <code>0.186.0</code> and <code>0.187.0</code>.
+      The preceding <code>@holotope/three@0.0.23</code> declared
+      <code>&gt;=0.184.0 &lt;0.187.0</code> and used <code>0.186.1</code>
+      in this example.
     </p>
 
     <div id="verdict">Running…</div>
     <ul id="results"></ul>
 
     <script type="module">
-      import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.186.1/+esm';
+      import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/+esm';
       import {
         HyperplaneSlice4,
         TransformN,
@@ -77,11 +75,11 @@ import { SlicedComplex3D } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.
         cuboidCellFacetN,
         describeRepresentationHitN,
         tetrahedralizeCuboidCells
-      } from 'https://cdn.jsdelivr.net/npm/@holotope/core@0.0.23/+esm';
+      } from 'https://cdn.jsdelivr.net/npm/@holotope/core@0.0.24/+esm';
       import {
         SlicedComplex3D,
         representationHitFromSlicedComplex
-      } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.0.23/+esm';
+      } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.0.24/+esm';
 
       const results = document.querySelector('#results');
       const verdict = document.querySelector('#verdict');
