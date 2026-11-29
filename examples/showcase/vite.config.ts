@@ -64,6 +64,8 @@ export default defineConfig({
         scene: local('./scene.html'),
         e8: local('./e8.html'),
         elserSloane: local('./elser-sloane.html'),
+        gradedPhason: local('./graded-phason.html'),
+        torusPost: local('./torus-post.html'),
         ammannBeenker: local('./ammann-beenker.html'),
         penrose: local('./penrose.html'),
         quaternionJulia: local('./quaternion-julia.html'),

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>The Fog Crossing · Holotope</title>
+    <meta
+      name="description"
+      content="Guide a ferry home by matching a hidden pattern. A playable introduction to spatially graded phase."
+    />
+    <link rel="stylesheet" href="./src/graded-phason/crossing.css" />
+  </head>
+  <body>
+    <header class="top">
+      <nav aria-label="Site">
+        <a class="brand" href="./index.html"><i aria-hidden="true"></i> Holotope</a>
+        <div class="top-links">
+          <a href="./index.html#model-sets">Atlas</a><a href="#notebook">Field notes ↓</a>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <header class="intro">
+        <h1>The Fog Crossing</h1>
+        <p>The island ferry is waiting. Restore the lights that mark its way home.</p>
+      </header>
+      <section class="panel" aria-labelledby="task">
+        <div class="harbour">
+          <canvas
+            id="harbour"
+            role="img"
+            aria-label="A ferry at the pier and a line of island beacons. Pale rings mark the recorded pattern. Amber lights show your settings."
+          ></canvas>
+          <div class="legend scene-key">
+            <span><b class="record">○</b> Harbour record</span
+            ><span><b class="player">◆</b> Your lights</span>
+          </div>
+        </div>
+        <div class="console">
+          <div>
+            <div class="step" id="step">Pier · 1 of 2</div>
+            <h2 id="task">Match the pier light</h2>
+            <p class="guide" id="guide">
+              Move the dial until the amber light sits inside the pale ring. This sets the starting point
+              for every beacon.
+            </p>
+          </div>
+          <div>
+            <div id="tuning">
+              <div class="dial-head">
+                <label for="dial" id="dial-label">Starting dial</label
+                ><output id="dial-value" for="dial"></output>
+              </div>
+              <input
+                type="range"
+                id="dial"
+                min="0"
+                max="12"
+                step="1"
+                value="2"
+                aria-describedby="hint"
+              />
+              <div class="ends"><span id="low">Earlier</span><span id="high">Later</span></div>
+            </div>
+            <p class="feedback" id="hint" role="status"></p>
+            <div class="actions">
+              <button id="act" class="primary">Check the pier light</button
+              ><button id="reset" class="plain" hidden>Start over</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <details id="notebook">
+        <summary>Field notes · What did the dial change?</summary>
+        <div class="notes">
+          <p>
+            Imagine two wheels turning as you walk. One measures distance along the shore. The other sets
+            a hidden position in a repeating pattern. The lamp height shows the value of that pattern.
+            Turning the starting dial lines up one light. If the second wheel turns at the wrong rate, a
+            small error grows with distance.
+          </p>
+          <p>
+            The harbour record uses √2 turns per distance unit. The ferry’s instrument uses 7/5. The
+            channel dial adds a little extra turn for every unit travelled. Adding exactly √2 − 7/5
+            restores the recorded path. A position-dependent shift of the internal coordinate is called a
+            <em>graded phason</em>.
+          </p>
+          <p>
+            The recorded height follows the sampled potential. The space between each amber light and its
+            ring is magnified so small misses are visible. The artwork and ferry are a navigation story.
+            The matching rule compares the authored scalar potential at the pier, then at 512 places from
+            0 to 12. A difference up to 0.025 passes the game check.
+          </p>
+          <h2>Explore the reconstruction</h2>
+          <p>
+            This instrument has its own controls. Compare the direct trace, a fixed rational slope and
+            that same slope with its missing turn restored. The window here is centred on zero.
+          </p>
+          <div class="explore">
+            <label
+              >Slope
+              <select id="approx">
+                <option>1/1</option>
+                <option>3/2</option>
+                <option selected>7/5</option>
+                <option>17/12</option>
+                <option>41/29</option>
+              </select></label
+            >
+            <label
+              >Window <input id="span" type="range" min="4" max="32" value="12" /><output
+                id="width"
+                for="span"
+              ></output
+            ></label>
+            <label><input id="graded" type="checkbox" checked /> Show corrected trace</label>
+          </div>
+          <p class="legend">
+            <span>━ Record</span><span class="player">– – Fixed</span
+            ><span class="record">··· Corrected</span>
+          </p>
+          <figure>
+            <figcaption>Potential along the shore</figcaption>
+            <canvas
+              id="profile"
+              role="img"
+              aria-label="Direct, fixed and corrected sampled potential traces"
+            ></canvas>
+          </figure>
+          <figure>
+            <figcaption>Pattern strength by spatial frequency</figcaption>
+            <canvas
+              id="spectrum"
+              role="img"
+              aria-label="Hann-windowed Fourier magnitudes of the three sampled traces"
+            ></canvas>
+          </figure>
+          <p class="readout" id="errors"></p>
+          <p>
+            All traces use the same 512 samples. The lower plot shows the first 49 spatial-frequency bins
+            with a Hann window. Peaks describe repetition along the shore. Electronic energy bands
+            require a separate physical model.
+          </p>
+          <p>
+            <a href="./ammann-beenker.html">Explore the exact Ammann–Beenker lattice</a> ·
+            <a href="https://arxiv.org/abs/2611.05478">Read the graded-phason paper</a>
+          </p>
+        </div>
+      </details>
+      <footer class="bottom">
+        <a href="./index.html#model-sets">← Back to the atlas</a
+        ><a href="./torus-post.html">Next crossing · The Loop Post →</a>
+      </footer>
+    </main>
+    <script type="module" src="./src/graded-phason/page.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>The Loop Post · Holotope</title>
+    <meta
+      name="description"
+      content="Send a letter around a wrapped surface. Turn your view, cut a seam, and discover which routes still return home."
+    />
+    <link rel="stylesheet" href="./src/torus-post/post.css" />
+  </head>
+  <body>
+    <header class="top">
+      <nav aria-label="Site">
+        <a class="brand" href="./index.html"><i aria-hidden="true"></i> Holotope</a>
+        <div class="top-links">
+          <a href="./index.html#curves">Atlas</a><a href="#post-notes">Field notes ↓</a>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <header class="intro">
+        <h1>The Loop Post</h1>
+        <p>Two postal routes start at the same station. Can you get a letter back home?</p>
+      </header>
+      <section class="panel" aria-labelledby="mission">
+        <div class="views">
+          <figure>
+            <figcaption>Wrapped surface</figcaption>
+            <canvas
+              id="surface"
+              role="img"
+              aria-label="Wrapped surface with a solid gold route and a dashed blue route meeting at the post office."
+            ></canvas>
+            <label class="view-turn"
+              >Turn view <input type="range" min="-60" max="75" value="62" id="angle"
+            /></label>
+          </figure>
+          <figure>
+            <figcaption>Unfolded route map</figcaption>
+            <canvas
+              id="map"
+              role="img"
+              aria-label="The gold route runs across the map and the dashed blue route runs vertically. Matching edges join unless their seam is open."
+            ></canvas>
+            <p class="map-key">
+              <span class="player">━ Gold</span> across &nbsp; <span class="record">┄ Blue</span> up
+            </p>
+          </figure>
+        </div>
+        <div class="console">
+          <div>
+            <div class="step">Dispatch desk</div>
+            <h2 id="mission">Make a round trip</h2>
+            <p class="guide" id="dispatch-guide">
+              Send a letter along either line. At a joined edge it comes back on the opposite side of the
+              map. Watch the same letter in both views.
+            </p>
+          </div>
+          <div>
+            <div class="route-actions">
+              <button class="gold" id="send-gold">Send on gold</button
+              ><button class="blue" id="send-blue">Send on blue</button>
+            </div>
+            <p id="report" class="feedback" role="status">Both seams are joined.</p>
+            <div class="seams">
+              <button aria-pressed="false" id="cut-gold">Open gold seam</button
+              ><button aria-pressed="false" id="cut-blue">Open blue seam</button
+              ><button class="plain" id="reset-post">Reset</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <details id="post-notes">
+        <summary>Field notes · What does a cut change?</summary>
+        <div class="notes">
+          <p>
+            Imagine taping the left edge of a map to the right, and its top edge to the bottom. You can
+            go all the way around in two independent directions. Opening a seam gives a route two
+            distinct ends. Turning the view moves their pictures together, but a letter crosses only
+            where the source actually connects.
+          </p>
+          <p>
+            The source is the square surface of a 16 × 16 duoprism in four coordinates. The wrapped view
+            uses stereographic projection into three dimensions and an ordinary camera rotation. The map
+            lays out the two polygon directions. The drawing connects projected vertices with straight
+            strokes. Lines are drawn through the surface so you can follow the letter on its far side.
+          </p>
+          <p>
+            Opening a seam duplicates its bank vertices at the same 4D positions. The dashed banks on the
+            map mark the opened join. Delivery follows directed source edges and succeeds only on
+            returning to the original vertex. The two coloured lines test two specific loops. Local
+            detours and fluid dynamics are outside this postal model.
+          </p>
+          <p class="readout" id="counts"></p>
+          <p><a href="./duoprisms.html">Explore the underlying duoprism</a></p>
+        </div>
+      </details>
+      <footer class="bottom">
+        <a href="./graded-phason.html">← The Fog Crossing</a
+        ><a href="./index.html#curves">Back to the atlas →</a>
+      </footer>
+    </main>
+    <script type="module" src="./src/torus-post/page.ts"></script>
+  </body>
+</html>
