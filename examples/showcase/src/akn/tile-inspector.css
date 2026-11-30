@@ -1,0 +1,142 @@
+@import '../playable/playable.css';
+
+html:has(body.tile-inspector),
+body.tile-inspector {
+  height: auto;
+  overflow: auto;
+}
+.tile-controls {
+  padding: 18px 22px;
+}
+.tile-controls p {
+  margin: 6px 0;
+  color: #cddcd1;
+}
+.tile-controls h2 {
+  margin-top: 0;
+}
+.tile-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tile-buttons label {
+  padding: 6px 8px;
+}
+.tile-buttons button[aria-pressed='true'] {
+  background: #f0c789;
+  color: #172629;
+}
+.tile-views {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #122426;
+  border-block: 1px solid #425553;
+}
+.tile-views figure {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+}
+.tile-views figure + figure {
+  border-left: 1px solid #425553;
+}
+.tile-views figcaption {
+  font-weight: 650;
+}
+.tile-views p,
+.tile-views label {
+  font-size: 13px;
+  color: #c9d7ca;
+}
+.tile-views label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.tile-views svg {
+  width: 100%;
+  display: block;
+  background: radial-gradient(ellipse, #2c4b44, #122426 73%);
+}
+.tile-views input {
+  max-width: min(62%, 200px);
+}
+#solids polygon {
+  stroke: #8ab8aa;
+  stroke-width: 1;
+  fill: #346360;
+}
+#solids .oblate {
+  fill: #49647b;
+}
+#solids .selected {
+  stroke: #ffd796;
+  fill: #b9864b;
+  fill-opacity: 0.9;
+}
+#tile-section .fill {
+  fill: #3d756e;
+}
+#tile-section .selected .fill {
+  fill: #aa7948;
+}
+#tile-section path {
+  fill: none;
+  stroke: #a9ddd2;
+  stroke-width: 1.4;
+}
+#tile-section .selected path {
+  stroke: #ffe0a4;
+  stroke-width: 2;
+}
+#tile-section .section-tile:hover .fill {
+  fill: #518e83;
+}
+#tile-section g:hover .fill {
+  cursor: pointer;
+}
+#tile-window .window-hull {
+  fill: #285551;
+  stroke: #8ac7b9;
+  stroke-width: 2;
+}
+#tile-window .window-point {
+  fill: #ffcd86;
+  stroke: #594228;
+}
+#tile-choice {
+  max-width: 100%;
+}
+#tile-addresses {
+  font: 14px/1.55 var(--mono);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .tile-views {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tile-views figure:last-child {
+    grid-column: 1 / -1;
+    border-top: 1px solid #425553;
+  }
+  .tile-views figure:last-child svg {
+    max-height: 220px;
+  }
+}
+@media (max-width: 420px) {
+  .tile-controls {
+    padding: 14px;
+  }
+  .tile-views figure {
+    padding: 8px;
+  }
+  .tile-views label {
+    flex-wrap: wrap;
+  }
+  .tile-views select {
+    max-width: 100%;
+  }
+}

@@ -86,6 +86,7 @@ there is improved here.
 | [`create600Cell`](/api/core/polytope/functions/create600Cell) | [open](https://nikilp.github.io/holotope.js/playground.html#create600Cell) |
 | [`createCrossPolytope`](/api/core/polytope/functions/createCrossPolytope) | [open](https://nikilp.github.io/holotope.js/playground.html#createCrossPolytope) |
 | [`createDuoprism`](/api/core/polytope/functions/createDuoprism) | [open](https://nikilp.github.io/holotope.js/playground.html#createDuoprism) |
+| [`createFacetIncidenceN`](/api/core/geometry/functions/createFacetIncidenceN) | [open](https://nikilp.github.io/holotope.js/playground.html#createFacetIncidenceN) |
 | [`createHypercube`](/api/core/polytope/functions/createHypercube) | [open](https://nikilp.github.io/holotope.js/playground.html#createHypercube) |
 | [`createHyperrectangle`](/api/core/polytope/functions/createHyperrectangle) | [open](https://nikilp.github.io/holotope.js/playground.html#createHyperrectangle) |
 | [`createSimplex`](/api/core/polytope/functions/createSimplex) | [open](https://nikilp.github.io/holotope.js/playground.html#createSimplex) |

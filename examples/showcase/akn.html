@@ -23,13 +23,14 @@
     </style>
   </head>
   <body>
+    <div id="akn-points">
     <div id="app"></div>
     <div id="hud">
       <strong>Holotope.js</strong> — 3D icosahedral model set from a primitive Z⁶ lattice.<br />
       <span class="detail">Left: the Ammann–Kramer–Neri physical-space network.<br />
       Right: the same provenance inside its rhombic-triacontahedral window.<br /></span>
       <span id="stats">…</span><br />
-      <a href="./index.html">← all examples</a>
+      <a href="./index.html">← all examples</a> · <a href="?view=tiles">Inspect solid tiles</a> · <a href="./facet-neighbours.html#akn">Shared-face inspector</a>
     </div>
     <div id="physical-label" class="view-label"><strong>physical R³</strong><br />golden-axis module and six edge directions</div>
     <div id="internal-label" class="view-label"><strong>internal R³</strong><br />30 exact facets from the projected six-cube</div>
@@ -62,6 +63,53 @@
       presets translate internal space by exact seventh units; their zero boundary count certifies
       a regular cut while the physical network changes through local phason rearrangements.</p>
     </template>
-    <script type="module" src="/src/akn.ts"></script>
+    </div>
+    <template id="tile-inspector">
+      <header class="top"><nav aria-label="Site"><a class="brand" href="./index.html">Holotope</a>
+        <div class="top-links"><a href="./facet-neighbours.html#akn">Shared faces</a><a href="./akn.html">Point view</a></div>
+      </nav></header>
+      <main>
+        <header class="intro"><h1>The Switching Room</h1><p>Four tiles fit inside one shell. Can the inside change while the outside stays the same?</p></header>
+        <section class="panel" aria-labelledby="tile-task">
+          <div class="tile-controls">
+            <h2 id="tile-task">Change the cut</h2>
+            <p id="tile-status" aria-live="polite"></p>
+            <div class="tile-buttons" role="group" aria-label="Choose a cut">
+              <button data-cut="before" aria-pressed="true">Before</button>
+              <button data-cut="after" aria-pressed="false">After</button>
+              <button data-cut="singular" aria-pressed="false">Centered</button>
+              <label><input id="whole-box" type="checkbox"> Explore the whole box</label>
+            </div>
+          </div>
+          <div class="tile-views">
+            <figure><figcaption>Solid tiles</figcaption><svg id="solids" viewBox="0 0 400 290" role="img" aria-label="Projection of the selected solid tile region"></svg>
+              <label>Turn view <input id="tile-orbit" type="range" min="-180" max="180" value="32"></label>
+            </figure>
+            <figure><figcaption>Slice through the tiles</figcaption><svg id="tile-section" viewBox="0 0 400 290" role="img" aria-label="Section through the solid tiles. Select a tile here or with the menu below."></svg>
+              <label>Slice position <input id="tile-level" type="range" min="0" max="100" value="53"></label>
+              <label>Slice direction <select id="tile-plane"><option value="z">Straight across</option><option value="tilted">Tilted</option></select></label>
+            </figure>
+            <figure><figcaption>Hidden-coordinate window</figcaption><svg id="tile-window" viewBox="0 0 400 290" role="img" aria-label="Window silhouette and the selected tile's corners in internal space"></svg>
+              <p>Gold dots mark the selected tile’s corners in the hidden coordinates.</p>
+            </figure>
+          </div>
+          <div class="tile-controls">
+            <label for="tile-choice">Select a tile in the slice</label>
+            <select id="tile-choice"><option value="">Choose a tile</option></select>
+            <p id="section-status" role="status"></p>
+            <p id="tile-selection" role="status">Pick a tile in the slice to find it in the other views.</p>
+            <details id="lattice-evidence"><summary>Source addresses and weights</summary><div id="tile-addresses"></div></details>
+          </div>
+        </section>
+        <details><summary>Field notes · What changed?</summary><div class="notes">
+          <p>The two regular cuts shift a fixed acceptance window relative to the same six-dimensional lattice. Every tile keeps a key based on its integer base address and three axes. The twelve exterior faces of the four-tile study have the same addresses in both cuts.</p>
+          <p id="flip-fraction"></p>
+          <p>The centered cut hits the window boundary. Here the inspector reports boundary sites and waits for you to choose a regular cut before showing tiles. The whole-box view has its own exposed faces where the finite coefficient box ends.</p>
+          <p>The middle view is an intersection with a plane. Select a spot to see its contributing source addresses and weights. Near a shared edge, the readout lists every tile the pick found and shows weights for the selected one.</p>
+          <p><a href="./facet-neighbours.html#akn">Compare the shell on its own</a> · <a href="./docs/learn/theory/model-sets#ammann-kramer-neri-icosahedral-model-set">Read about the model set</a></p>
+        </div></details>
+      </main>
+    </template>
+    <script type="module" src="./src/akn-entry.ts"></script>
   </body>
 </html>

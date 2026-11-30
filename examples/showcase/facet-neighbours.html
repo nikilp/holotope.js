@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Which cubes really touch? · Holotope</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #101b25;
+        --panel: #192936;
+        --muted: #aec1cb;
+        --line: #385061;
+        --gold: #ffc177;
+        --mint: #72e5c0;
+        font:
+          16px/1.45 system-ui,
+          sans-serif;
+        color: #edf4f6;
+        background: var(--bg);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        max-width: 1130px;
+        margin: auto;
+        padding: clamp(1rem, 3vw, 2.5rem);
+      }
+      h1 {
+        font-size: clamp(2rem, 5vw, 3.7rem);
+        letter-spacing: -0.045em;
+        line-height: 1.04;
+        margin: 0.3rem 0 0.65rem;
+      }
+      h2 {
+        font-size: 1.1rem;
+        margin: 0.2rem 0 0.7rem;
+      }
+      p {
+        margin: 0.4rem 0 0.7rem;
+      }
+      .kicker,
+      dt {
+        color: var(--muted);
+        font-size: 0.76rem;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+      }
+      header p {
+        max-width: 75ch;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.65fr) minmax(265px, 1fr);
+        gap: 1rem;
+        align-items: start;
+      }
+      figure,
+      aside {
+        margin: 0;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 1rem;
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        background: radial-gradient(ellipse at center, #233541 0%, #142430 73%);
+        border-radius: 7px;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        accent-color: var(--mint);
+      }
+      button,
+      select {
+        background: #223747;
+        color: #e9f1f5;
+        border: 1px solid #537285;
+        border-radius: 6px;
+        padding: 0.33rem 0.65rem;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        background: #18534c;
+        border-color: var(--mint);
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid white;
+        outline-offset: 2px;
+      }
+      nav,
+      .row,
+      .list {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      nav {
+        margin: 1.2rem 0;
+      }
+      label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+      input[type='range'] {
+        width: 7rem;
+      }
+      a {
+        color: var(--mint);
+      }
+      .legend {
+        font-size: 0.84rem;
+        color: var(--muted);
+        margin: 0.45rem 0;
+      }
+      .list {
+        margin: 0.65rem 0;
+      }
+      .list button {
+        font-size: 0.86rem;
+      }
+      [data-role='neighbour'] {
+        border-color: #479d89;
+      }
+      [data-role='opposite'] {
+        border-style: dashed;
+      }
+      [data-role='selected'] {
+        border-color: var(--gold);
+        color: var(--gold);
+      }
+      dd {
+        margin: 0 0 0.8rem;
+      }
+      #detail {
+        overflow-wrap: anywhere;
+        color: var(--muted);
+      }
+      summary {
+        cursor: pointer;
+      }
+      #stats {
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      small {
+        color: var(--muted);
+      }
+      figure .row {
+        margin-top: 0.6rem;
+      }
+      figcaption {
+        color: var(--muted);
+        font-size: 0.86rem;
+      }
+      #shell {
+        color: var(--mint);
+      }
+      @media (max-width: 730px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        main {
+          padding: 0.85rem;
+        }
+        figure,
+        aside {
+          padding: 0.7rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="kicker"><a href="./index.html">Holotope atlas</a> · Source topology study</div>
+        <h1>Which cubes really touch?</h1>
+        <p id="lead"></p>
+      </header>
+      <nav aria-label="Example">
+        <button id="cubeTab">Tesseract</button><button id="aknTab">Quasicrystal flip</button>
+      </nav>
+      <div class="layout">
+        <figure>
+          <svg
+            id="view"
+            viewBox="0 0 560 420"
+            role="img"
+            aria-label="Projected source cells, also selectable using the cell buttons"
+          ></svg>
+          <figcaption id="legend" class="legend"></figcaption>
+          <div class="row">
+            <label>Rotate <input id="angle" type="range" min="-180" max="180" value="24" /></label
+            ><label id="separateLabel"
+              >Separate cells <input id="gap" type="range" min="0" max="100" value="42"
+            /></label>
+          </div>
+        </figure>
+        <aside>
+          <div class="kicker" id="kind"></div>
+          <h2 id="question"></h2>
+          <div id="prediction-panel">
+            <label>Which cube shares no face? <select id="prediction" aria-label="Which cube shares no face?"></select></label>
+            <div class="row">
+              <button id="check-prediction">Check prediction</button>
+              <button id="reveal-neighbours">Show shared faces</button>
+            </div>
+            <p id="prediction-result" role="status"></p>
+          </div>
+          <p id="stats" aria-live="polite"></p>
+          <div id="flipControls" class="row" hidden>
+            <button id="before">Before</button><button id="after">After</button
+            ><label><input id="onlyShell" type="checkbox" />Outer shell only</label>
+          </div>
+          <div class="list" id="cells" role="group" aria-label="Choose a source cell"></div>
+          <p id="shell"></p>
+          <p id="exchange" hidden></p>
+          <h2 id="cross-heading">Across each face</h2>
+          <div class="list" id="faces"></div>
+          <p id="detail" aria-live="polite"></p>
+          <details>
+            <summary>How the answer is determined</summary>
+            <p id="method"></p>
+            <p id="tilesLink" hidden><a href="./akn.html?view=tiles">Pick a solid tile in a section</a></p>
+          </details>
+        </aside>
+      </div>
+    </main>
+    <script type="module" src="./src/facet-neighbours.ts"></script>
+  </body>
+</html>

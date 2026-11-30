@@ -53,6 +53,7 @@ export default defineConfig({
         playground: local('./playground.html'),
         dimensionBridge: local('./dimension-bridge.html'),
         mechanicsWorkbench: local('./mechanics-workbench.html'),
+        facetNeighbours: local('./facet-neighbours.html'),
         tesseract: local('./tesseract.html'),
         polychora: local('./polychora.html'),
         duoprisms: local('./duoprisms.html'),

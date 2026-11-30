@@ -221,7 +221,7 @@ describe('source-linked sheet — withheld from the built gallery', () => {
 
     expect(built).toEqual([
       'akn.html', 'ammann-beenker.html', 'atlas-classic.html', 'bicomplex-julia.html', 'compute.html',
-      'dimension-bridge.html', 'duoprisms.html', 'e8.html', 'elser-sloane.html',
+      'dimension-bridge.html', 'duoprisms.html', 'e8.html', 'elser-sloane.html', 'facet-neighbours.html',
       'flatland.html', 'gpu.html', 'graded-phason.html', 'hopf.html', 'index.html', 'knots.html',
       'mechanics-workbench.html', 'nd-contact.html', 'penrose.html',
       'physics-browser.html', 'platonic-brots.html', 'playground.html',
@@ -248,10 +248,11 @@ describe('source-linked sheet — withheld from the built gallery', () => {
     const linked = [...new Set(
       [...gallery.matchAll(/href="\.\/([a-z0-9-]+\.html)"/g)].map((match) => match[1]!)
     )].sort();
-    // 29: the twenty studies, two playable companions, both Hidden Direction entries, both classic
+    // 30: the twenty studies, three playable companions, both Hidden Direction entries, both classic
     // instruments they were built from, One More Direction, the previous
     // gallery, and the atlas's own mark linking home.
-    expect(linked.length).toBe(29);
+    expect(linked.length).toBe(30);
+    expect(linked).toContain('facet-neighbours.html');
     expect(linked).toContain('graded-phason.html');
     expect(linked).toContain('torus-post.html');
     expect(linked).toContain('flatland.html');
