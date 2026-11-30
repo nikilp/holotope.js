@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.0.25
+
+This release adds source face ownership and solid Ammann–Kramer–Neri tiling.
+All five Holotope packages advance together.
+
+### Core
+
+- `createFacetIncidenceN` indexes which source cells own each face. Use it
+  with one homogeneous cell group or one authored face-lattice layer. It
+  preserves distinct authored face IDs and reports every owner. Queries on
+  this unsigned index depend on source connectivity, independent of the
+  positions or projection used to draw the geometry.
+- `aknTilePatch` assembles exact prolate and oblate rhombohedra in a finite
+  six-dimensional coefficient box. Tile keys identify their lattice base
+  and three axes across cuts. The corner rows reference one patch. The
+  supported coefficient radii are 1–3. A cut with a boundary hit returns the
+  source points and boundary count with status `boundary-hit`.
+
+### Physics
+
+- Source-simplex bending uses the shared facet index for hinge discovery.
+  The hinge order and the handling of exposed and ambiguous faces follow
+  the existing bending contract.
+
+### Showcase
+
+- [Which Cubes Really Touch?](https://nikilp.github.io/holotope.js/facet-neighbours.html)
+  lets you predict a neighbour and cross a shared square on a tesseract.
+- [The Switching Room](https://nikilp.github.io/holotope.js/akn.html?view=tiles)
+  compares two fillings of the same quasicrystal shell. Pick a point in a
+  section to inspect its source tile, lattice addresses and affine weights.
+- [The Fog Crossing](https://nikilp.github.io/holotope.js/graded-phason.html)
+  uses a harbour signal to introduce a position-dependent phase correction.
+  [The Loop Post](https://nikilp.github.io/holotope.js/torus-post.html) follows
+  a letter around a wrapped surface and lets you open either seam.
+
 ## v0.0.24
 
 This release improves continuous contact between rotating 4D bodies and adds

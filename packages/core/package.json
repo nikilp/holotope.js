@@ -1,6 +1,6 @@
 {
   "name": "@holotope/core",
-  "version": "0.0.24",
+  "version": "0.0.25",
   "description": "N-dimensional geometry, transforms, polytopes, and projection for TypeScript.",
   "license": "MIT",
   "repository": {
