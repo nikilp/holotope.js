@@ -1,4 +1,4 @@
-import { makeSurface, traceRoute, type Route } from './surface.js';
+import { makeSurface, type Route } from './surface.js';
 import { displayMap, displaySurface, type Delivery } from './views.js';
 
 const surfaceCanvas = document.querySelector<HTMLCanvasElement>('#surface')!;
@@ -10,7 +10,7 @@ const guide = document.querySelector<HTMLElement>('#dispatch-guide')!;
 const routes = ['gold', 'blue'] as const;
 const open = { gold: false, blue: false };
 let world = makeSurface(false, false);
-let traces = { gold: traceRoute(world, 'gold'), blue: traceRoute(world, 'blue') };
+let traces = { gold: world.traceRoute('gold'), blue: world.traceRoute('blue') };
 let delivery: Delivery | undefined;
 let deliveryTimer: number | undefined;
 function paint() {
@@ -36,7 +36,7 @@ function controls() {
 }
 function rebuild() {
   world = makeSurface(open.gold, open.blue);
-  traces = { gold: traceRoute(world, 'gold'), blue: traceRoute(world, 'blue') };
+  traces = { gold: world.traceRoute('gold'), blue: world.traceRoute('blue') };
   delivery = undefined;
   controls();
   paint();

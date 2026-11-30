@@ -7,6 +7,7 @@ import {
   sectionSimplexGroupN,
   simplexizeCuboidGroupN,
   type AKNTile,
+  type AKNTilePatch,
   type CellGroup,
   type SectionSimplexGroupNResultN
 } from '@holotope/core';
@@ -14,7 +15,7 @@ import { flipStudy } from '../facet-neighbour-model.js';
 
 export type Cut = 'before' | 'after' | 'singular';
 export const CUT_LABELS = { before: '(1, 1, 2)/7', after: '(2, 1, 2)/7', singular: '(0, 0, 0)' };
-const samples = new Map<Cut, ReturnType<typeof aknTilePatch>>();
+const samples = new Map<Cut, AKNTilePatch>();
 
 export function createTileScene(cut: Cut, wholeBox: boolean) {
   let patch = samples.get(cut);
@@ -52,7 +53,7 @@ export function createTileScene(cut: Cut, wholeBox: boolean) {
 
 function localTiles(
   tiles: readonly AKNTile[],
-  points: ReturnType<typeof aknTilePatch>['points'],
+  points: AKNTilePatch['points'],
   after: boolean
 ) {
   const study = flipStudy(after);

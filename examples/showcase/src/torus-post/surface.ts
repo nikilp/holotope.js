@@ -11,7 +11,7 @@ export interface Surface {
   nodes: Node[];
   faces: number[][];
   start: number;
-  forward: Record<Route, Map<number, number>>;
+  traceRoute(route: Route): { ids: number[]; returns: boolean };
 }
 
 // Each square is an edge × edge of two polygons in R⁴. A cut duplicates
@@ -43,21 +43,21 @@ export function makeSurface(goldOpen: boolean, blueOpen: boolean): Surface {
     forward.blue.set(a, d);
     forward.blue.set(b, c);
   }
-  return { nodes, faces, start: id(order / 2, order / 2), forward };
-}
-
-export function traceRoute(surface: Surface, route: Route) {
-  const ids = [surface.start];
-  const visited = new Set(ids);
-  let from = surface.start;
-  while (true) {
-    const next = surface.forward[route].get(from);
-    if (next === undefined) return { ids, returns: false };
-    ids.push(next);
-    if (visited.has(next)) return { ids, returns: next === surface.start };
-    visited.add(next);
-    from = next;
+  const start = id(order / 2, order / 2);
+  function traceRoute(route: Route) {
+    const ids = [start];
+    const visited = new Set(ids);
+    let from = start;
+    while (true) {
+      const next = forward[route].get(from);
+      if (next === undefined) return { ids, returns: false };
+      ids.push(next);
+      if (visited.has(next)) return { ids, returns: next === start };
+      visited.add(next);
+      from = next;
+    }
   }
+  return { nodes, faces, start, traceRoute };
 }
 
 // Both seam copies of a vertex share this display position. The chart next

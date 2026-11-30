@@ -8,7 +8,7 @@ import {
   startingPhase
 } from '../../src/graded-phason/model.js';
 import { checkSignal, lampAt, mismatch, newCrossing } from '../../src/graded-phason/crossing.js';
-import { makeSurface, order, projectedVertex, traceRoute } from '../../src/torus-post/surface.js';
+import { makeSurface, order, projectedVertex } from '../../src/torus-post/surface.js';
 
 describe('graded phase in the notebook and the crossing', () => {
   it('restores the irrational trace and retains the fixed-slope control across orders', () => {
@@ -64,7 +64,7 @@ describe('the loop post', () => {
         edges.add(n + ',' + v);
       });
     for (const route of ['gold', 'blue'] as const) {
-      const t = traceRoute(s, route);
+      const t = s.traceRoute(route);
       expect(t.returns).toBe(!(route === 'gold' ? gold : blue));
       expect(t.ids.at(-1) === s.start).toBe(t.returns);
       expect(t.ids.length).toBe((t.returns ? order : order / 2) + 1);
@@ -77,10 +77,10 @@ describe('the loop post', () => {
       last = s.nodes[order]!;
     expect(first.source).toEqual(last.source);
     expect(first.u).not.toEqual(last.u);
-    const trace = traceRoute(s, 'gold');
+    const trace = s.traceRoute('gold');
     for (const angle of [-0.8, 0, 0.7]) {
       expect(projectedVertex(first, angle)).toEqual(projectedVertex(last, angle));
-      expect(traceRoute(s, 'gold')).toEqual(trace);
+      expect(s.traceRoute('gold')).toEqual(trace);
     }
   });
 });
