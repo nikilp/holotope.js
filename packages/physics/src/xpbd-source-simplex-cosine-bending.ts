@@ -1,6 +1,7 @@
 import {
   CellComplex,
   VecN,
+  createFacetIncidenceN,
   createSourceCellIdN,
   createSourceCellReferenceN,
   inspectSourceCellReferenceN,
@@ -814,37 +815,10 @@ function validateAndCompile(
     });
   }
 
-  // Canonical face key: sorted source-vertex tuple, compared numerically.
-  // Sorting the tuple as a string would place vertex 10 before vertex 9 and
-  // silently reorder hinges on any mesh with more than ten vertices.
-  const incidence = new Map<string, number[]>();
-  for (const cell of cells) {
-    for (let omit = 0; omit < cell.vertices.length; omit++) {
-      const face = cell.vertices
-        .filter((_, slot) => slot !== omit)
-        .slice()
-        .sort((left, right) => left - right);
-      const key = face.join(',');
-      const owners = incidence.get(key);
-      if (owners === undefined) incidence.set(key, [cell.cellIndex]);
-      else owners.push(cell.cellIndex);
-    }
-  }
-
-  const keys = [...incidence.keys()].sort((left, right) => {
-    const a = left.split(',').map(Number);
-    const b = right.split(',').map(Number);
-    for (let index = 0; index < Math.min(a.length, b.length); index++) {
-      if (a[index] !== b[index]) return a[index]! - b[index]!;
-    }
-    return a.length - b.length;
-  });
-
+  const incidence = createFacetIncidenceN({ group });
   const hinges: XpbdSourceSimplexBendingHingeN[] = [];
   let boundaryFaceCount = 0;
-  for (const key of keys) {
-    const owners = incidence.get(key)!.slice().sort((left, right) => left - right);
-    const sharedVertices = key.split(',').map(Number);
+  for (const { vertices: sharedVertices, owners } of incidence.facets) {
     if (owners.length === 1) { boundaryFaceCount++; continue; }
     if (owners.length > 2) {
       // All-or-nothing: pairing two of three incident cells would invent an
@@ -854,7 +828,7 @@ function validateAndCompile(
         'incident cells; a non-manifold face has no unambiguous hinge'
       );
     }
-    const [indexA, indexB] = owners as [number, number];
+    const indexA = owners[0]!, indexB = owners[1]!;
     const cellA = cells[indexA]!;
     const cellB = cells[indexB]!;
     const apex = (cell: CompiledCellN): number => {
