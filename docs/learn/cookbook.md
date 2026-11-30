@@ -3,6 +3,40 @@
 These recipes use the stable public package boundaries. They are intentionally
 small; use the linked showcase sources as complete browser scaffolds.
 
+## Find the cells across a shared face
+
+To walk across a tesseract, ask which cubes own the same source square. The
+answer stays the same when you rotate the model or separate its cells on screen.
+
+```ts
+import { createFacetIncidenceN, createHypercube } from '@holotope/core';
+
+const tesseract = createHypercube({ dim: 4, maxCellDimension: 3 });
+const group = tesseract.cellsOfDim(3)[0];
+if (!group) throw new Error('No cubes in the source');
+const index = createFacetIncidenceN({ group, cornerOrder: 'binary' });
+const neighbours = index.neighboursOf(0); // six of the other seven cubes
+const faces = index.facetsOf(0).map(id => index.facets[id]!); // six squares
+```
+
+The index covers **one group or one authored layer**. A simplex needs no corner
+order. Binary cuboids use a bit per local axis; a quad listed around its
+perimeter needs `cornerOrder: 'cyclic'`. A declared polygon is already cyclic.
+With a face lattice, use `createFacetIncidenceN({ lattice, cellDim: 3 })`
+to retain authored facet IDs, even when their vertex sets coincide. For an
+inferred group, IDs follow numeric tuple order and can change when the topology
+changes. Retain source vertex IDs when comparing two different snapshots.
+
+One owner marks an exposed face **in the supplied region**; two owners identify
+a shared face, and three or more are all reported. Declared but unused facets
+have zero owners. The returned vertex lists are sorted IDs, not oriented
+polygon loops. Keep the index across display changes; rebuild it after a source
+edit. If you only want cells containing an arbitrary list of vertex IDs, use
+`findIncidentCellsN(group, ids)`. Two opposite corners of a quad pass that
+containment test, but the diagonal between them is not an edge in this index.
+Neither query is a distance, collision, or visibility test.
+The showcase example is in `examples/showcase/src/facet-neighbour-model.ts`.
+
 ## Render one R4 complex as a projection and an exact section
 
 `SlicedComplex3D` needs tetrahedral 3-cells to cut. A cuboid tesseract should

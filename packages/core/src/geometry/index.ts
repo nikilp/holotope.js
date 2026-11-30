@@ -5,6 +5,9 @@ export {
   type CellComplexDirectionalBoundsN
 } from './cell-complex-bounds.js';
 export { cuboidCellFacetN, type CellFacetN } from './cell-facet.js';
+export {
+  createFacetIncidenceN, type FacetIncidenceSourceN, type FacetIncidenceN, type FacetOwnersN
+} from './facet-incidence.js';
 export { findIncidentCellsN } from './cell-incidence.js';
 export {
   simplexizeCuboidGroupN,

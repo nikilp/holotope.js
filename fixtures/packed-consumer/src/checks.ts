@@ -1,3 +1,4 @@
+import { createFacetIncidenceN, type FacetIncidenceSourceN, type FacetOwnersN } from '@holotope/core/geometry';
 /**
  * The headless conformance checks, run inside the isolated consumer.
  *
@@ -1390,6 +1391,14 @@ export function sectionChartRender(): void {
 
 export function geometryComposition(): void {
   const complex = createHypercube({ dim: 4, size: 3, maxCellDimension: 3 });
+  const cubeGroup = complex.cellsOfDim(3)[0]!;
+  const source: FacetIncidenceSourceN = { group: cubeGroup, cornerOrder: 'binary' };
+  const incidence = createFacetIncidenceN(source);
+  const isSharedSquare = (facet: FacetOwnersN): boolean =>
+    facet.vertices.length === 4 && facet.owners.length === 2;
+  assert(incidence.facets.length === 24 && incidence.facets.every(isSharedSquare) &&
+    incidence.neighboursOf(0).length === 6,
+    'the packed geometry entry must retain source-cell facet ownership');
   assert(facetNames(complex) === EXPECTED_FACETS, `size-3 facets were ${facetNames(complex)}`);
   const bounds = cellComplexBoundsAlongAxisN(complex, 3);
   assert(bounds.min === -1.5 && bounds.max === 1.5, `w bounds were [${bounds.min}, ${bounds.max}]`);
