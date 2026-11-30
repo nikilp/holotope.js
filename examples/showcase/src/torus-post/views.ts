@@ -17,9 +17,14 @@ function drawing(canvas: HTMLCanvasElement) {
     h = canvas.clientHeight,
     scale = Math.min(devicePixelRatio || 1, 2);
   const c = canvas.getContext('2d')!;
-  canvas.width = Math.round(w * scale);
-  canvas.height = Math.round(h * scale);
-  c.scale(scale, scale);
+  const pixelWidth = Math.round(w * scale);
+  const pixelHeight = Math.round(h * scale);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+  c.clearRect(0, 0, w, h);
   return { c, w, h };
 }
 function line(c: CanvasRenderingContext2D, pts: Point[], close = false) {
@@ -37,12 +42,16 @@ function pin(c: CanvasRenderingContext2D, p: Point, packet: boolean) {
   c.strokeStyle = '#fff2d4';
   c.lineWidth = 1.6;
   if (packet) {
-    c.fillRect(-6, -4.5, 12, 9);
+    c.strokeStyle = '#102729';
+    c.lineWidth = 3;
+    c.strokeRect(-9, -6, 18, 12);
+    c.fillRect(-9, -6, 18, 12);
     c.strokeStyle = '#76572c';
+    c.lineWidth = 1.6;
     line(c, [
-      { x: -6, y: -4 },
-      { x: 0, y: 1 },
-      { x: 6, y: -4 }
+      { x: -9, y: -5 },
+      { x: 0, y: 2 },
+      { x: 9, y: -5 }
     ]);
     c.stroke();
   } else {

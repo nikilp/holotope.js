@@ -11,9 +11,8 @@ const routes = ['gold', 'blue'] as const;
 const open = { gold: false, blue: false };
 let world = makeSurface(false, false);
 let traces = { gold: traceRoute(world, 'gold'), blue: traceRoute(world, 'blue') };
-let delivery: Delivery | undefined,
-  frame = 0,
-  moving = false;
+let delivery: Delivery | undefined;
+let deliveryTimer: number | undefined;
 function paint() {
   displaySurface(surfaceCanvas, world, traces, (Number(angle.value) * Math.PI) / 180, delivery);
   displayMap(map, world, traces, delivery);
@@ -23,8 +22,8 @@ function controls() {
     const cut = document.querySelector<HTMLButtonElement>('#cut-' + route)!;
     cut.textContent = (open[route] ? 'Mend ' : 'Open ') + route + ' seam';
     cut.setAttribute('aria-pressed', String(open[route]));
-    cut.disabled = moving;
-    document.querySelector<HTMLButtonElement>('#send-' + route)!.disabled = moving;
+    cut.disabled = deliveryTimer !== undefined;
+    document.querySelector<HTMLButtonElement>('#send-' + route)!.disabled = deliveryTimer !== undefined;
   }
   const count = Number(traces.gold.returns) + Number(traces.blue.returns);
   document.querySelector('#counts')!.textContent =
@@ -43,24 +42,12 @@ function rebuild() {
   paint();
 }
 function send(route: Route) {
-  if (moving) return;
+  if (deliveryTimer !== undefined) return;
   const trace = traces[route];
-  moving = true;
-  controls();
   const name = route === 'gold' ? 'Gold' : 'Blue';
-  report.textContent = name + ' letter in transit…';
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const start = performance.now(),
-    duration = trace.ids.length * 125;
-  function tick(now: number) {
-    const progress = reduced ? 1 : Math.min(1, (now - start) / duration);
-    delivery = { route, progress };
-    paint();
-    if (progress < 1) {
-      frame = requestAnimationFrame(tick);
-      return;
-    }
-    moving = false;
+  function finishDelivery() {
+    stopDelivery();
+    delivery = { route, progress: 1 };
     controls();
     if (trace.returns) {
       report.textContent = name + ' delivered. The letter returned to the same station.';
@@ -68,15 +55,40 @@ function send(route: Route) {
       guide.textContent =
         open.gold || open.blue
           ? 'Turn the view and send again. The return journey survives as long as its seam stays joined.'
-          : 'Now open one seam. Predict which line will still bring your letter home, then try it.';
+          : 'Open the ' + route + ' seam and send the same letter again. Watch where it stops on the map.';
     } else {
       report.textContent = name + ' stopped at the open seam.';
       mission.textContent = 'Two ends, one picture';
       guide.textContent =
         'The banks still overlap in the wrapped view. On the map the letter reaches a cut edge. Mend this seam or try the other route.';
     }
+    paint();
   }
-  tick(start);
+
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    finishDelivery();
+    return;
+  }
+  const start = performance.now();
+  const duration = (trace.ids.length - 1) * 125;
+  // An embedded browser can pause animation frames while the page still handles input.
+  deliveryTimer = window.setInterval(() => {
+    const progress = (performance.now() - start) / duration;
+    if (progress >= 1) finishDelivery();
+    else {
+      delivery = { route, progress };
+      paint();
+    }
+  }, 32);
+  delivery = { route, progress: 0 };
+  report.textContent = name + ' letter in transit… Watch the envelope in both views.';
+  controls();
+  paint();
+}
+
+function stopDelivery() {
+  window.clearInterval(deliveryTimer);
+  deliveryTimer = undefined;
 }
 for (const route of routes) {
   document.querySelector('#send-' + route)!.addEventListener('click', () => send(route));
@@ -90,8 +102,7 @@ for (const route of routes) {
   });
 }
 document.querySelector('#reset-post')!.addEventListener('click', () => {
-  cancelAnimationFrame(frame);
-  moving = false;
+  stopDelivery();
   open.gold = false;
   open.blue = false;
   angle.value = angle.defaultValue;
@@ -99,7 +110,7 @@ document.querySelector('#reset-post')!.addEventListener('click', () => {
   mission.textContent = 'Make a round trip';
   report.textContent = 'Both seams are joined.';
   guide.textContent =
-    'Send a letter along either line. At a joined edge it comes back on the opposite side of the map. Watch the same letter in both views.';
+    'Press Send on gold. Follow the envelope in both views. At a joined edge it reappears on the opposite side of the map.';
 });
 angle.addEventListener('input', paint);
 new ResizeObserver(paint).observe(surfaceCanvas);
