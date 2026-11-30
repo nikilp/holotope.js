@@ -73,6 +73,7 @@ export {
   type AKNPatchOptions,
   type AKNPhasonOffset
 } from './akn.js';
+export { aknTilePatch, type AKNTile, type AKNTilePatch, type AKNTilePatchOptions } from './akn-tiles.js';
 /**
  * The golden-ratio ring the AKN and Elser–Sloane constructions are stated over.
  *

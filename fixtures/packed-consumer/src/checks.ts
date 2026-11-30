@@ -1,3 +1,4 @@
+import { aknTilePatch, type AKNTilePatchOptions } from '@holotope/core/lattice';
 import { createFacetIncidenceN, type FacetIncidenceSourceN, type FacetOwnersN } from '@holotope/core/geometry';
 /**
  * The headless conformance checks, run inside the isolated consumer.
@@ -1399,6 +1400,14 @@ export function geometryComposition(): void {
   assert(incidence.facets.length === 24 && incidence.facets.every(isSharedSquare) &&
     incidence.neighboursOf(0).length === 6,
     'the packed geometry entry must retain source-cell facet ownership');
+  const aknOptions: AKNTilePatchOptions = {
+    coefficientRadius: 1,
+    phasonOffsetSevenths: [{ a: 1n, b: 0n }, { a: 1n, b: 0n }, { a: 2n, b: 0n }]
+  };
+  const tiles = aknTilePatch(aknOptions);
+  assert(tiles.status === 'regular-in-box' && tiles.tiles.length > 0 &&
+    tiles.tiles.every(tile => tile.vertexRows.length === 8),
+    'the packed lattice entry must build regular AKN tiles with source rows');
   assert(facetNames(complex) === EXPECTED_FACETS, `size-3 facets were ${facetNames(complex)}`);
   const bounds = cellComplexBoundsAlongAxisN(complex, 3);
   assert(bounds.min === -1.5 && bounds.max === 1.5, `w bounds were [${bounds.min}, ${bounds.max}]`);

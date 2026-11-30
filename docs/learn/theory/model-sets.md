@@ -190,6 +190,15 @@ const patch = aknPatch({
 const rotated = aknRotate5(patch.points[0]!.coefficients as AKNCoefficients);
 ```
 
+For solid tiles, call `aknTilePatch` with the same exact offset and a coefficient
+radius from one to three. It keeps every accepted point in the coefficient box
+and builds rhombohedra from three positive lattice axes and eight admitted
+corners. Tile keys persist across cuts, and vertex rows address one patch.
+`boundary-hit` retains the exact point evidence for a singular cut in that
+box. A regular box may expose faces where tiles outside it have been omitted.
+The [solid tile inspector](https://nikilp.github.io/holotope.js/akn.html?view=tiles) connects a visible section to its
+source tile and six-dimensional addresses.
+
 ## Elser-Sloane canonical model set and sections
 
 The Elser-Sloane scheme applies cut-and-project to the E8 lattice itself. Its two four-dimensional readings are the Galois-conjugate icosian embeddings already used by the E8 folding construction. The physical coordinate is an icosian `x`; the internal coordinate is its conjugate `x*`.
