@@ -222,7 +222,9 @@ function update() {
     new Option('Choose a cube', ''),
     ...S.names.flatMap((name, i) => (i === picked ? [] : [new Option(name, String(i))]))
   );
-  prediction.value = [...prediction.options].some((option) => option.value === previous) ? previous : '';
+  prediction.value = Array.from(prediction.options).some((option) => option.value === previous)
+    ? previous
+    : '';
   $('faces').replaceChildren(
     ...S.index.facetsOf(picked).map((id) => {
       const other = S.index.facets[id]!.owners.find((c) => c !== picked);
