@@ -1,4 +1,4 @@
-import { channelLength, lampAt, type Crossing } from './crossing.js';
+import { channelLength, channelStations, lampAt, type Crossing } from './crossing.js';
 
 function ferry(c: CanvasRenderingContext2D, x: number, y: number, scale: number) {
   c.save();
@@ -43,8 +43,7 @@ export function paintHarbour(canvas: HTMLCanvasElement, state: Crossing, crossin
   shade.addColorStop(1, '#102b35cf');
   c.fillStyle = shade;
   c.fillRect(0, h * 0.49, w, h * 0.51);
-  const stations = [0, 1.72, 3.41, 5.13, 6.89, 8.54, 10.3, channelLength];
-  for (const [i, r] of stations.entries()) {
+  for (const [i, r] of channelStations.entries()) {
     const { record, lamp } = lampAt(state, r);
     const x = w * (0.085 + (0.83 * r) / channelLength);
     const base = h * (0.824 - (0.12 * r) / channelLength);

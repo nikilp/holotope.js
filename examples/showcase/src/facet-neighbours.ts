@@ -1,4 +1,5 @@
 import { flipStudy, shellKeys, tesseractStudy } from './facet-neighbour-model';
+import { facetStudyTileKey } from './akn/tile-scene.js';
 const cube = tesseractStudy(),
   before = flipStudy(false),
   after = flipStudy(true);
@@ -155,13 +156,33 @@ function describe(id: number) {
     '.'
   );
 }
+function restoreTile() {
+  const params = new URLSearchParams(location.search);
+  post = params.get('cut') === 'after';
+  const key = params.get('tile');
+  picked = key ? study().cells.findIndex((_, row) => facetStudyTileKey(post, row) === key) : 0;
+  if (picked < 0) picked = 0;
+}
+
 function update() {
+  const active = document.activeElement as HTMLElement | null;
+  const focusedFace = active?.dataset.crossFace;
+  const focusedCell = active?.dataset.sourceCell;
   const S = study(),
     N = new Set(S.index.neighboursOf(picked));
   $('cubeTab').setAttribute('aria-pressed', String(!akn));
   $('aknTab').setAttribute('aria-pressed', String(akn));
   $('flipControls').hidden = !akn;
   $('tilesLink').hidden = !akn;
+  $('selected-addresses').hidden = !akn;
+  if (akn) {
+    const params = new URLSearchParams({ cut: post ? 'after' : 'before', tile: facetStudyTileKey(post, picked) });
+    $<HTMLAnchorElement>('slice-tile').href = './akn.html?view=tiles&' + params.toString();
+    const stateUrl = '?' + params.toString() + '#akn';
+    if (location.search + location.hash !== stateUrl) history.replaceState(history.state, '', stateUrl);
+    $('selected-addresses').textContent =
+      'Eight corners · ' + S.cells[picked]!.map(row => '(' + S.labels[row]!.split(',').join(', ') + ')').join(' · ');
+  }
   $('prediction-panel').hidden = akn;
   $('stats').hidden = !akn && !revealed;
   $('cross-heading').hidden = !akn && !revealed;
@@ -213,6 +234,7 @@ function update() {
         i === picked ? 'selected' : !akn && !revealed ? undefined : N.has(i) ? 'neighbour' : 'opposite'
       );
       b.setAttribute('aria-pressed', String(i === picked));
+      b.dataset.sourceCell = String(i);
       return b;
     })
   );
@@ -228,16 +250,20 @@ function update() {
   $('faces').replaceChildren(
     ...S.index.facetsOf(picked).map((id) => {
       const other = S.index.facets[id]!.owners.find((c) => c !== picked);
-      return button(other === undefined ? 'Exposed #' + id : 'Cross to ' + S.names[other], () => {
+      const cross = button(other === undefined ? 'Exposed #' + id : 'Cross to ' + S.names[other], () => {
         if (other !== undefined) picked = other;
         $('prediction-result').textContent = '';
         detail = describe(id);
         update();
       });
+      cross.dataset.crossFace = String(id);
+      return cross;
     })
   );
   $('detail').textContent = detail || 'Select a face to see its source vertices and owners.';
   render();
+  if (focusedFace !== undefined) document.querySelector<HTMLElement>('[data-cross-face="' + focusedFace + '"]')?.focus({ preventScroll: true });
+  else if (focusedCell !== undefined) document.querySelector<HTMLElement>('[data-source-cell="' + focusedCell + '"]')?.focus({ preventScroll: true });
 }
 function tab(next: boolean) {
   akn = next;
@@ -247,6 +273,7 @@ function tab(next: boolean) {
   revealed = false;
   $('prediction-result').textContent = '';
   $<HTMLInputElement>('onlyShell').checked = next;
+  if (next) restoreTile();
   update();
 }
 $('cubeTab').onclick = () => {
@@ -288,5 +315,8 @@ $('reveal-neighbours').onclick = () => {
   update();
 };
 for (const id of ['angle', 'gap']) $(id).addEventListener('input', render);
-if (akn) $<HTMLInputElement>('onlyShell').checked = true;
+if (akn) {
+  $<HTMLInputElement>('onlyShell').checked = true;
+  restoreTile();
+}
 update();

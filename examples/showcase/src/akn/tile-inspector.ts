@@ -1,5 +1,6 @@
+import type { AKNTileComparison, AKNKeyDifference } from '@holotope/core';
 import './tile-inspector.css';
-import { createTileScene, CUT_LABELS, sourceWeights, tileSection, type Cut } from './tile-scene.js';
+import { createTileScene, CUT_LABELS, regularTileDifference, sourceWeights, tileSection, type Cut } from './tile-scene.js';
 import { namedFlipFraction } from './flip-witness.js';
 import { barycentrics, drawSection, drawSolid, drawWindow } from './tile-views.js';
 
@@ -33,6 +34,17 @@ let result: ReturnType<typeof tileSection> | undefined;
 let triangles: ReturnType<typeof drawSection> = [];
 
 function sceneStatus() {
+  const differenceLine = document.querySelector<HTMLElement>('#tile-difference')!;
+  differenceLine.hidden = !wholeBox.checked || scene.status === 'boundary-hit';
+  if (!differenceLine.hidden) {
+    const comparison: AKNTileComparison = regularTileDifference();
+    const count = (delta: AKNKeyDifference) =>
+      delta.retained.length + ' retained, ' + delta.removed.length + ' removed and ' + delta.added.length + ' added';
+    differenceLine.textContent = comparison.status === 'compared'
+      ? 'Before → After. Tiles: ' + count(comparison.tiles) + '. Sites: ' + count(comparison.sites) + '.'
+      : 'Solid comparison is indeterminate. Boundary sites: ' +
+        comparison.beforeBoundarySites + ' before and ' + comparison.afterBoundarySites + ' after.';
+  }
   const prefix = 'Internal shift ' + CUT_LABELS[cut] + ' · ';
   if (scene.status === 'boundary-hit') {
     status.textContent =
@@ -65,7 +77,9 @@ function updateSelection(message?: string, weights?: readonly [number, number][]
   selection.textContent =
     message ??
     (tile
-      ? 'Selected ' + tile.kind + ' tile. Gold marks it in the other views.'
+      ? result?.tileRows.some(row => scene.status === 'regular-in-box' && scene.tiles[row]?.key === selectedKey)
+        ? 'Selected ' + tile.kind + ' tile. Gold marks it in the other views.'
+        : 'The slice misses your tile. It is still selected in the solid and the hidden-coordinate window.'
       : 'Pick a tile in the slice to find it in the other views.');
   select.value = selectedKey;
   if (tile) {
@@ -98,7 +112,7 @@ function drawSlice() {
   );
 }
 
-function updateSection() {
+function updateSection(centerOnSelection = false) {
   if (scene.status !== 'regular-in-box') return;
   const normal = plane.value === 'z' ? [0, 0, 1] : [0.45, 0.2, 0.87];
   const length = Math.hypot(...normal);
@@ -109,7 +123,14 @@ function updateSection() {
   );
   const low = Math.min(...project) - 0.15;
   const high = Math.max(...project) + 0.15;
-  const offset = low + ((high - low) * Number(level.value)) / 100;
+  const selected = centerOnSelection ? scene.tiles.find(tile => tile.key === selectedKey) : undefined;
+  let offset = low + ((high - low) * Number(level.value)) / 100;
+  if (selected) {
+    offset = selected.vertexRows.reduce((sum, row) => sum +
+      scene.points[row]!.parallel.reduce((dot, value, i) => dot + value * normal[i]!, 0) / length /
+      selected.vertexRows.length, 0);
+    level.value = String(100 * (offset - low) / (high - low));
+  }
   result = tileSection(scene, normal, offset);
   const ids = [...new Set(result.tileRows)].sort((a, b) => a - b);
   const tiles = scene.tiles;
@@ -134,7 +155,7 @@ function updateSection() {
   drawSlice();
 }
 
-function setCut(next: Cut) {
+function setCut(next: Cut, centerOnSelection = false) {
   cut = next;
   const previousKey = selectedKey;
   scene = createTileScene(cut, wholeBox.checked);
@@ -148,6 +169,7 @@ function setCut(next: Cut) {
     drawWindow(windowView, []);
     solids.replaceChildren();
     sectionView.replaceChildren();
+    addresses.replaceChildren();
     select.replaceChildren(new Option('Choose a regular cut', ''));
     selection.textContent = 'The centered cut has no solid tile selection.';
     sectionStatus.textContent = '';
@@ -157,10 +179,12 @@ function setCut(next: Cut) {
   }
   for (const item of [level, plane, orbit]) item.disabled = false;
   if (!scene.tiles.some((tile) => tile.key === previousKey)) selectedKey = '';
-  updateSection();
+  updateSection(centerOnSelection);
   updateSelection(
     previousKey && !selectedKey
-      ? 'The previous tile is absent from this region. Pick another in the slice.'
+      ? centerOnSelection
+        ? 'That tile is not in this cut. Pick another in the slice.'
+        : 'The previous tile is absent from this source. Pick another in the slice.'
       : undefined
   );
 }
@@ -208,4 +232,9 @@ select.onchange = () => {
   drawSlice();
   if (selectedKey) details.open = true;
 };
-setCut('before');
+const params = new URLSearchParams(location.search);
+const requestedCut = params.get('cut');
+const initialCut = requestedCut === 'after' || requestedCut === 'singular' ? requestedCut : 'before';
+selectedKey = params.get('tile') ?? '';
+setCut(initialCut, selectedKey !== '');
+if (selectedKey) details.open = true;

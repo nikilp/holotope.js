@@ -196,6 +196,13 @@ and builds rhombohedra from three positive lattice axes and eight admitted
 corners. Tile keys persist across cuts, and vertex rows address one patch.
 `boundary-hit` retains the exact point evidence for a singular cut in that
 box. A regular box may expose faces where tiles outside it have been omitted.
+
+For two exact offsets, use `compareAKNTileCuts` from `@holotope/core/lattice`.
+Give it one coefficient radius for both endpoints. It matches tiles by stable
+keys and sites by six-integer lattice addresses. It reports retained, removed
+and added keys for each set, or `boundary-hit` if either cut prevents a solid
+comparison. The endpoint sets leave the number and order of switching events
+undetermined.
 The [solid tile inspector](https://nikilp.github.io/holotope.js/akn.html?view=tiles) connects a visible section to its
 source tile and six-dimensional addresses.
 

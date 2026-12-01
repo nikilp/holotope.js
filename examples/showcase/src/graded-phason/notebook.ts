@@ -1,4 +1,5 @@
 import { fourierMagnitude, sampleProfile } from './model.js';
+import { channelLength, channelStations, replayProfile, type Crossing } from './crossing.js';
 
 function plot(
   canvas: HTMLCanvasElement,
@@ -7,7 +8,8 @@ function plot(
   hi: number,
   left: string,
   right: string,
-  showGraded: boolean
+  showGraded: boolean,
+  stations?: readonly number[]
 ) {
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
@@ -27,6 +29,18 @@ function plot(
     c.moveTo(0, y);
     c.lineTo(w, y);
     c.stroke();
+  }
+  if (stations) {
+    c.strokeStyle = '#b5c2b5';
+    c.setLineDash([2, 3]);
+    for (const position of stations) {
+      const x = Math.max(1, (position / channelLength) * w);
+      c.beginPath();
+      c.moveTo(x, top);
+      c.lineTo(x, bottom);
+      c.stroke();
+    }
+    c.setLineDash([]);
   }
   for (const [j, values] of traces.entries()) {
     if (j === 2 && !showGraded) continue;
@@ -51,23 +65,40 @@ function plot(
 
 export function setupNotebook() {
   const notes = document.querySelector<HTMLDetailsElement>('#notebook')!;
+  const mode = document.querySelector<HTMLSelectElement>('#profile-mode')!;
+  const replayOption = document.querySelector<HTMLOptionElement>('#replay-option')!;
+  const context = document.querySelector<HTMLElement>('#profile-context')!;
+  const longer = document.querySelector<HTMLButtonElement>('#longer')!;
   const approx = document.querySelector<HTMLSelectElement>('#approx')!;
   const span = document.querySelector<HTMLInputElement>('#span')!;
   const graded = document.querySelector<HTMLInputElement>('#graded')!;
+  const profileCanvas = document.querySelector<HTMLCanvasElement>('#profile')!;
+  const summary = notes.querySelector('summary')!;
+  let crossing: Crossing | undefined;
   function draw() {
     if (!notes.open) return;
-    const width = Number(span.value),
-      profile = sampleProfile(approx.selectedIndex, width);
+    const replay = mode.value === 'replay' ? crossing : undefined;
+    const width = Number(span.value);
+    const played = replay && replayProfile(replay);
+    const profile = played ?? sampleProfile(approx.selectedIndex, width);
+    const far = channelStations[channelStations.length - 2]!;
+    approx.disabled = !!played;
+    span.disabled = !!played;
+    longer.hidden = !played;
+    context.textContent = replay
+      ? `Your start dial was ${replay.offset} and your rate was ${replay.rate}. The dashed trace holds your start dial and uses rate zero. The vertical marks are the pier (0) and the far lamp (${far}).`
+      : 'The independent instrument is centred on zero. Use its slope and window controls to try a different comparison.';
     const traces = [profile.direct, profile.fixed, profile.graded];
     document.querySelector('#width')!.textContent = String(width);
     plot(
-      document.querySelector('#profile')!,
+      profileCanvas,
       traces,
       -2,
       2,
-      String(-width / 2),
-      ((0.5 - 1 / 512) * width).toFixed(2) + ' units',
-      graded.checked
+      played ? '0 · Pier' : String(-width / 2),
+      (played ? channelLength.toFixed(0) : ((0.5 - 1 / 512) * width).toFixed(2)) + ' units',
+      graded.checked,
+      played ? [0, far] : undefined
     );
     plot(
       document.querySelector('#spectrum')!,
@@ -75,7 +106,7 @@ export function setupNotebook() {
       0,
       1,
       '0',
-      (48 / width).toFixed(2) + ' cycles/unit',
+      (48 / (played?.period ?? width)).toFixed(2) + ' cycles/unit',
       graded.checked
     );
     document.querySelector('#errors')!.textContent =
@@ -85,10 +116,27 @@ export function setupNotebook() {
       profile.gradedError.toExponential(2);
   }
   notes.addEventListener('toggle', draw);
-  for (const el of [approx, span, graded]) el.addEventListener('input', draw);
-  new ResizeObserver(draw).observe(document.querySelector('#profile')!);
+  for (const el of [mode, approx, span, graded]) el.addEventListener('input', draw);
+  longer.addEventListener('click', () => {
+    mode.value = 'centred';
+    approx.value = '7/5';
+    span.value = String(channelLength * 2);
+    draw();
+    span.focus();
+  });
+  new ResizeObserver(draw).observe(profileCanvas);
   if (location.hash === '#notebook') notes.open = true;
   document.querySelector<HTMLAnchorElement>('a[href="#notebook"]')!.addEventListener('click', () => {
     notes.open = true;
   });
+  return (state: Crossing) => {
+    crossing = { ...state };
+    replayOption.disabled = false;
+    mode.value = 'replay';
+    graded.checked = true;
+    notes.open = true;
+    draw();
+    summary.focus();
+    notes.scrollIntoView({ block: 'start' });
+  };
 }

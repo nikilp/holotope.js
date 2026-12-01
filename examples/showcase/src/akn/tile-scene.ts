@@ -1,5 +1,7 @@
 import {
   aknTilePatch,
+  compareAKNTileCuts,
+  type AKNTileComparisonOptions,
   CellComplex,
   createFacetIncidenceN,
   HyperplaneSliceN,
@@ -15,23 +17,32 @@ import { flipStudy } from '../facet-neighbour-model.js';
 
 export type Cut = 'before' | 'after' | 'singular';
 export const CUT_LABELS = { before: '(1, 1, 2)/7', after: '(2, 1, 2)/7', singular: '(0, 0, 0)' };
+const offsets = {
+  before: [phiRing.one, phiRing.one, phiRing.fromInt(2)],
+  after: [phiRing.fromInt(2), phiRing.one, phiRing.fromInt(2)]
+} as const;
+const comparisonOptions: AKNTileComparisonOptions = offsets;
+let difference: ReturnType<typeof compareAKNTileCuts> | undefined;
+export function regularTileDifference() {
+  return difference ??= compareAKNTileCuts(comparisonOptions);
+}
+
 const samples = new Map<Cut, AKNTilePatch>();
 
-export function createTileScene(cut: Cut, wholeBox: boolean) {
+export function cutTilePatch(cut: Cut): AKNTilePatch {
   let patch = samples.get(cut);
   if (!patch) {
     patch =
       cut === 'singular'
         ? aknTilePatch()
-        : aknTilePatch({
-            phasonOffsetSevenths: [
-              phiRing.fromInt(cut === 'after' ? 2 : 1),
-              phiRing.one,
-              phiRing.fromInt(2)
-            ]
-          });
+        : aknTilePatch({ phasonOffsetSevenths: offsets[cut] });
     samples.set(cut, patch);
   }
+  return patch;
+}
+
+export function createTileScene(cut: Cut, wholeBox: boolean) {
+  const patch = cutTilePatch(cut);
   if (patch.status === 'boundary-hit') return patch;
   const points = patch.points;
   const tiles = wholeBox ? patch.tiles : localTiles(patch.tiles, points, cut === 'after');
@@ -51,31 +62,30 @@ export function createTileScene(cut: Cut, wholeBox: boolean) {
   return { ...patch, tiles, incidence, tets, complex };
 }
 
-function localTiles(
-  tiles: readonly AKNTile[],
-  points: AKNTilePatch['points'],
-  after: boolean
-) {
+function localTiles(tiles: readonly AKNTile[], points: AKNTilePatch['points'], after: boolean) {
   const study = flipStudy(after);
-  // Match the independent 16-corner witness to the exact full-box assembler.
-  const wanted = new Set(
-    study.cells.map((rows) =>
-      rows
-        .map((row) => study.labels[row]!)
-        .sort()
-        .join(';')
-    )
-  );
-  const local = tiles.filter((tile) =>
-    wanted.has(
-      tile.vertexRows
-        .map((row) => points[row]!.coefficients.join(','))
-        .sort()
-        .join(';')
-    )
-  );
-  if (local.length !== wanted.size) throw Error('The finite AKN patch lost a reference cell');
-  return local;
+  const byCorners = new Map(tiles.map(tile => [
+    tile.vertexRows.map(row => points[row]!.coefficients.join(',')).sort().join(';'), tile
+  ]));
+  return study.cells.map(rows => {
+    // Join by the eight source addresses. The two views allocate rows independently.
+    const corners = rows.map(row => study.labels[row]!).sort().join(';');
+    const tile = byCorners.get(corners);
+    if (!tile) throw Error('The finite AKN patch lost a reference cell');
+    return tile;
+  });
+}
+
+const studyTileKeys = new Map<boolean, readonly string[]>();
+export function facetStudyTileKey(after: boolean, row: number): string {
+  let keys = studyTileKeys.get(after);
+  if (!keys) {
+    const patch = cutTilePatch(after ? 'after' : 'before');
+    if (patch.status !== 'regular-in-box') throw Error('Reference cut must be regular');
+    keys = localTiles(patch.tiles, patch.points, after).map(tile => tile.key);
+    studyTileKeys.set(after, keys);
+  }
+  return keys[row]!;
 }
 
 export type SolidScene = Extract<ReturnType<typeof createTileScene>, { status: 'regular-in-box' }>;

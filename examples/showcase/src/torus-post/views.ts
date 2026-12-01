@@ -1,3 +1,4 @@
+import type { RouteInspection } from './route-inspector.js';
 import { order, projectedVertex, type Route, type Surface, type Node } from './surface.js';
 
 interface Point {
@@ -7,7 +8,7 @@ interface Point {
 const colors = { gold: '#f5bf75', blue: '#9fe3db' };
 type Trace = { ids: number[]; returns: boolean };
 export interface Delivery {
-  route: Route;
+  path: readonly number[];
   progress: number;
 }
 const routeNames = ['gold', 'blue'] as const;
@@ -62,10 +63,10 @@ function pin(c: CanvasRenderingContext2D, p: Point, packet: boolean) {
   }
   c.restore();
 }
-function segment(trace: Trace, progress: number) {
-  const t = progress * (trace.ids.length - 1),
-    index = Math.min(Math.floor(t), trace.ids.length - 2);
-  return { a: trace.ids[index]!, b: trace.ids[index + 1]!, fraction: t - index };
+function segment(path: readonly number[], progress: number) {
+  const t = progress * (path.length - 1),
+    index = Math.min(Math.floor(t), path.length - 2);
+  return { a: path[index]!, b: path[index + 1]!, fraction: t - index };
 }
 const mix = (a: Point, b: Point, t: number): Point => ({
   x: a.x + t * (b.x - a.x),
@@ -77,7 +78,8 @@ export function displaySurface(
   world: Surface,
   traces: Record<Route, Trace>,
   angle: number,
-  delivery?: Delivery
+  delivery?: Delivery,
+  inspection?: RouteInspection
 ) {
   const { c, w, h } = drawing(canvas),
     zoom = Math.min(w * 0.18, h * 0.185);
@@ -134,10 +136,17 @@ export function displaySurface(
       c.fillRect(end.x - 3, end.y - 3, 6, 6);
     }
   }
+  if (inspection) {
+    c.strokeStyle = '#fff7df';
+    c.lineWidth = 2;
+    c.setLineDash([3, 4]);
+    line(c, inspection.path.map(row => points[row]!));
+    c.stroke();
+  }
   c.setLineDash([]);
   pin(c, points[world.start]!, false);
   if (delivery) {
-    const s = segment(traces[delivery.route], delivery.progress);
+    const s = segment(delivery.path, delivery.progress);
     pin(c, mix(points[s.a]!, points[s.b]!, s.fraction), true);
   }
 }
@@ -146,7 +155,8 @@ export function displayMap(
   canvas: HTMLCanvasElement,
   world: Surface,
   traces: Record<Route, Trace>,
-  delivery?: Delivery
+  delivery?: Delivery,
+  inspection?: RouteInspection
 ) {
   const { c, w, h } = drawing(canvas),
     side = Math.min(w * 0.83, h * 0.85);
@@ -155,6 +165,17 @@ export function displayMap(
     y: (h + side) / 2 - (side * v) / order
   });
   const mapped = (n: Node) => coord(n.u, n.v);
+  // Use the lower-left face address on the unfolded map, including at joined edges.
+  if (inspection?.status === 'bounds') {
+    c.fillStyle = '#ffefc1';
+    for (const [i, weight] of inspection.filling.entries()) {
+      if (!weight) continue;
+      const { u, v } = world.nodes[world.faces[i]![0]!]!;
+      const corner = coord(u, v + 1);
+      const size = side / order;
+      c.fillRect(corner.x, corner.y, size, size);
+    }
+  }
   for (let i = 0; i <= order; i++) {
     c.strokeStyle = i % 4 === 0 ? '#56736b' : '#314f4d';
     c.lineWidth = 1;
@@ -198,14 +219,25 @@ export function displayMap(
     c.fill();
     c.restore();
   }
+  if (inspection) {
+    c.strokeStyle = '#fff7df';
+    c.lineWidth = 2;
+    c.setLineDash([3, 3]);
+    for (let i = 1; i < inspection.path.length; i++) {
+      const a = world.nodes[inspection.path[i - 1]!]!, b = world.nodes[inspection.path[i]!]!;
+      const end = coord(a.u - b.u > 1 ? order : b.u, a.v - b.v > 1 ? order : b.v);
+      line(c, [mapped(a), end]); c.stroke();
+    }
+    c.setLineDash([]);
+  }
   pin(c, mapped(world.nodes[world.start]!), false);
   if (delivery) {
-    const s = segment(traces[delivery.route], delivery.progress),
+    const s = segment(delivery.path, delivery.progress),
       a = world.nodes[s.a]!,
       b = world.nodes[s.b]!;
     // A joined edge crosses the map border without crossing the interior pixels.
-    const u = b.u < a.u ? order : b.u,
-      v = b.v < a.v ? order : b.v;
+    const u = a.u - b.u > 1 ? order : b.u,
+      v = a.v - b.v > 1 ? order : b.v;
     const marker = s.fraction === 1 ? mapped(b) : mix(mapped(a), coord(u, v), s.fraction);
     pin(c, marker, true);
   }

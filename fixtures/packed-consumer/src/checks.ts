@@ -1,5 +1,5 @@
-import { aknTilePatch, type AKNTilePatchOptions } from '@holotope/core/lattice';
-import { createFacetIncidenceN, type FacetIncidenceSourceN, type FacetOwnersN } from '@holotope/core/geometry';
+import { aknTilePatch, compareAKNTileCuts, type AKNTilePatchOptions } from '@holotope/core/lattice';
+import { createFacetIncidenceN, createSurfaceBoundary, type FacetIncidenceSourceN, type FacetOwnersN } from '@holotope/core/geometry';
 /**
  * The headless conformance checks, run inside the isolated consumer.
  *
@@ -1400,6 +1400,14 @@ export function geometryComposition(): void {
   assert(incidence.facets.length === 24 && incidence.facets.every(isSharedSquare) &&
     incidence.neighboursOf(0).length === 6,
     'the packed geometry entry must retain source-cell facet ownership');
+  const boundary = createSurfaceBoundary(7, [[0, 1, 4, 3], [1, 2, 5, 4]]);
+  const perimeter = boundary.faceToEdge([1, 1]);
+  assert(boundary.edges.length === 7 && perimeter.filter(value => value !== 0).length === 6,
+    'signed face boundaries must cancel a shared edge');
+  assert(boundary.edgeToVertex(perimeter).length === 7 &&
+    boundary.edgeToVertex(perimeter).every(value => value === 0) &&
+    boundary.edgeToFace(boundary.vertexToEdge([4, 7, 3, 1, 2, 3, 20])).every(value => value === 0),
+    'packed boundary maps must compose to zero in both directions and retain unused IDs');
   const aknOptions: AKNTilePatchOptions = {
     coefficientRadius: 1,
     phasonOffsetSevenths: [{ a: 1n, b: 0n }, { a: 1n, b: 0n }, { a: 2n, b: 0n }]
@@ -1408,6 +1416,14 @@ export function geometryComposition(): void {
   assert(tiles.status === 'regular-in-box' && tiles.tiles.length > 0 &&
     tiles.tiles.every(tile => tile.vertexRows.length === 8),
     'the packed lattice entry must build regular AKN tiles with source rows');
+  const delta = compareAKNTileCuts({
+    coefficientRadius: 1,
+    before: aknOptions.phasonOffsetSevenths!,
+    after: [{ a: 2n, b: 0n }, { a: 1n, b: 0n }, { a: 2n, b: 0n }]
+  });
+  assert(delta.status === 'compared' && delta.tiles.retained.length === 100 &&
+    delta.tiles.removed.length === 30 && delta.tiles.added.length === 22,
+    'the packed lattice entry must compare AKN cuts by stable tile key');
   assert(facetNames(complex) === EXPECTED_FACETS, `size-3 facets were ${facetNames(complex)}`);
   const bounds = cellComplexBoundsAlongAxisN(complex, 3);
   assert(bounds.min === -1.5 && bounds.max === 1.5, `w bounds were [${bounds.min}, ${bounds.max}]`);

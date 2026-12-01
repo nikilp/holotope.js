@@ -64,6 +64,7 @@
               ><button class="blue" id="send-blue">Send on blue</button>
             </div>
             <p id="report" class="feedback" role="status">Both seams are joined.</p>
+            <p><a id="postal-grid" href="./duoprisms.html?preset=postal-grid">Show the grid this map came from →</a></p>
             <div class="seams">
               <button aria-pressed="false" id="cut-gold">Open gold seam</button
               ><button aria-pressed="false" id="cut-blue">Open blue seam</button
@@ -72,6 +73,20 @@
           </div>
         </div>
       </section>
+      <details id="route-inspector">
+        <summary>Does a round trip enclose a patch?</summary>
+        <p class="guide">Try a trip around one square and a postal route. Predict which one can be filled with squares, then check.</p>
+        <div class="actions">
+          <label>Route <select id="inspect-route">
+            <option value="square">Around one square</option>
+            <option value="gold">Gold postal route</option>
+            <option value="blue">Blue postal route</option>
+          </select></label>
+          <button id="check-route">Check the route</button>
+        </div>
+        <p id="route-answer" class="feedback" role="status"></p>
+        <p>White dashes mark the checked route. Cream marks a filling on the map.</p>
+      </details>
       <details id="post-notes">
         <summary>Field notes · What does a cut change?</summary>
         <div class="notes">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDuoprism } from '@holotope/core';
+import { createDuoprism, createSurfaceBoundary } from '@holotope/core';
 import {
   approximants,
   fourierMagnitude,
@@ -7,7 +7,8 @@ import {
   sampleProfile,
   startingPhase
 } from '../../src/graded-phason/model.js';
-import { checkSignal, lampAt, mismatch, newCrossing } from '../../src/graded-phason/crossing.js';
+import { checkSignal, lampAt, mismatch, newCrossing, replayProfile } from '../../src/graded-phason/crossing.js';
+import { inspectPostalSurface } from '../../src/torus-post/route-inspector.js';
 import { makeSurface, order, projectedVertex } from '../../src/torus-post/surface.js';
 
 describe('graded phase in the notebook and the crossing', () => {
@@ -41,6 +42,24 @@ describe('graded phase in the notebook and the crossing', () => {
     expect(mismatch({ ...channel, rate: 2 })).toBeLessThan(1e-12);
     expect(newCrossing()).toEqual(initial);
   });
+
+  it('replays both inclusive endpoints and the winning trace against the same-rate-zero baseline', () => {
+    const state = { stage: 'arrived', offset: 6, rate: 2 } as const;
+    const profile = replayProfile(state);
+    expect(profile.direct).toHaveLength(512);
+    for (let i = 0; i < 512; i++) {
+      const r = i * 12 / 511;
+      expect(profile.direct[i]).toBe(lampAt(state, r).record);
+      expect(profile.graded[i]).toBe(lampAt(state, r).lamp);
+      expect(profile.fixed[i]).toBe(lampAt({ ...state, rate: 0 }, r).lamp);
+    }
+    expect(profile.period).toBe(512 * 12 / 511);
+    expect(profile.fixedError).toBe(mismatch({ ...state, rate: 0 }));
+    expect(profile.gradedError).toBe(mismatch(state));
+    const shifted = { ...state, offset: 5, rate: 1 };
+    expect(replayProfile(shifted).fixed[511]).toBe(lampAt({ ...shifted, rate: 0 }, 12).lamp);
+    expect(replayProfile(shifted).graded[511]).not.toBe(profile.graded[511]);
+  });
 });
 
 describe('the loop post', () => {
@@ -70,6 +89,32 @@ describe('the loop post', () => {
       expect(t.ids.length).toBe((t.returns ? order : order / 2) + 1);
       t.ids.slice(1).forEach((v, i) => expect(edges.has(t.ids[i] + ',' + v)).toBe(true));
     }
+    const inspect = inspectPostalSurface(s);
+    const boundary = createSurfaceBoundary(s.nodes.length, s.faces);
+    const square = inspect('square');
+    if (square.status !== 'bounds') throw Error('The reference square must have a filling');
+    expect(square.filling.filter(value => value !== 0)).toEqual(Float64Array.of(1));
+    const edgeChain = Float64Array.from(boundary.edges, ([tail, head]) => {
+      const path = square.path.slice(1).map((next, i) => [square.path[i], next]);
+      return Number(path.some(([a, b]) => a === tail && b === head))
+        - Number(path.some(([a, b]) => a === head && b === tail));
+    });
+    expect(boundary.faceToEdge(square.filling)).toEqual(edgeChain);
+    expect(inspect('gold').status).toBe(gold ? 'open' : 'winds');
+    expect(inspect('blue').status).toBe(blue ? 'open' : 'winds');
+
+    // This connected orientable grid has a one-dimensional 2-cycle space
+    // only with both seams joined (all face coefficients equal).
+    const rank1 = s.nodes.length - 1;
+    const rank2 = s.faces.length - Number(!gold && !blue);
+    expect(boundary.edges.length - rank1 - rank2).toBe(2 - Number(gold) - Number(blue));
+    const welded = createSurfaceBoundary(order * order, s.faces.map(face => face.map(id => s.nodes[id]!.source)));
+    expect(welded.edges).toHaveLength(512);
+    expect(welded.edgeToVertex(welded.faceToEdge(new Float64Array(s.faces.length).fill(1))).every(x => x === 0)).toBe(true);
+    const countBoundaryEdges = (chain: Float64Array) => chain.filter(value => value !== 0).length;
+    expect(countBoundaryEdges(welded.faceToEdge(new Float64Array(s.faces.length).fill(1)))).toBe(0);
+    expect(countBoundaryEdges(boundary.faceToEdge(new Float64Array(s.faces.length).fill(1))))
+      .toBe(2 * order * (Number(gold) + Number(blue)));
   });
   it('keeps coincident banks distinct in the source under camera rotation', () => {
     const s = makeSurface(true, false),

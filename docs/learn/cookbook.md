@@ -37,6 +37,27 @@ containment test, but the diagonal between them is not an edge in this index.
 Neither query is a distance, collision, or visibility test.
 The showcase example is in `examples/showcase/src/facet-neighbour-model.ts`.
 
+## Take the signed boundary of a patch of faces
+
+Give `createSurfaceBoundary` each face in cyclic order. Adjacent faces with
+opposite traversals cancel their common edge in the sum. The resulting edge
+chain can itself have a boundary, expressed as signed coefficients on vertices.
+
+```ts
+import { createSurfaceBoundary } from '@holotope/core/geometry';
+
+const mesh = createSurfaceBoundary(7, [[0, 1, 4, 3], [1, 2, 5, 4]]);
+const perimeter = mesh.faceToEdge([1, 1]); // six nonzero edge coefficients
+const endpoints = mesh.edgeToVertex(perimeter); // seven zeros
+```
+
+The maps use local mesh vertex IDs. Keep two IDs when cutting a seam, even if
+both banks share the same parent coordinates. The builder infers one edge per
+unordered vertex pair, so represent parallel edges with separate topology
+before using this input format. The transpose methods take vertex differences
+and signed edge sums around faces. To see why a closed route still may have no
+face filling, compare the one-square and winding routes in [The Loop Post](https://nikilp.github.io/holotope.js/torus-post.html).
+
 ## Render one R4 complex as a projection and an exact section
 
 `SlicedComplex3D` needs tetrahedral 3-cells to cut. A cuboid tesseract should

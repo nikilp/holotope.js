@@ -1,7 +1,7 @@
 import { createDuoprism } from '@holotope/core';
+import { order, type Route } from './preset.js';
 
-export const order = 16;
-export type Route = 'gold' | 'blue';
+export { order, type Route } from './preset.js';
 export interface Node {
   u: number;
   v: number;

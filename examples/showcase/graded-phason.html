@@ -73,30 +73,16 @@
       <details id="notebook">
         <summary>Field notes · What did the dial change?</summary>
         <div class="notes">
-          <p>
-            Imagine two wheels turning as you walk. One measures distance along the shore. The other sets
-            a hidden position in a repeating pattern. The lamp height shows the value of that pattern.
-            Turning the starting dial lines up one light. If the second wheel turns at the wrong rate, a
-            small error grows with distance.
-          </p>
-          <p>
-            The harbour record uses √2 turns per distance unit. The ferry’s instrument uses 7/5. The
-            channel dial adds a little extra turn for every unit travelled. Adding exactly √2 − 7/5
-            restores the recorded path. A position-dependent shift of the internal coordinate is called a
-            <em>graded phason</em>.
-          </p>
-          <p>
-            The recorded height follows the sampled potential. The space between each amber light and its
-            ring is magnified so small misses are visible. The artwork and ferry are a navigation story.
-            The matching rule compares the authored scalar potential at the pier, then at 512 places from
-            0 to 12. A difference up to 0.025 passes the game check.
-          </p>
           <h2>Explore the reconstruction</h2>
-          <p>
-            This instrument has its own controls. Compare the direct trace, a fixed rational slope and
-            that same slope with its missing turn restored. The window here is centred on zero.
-          </p>
+          <p id="profile-context"></p>
           <div class="explore">
+            <label>
+              Compare
+              <select id="profile-mode">
+                <option value="centred">Explore centred window</option>
+                <option id="replay-option" value="replay" disabled>Replay my crossing</option>
+              </select>
+            </label>
             <label
               >Slope
               <select id="approx">
@@ -136,13 +122,28 @@
             ></canvas>
           </figure>
           <p class="readout" id="errors"></p>
+          <button id="longer" class="plain" hidden>Try a longer crossing</button>
+          <details>
+            <summary>How do the dials change the pattern?</summary>
+            <p>
+              Imagine two wheels turning as you walk. One measures distance along the shore. The other
+              sets a hidden position in a repeating pattern. The lamp height shows the value of that
+              pattern. The starting dial sets the first light. The rate dial changes the lights along the
+              channel.
+            </p>
+            <p>
+              The harbour record uses √2 turns per distance unit. The ferry’s instrument uses 7/5. Adding
+              exactly √2 − 7/5 extra turns per unit restores the recorded path. A position-dependent
+              shift of the internal coordinate is called a <em>graded phason</em>.
+            </p>
+            <p>
+              The game checks the pier, then 512 places from 0 to 12. A difference up to 0.025 passes.
+              The artwork magnifies misses so you can see them. The spectrum plots the first 49
+              spatial-frequency bins with a Hann window. Peaks describe repetition along the shore.
+            </p>
+          </details>
           <p>
-            All traces use the same 512 samples. The lower plot shows the first 49 spatial-frequency bins
-            with a Hann window. Peaks describe repetition along the shore. Electronic energy bands
-            require a separate physical model.
-          </p>
-          <p>
-            <a href="./ammann-beenker.html">Explore the exact Ammann–Beenker lattice</a> ·
+            <a href="./ammann-beenker.html">What if a hidden offset selected lattice sites instead?</a> ·
             <a href="https://arxiv.org/abs/2611.05478">Read the graded-phason paper</a>
           </p>
         </div>

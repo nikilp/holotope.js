@@ -156,6 +156,11 @@
         font-variant-numeric: tabular-nums;
         font-weight: 600;
       }
+      @media (max-width: 680px) {
+        figure { display: contents; }
+        figure svg { max-height: 240px; }
+        aside { grid-row: 2; }
+      }
       [hidden] {
         display: none !important;
       }
@@ -215,6 +220,7 @@
         <aside>
           <div class="kicker" id="kind"></div>
           <h2 id="question"></h2>
+          <p id="tilesLink" hidden><a id="slice-tile" href="./akn.html?view=tiles">Slice this tile →</a></p>
           <div id="prediction-panel">
             <label>Which cube shares no face? <select id="prediction" aria-label="Which cube shares no face?"></select></label>
             <div class="row">
@@ -237,7 +243,7 @@
           <details>
             <summary>How the answer is determined</summary>
             <p id="method"></p>
-            <p id="tilesLink" hidden><a href="./akn.html?view=tiles">Pick a solid tile in a section</a></p>
+            <p id="selected-addresses" hidden></p>
           </details>
         </aside>
       </div>

@@ -74,6 +74,7 @@
           <div class="tile-controls">
             <h2 id="tile-task">Change the cut</h2>
             <p id="tile-status" aria-live="polite"></p>
+            <p id="tile-difference" hidden></p>
             <div class="tile-buttons" role="group" aria-label="Choose a cut">
               <button data-cut="before" aria-pressed="true">Before</button>
               <button data-cut="after" aria-pressed="false">After</button>
@@ -86,7 +87,7 @@
               <label>Turn view <input id="tile-orbit" type="range" min="-180" max="180" value="32"></label>
             </figure>
             <figure><figcaption>Slice through the tiles</figcaption><svg id="tile-section" viewBox="0 0 400 290" role="img" aria-label="Section through the solid tiles. Select a tile here or with the menu below."></svg>
-              <label>Slice position <input id="tile-level" type="range" min="0" max="100" value="53"></label>
+              <label>Slice position <input id="tile-level" type="range" min="0" max="100" step="any" value="53"></label>
               <label>Slice direction <select id="tile-plane"><option value="z">Straight across</option><option value="tilted">Tilted</option></select></label>
             </figure>
             <figure><figcaption>Hidden-coordinate window</figcaption><svg id="tile-window" viewBox="0 0 400 290" role="img" aria-label="Window silhouette and the selected tile's corners in internal space"></svg>

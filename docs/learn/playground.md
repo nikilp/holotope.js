@@ -76,6 +76,7 @@ there is improved here.
 | [`XpbdParticleHyperplaneBarrierStepFilterN`](/api/physics/classes/XpbdParticleHyperplaneBarrierStepFilterN) | [open](https://nikilp.github.io/holotope.js/playground.html#XpbdParticleHyperplaneBarrierStepFilterN) |
 | [`XpbdSourceSimplexPairFrictionN`](/api/physics/classes/XpbdSourceSimplexPairFrictionN) | [open](https://nikilp.github.io/holotope.js/playground.html#XpbdSourceSimplexPairFrictionN) |
 | [`aknTilePatch`](/api/core/lattice/functions/aknTilePatch) | [open](https://nikilp.github.io/holotope.js/playground.html#aknTilePatch) |
+| [`compareAKNTileCuts`](/api/core/lattice/functions/compareAKNTileCuts) | [open](https://nikilp.github.io/holotope.js/playground.html#compareAKNTileCuts) |
 | [`compileXpbdIncrementalPotentialAnalyticHessianOperatorN`](/api/physics/functions/compileXpbdIncrementalPotentialAnalyticHessianOperatorN) | [open](https://nikilp.github.io/holotope.js/playground.html#compileXpbdIncrementalPotentialAnalyticHessianOperatorN) |
 | [`compileXpbdParticleSourceConvexHullBarrierFamilyN`](/api/physics/functions/compileXpbdParticleSourceConvexHullBarrierFamilyN) | [open](https://nikilp.github.io/holotope.js/playground.html#compileXpbdParticleSourceConvexHullBarrierFamilyN) |
 | [`compileXpbdSourceSimplexAabbHierarchyN`](/api/physics/functions/compileXpbdSourceSimplexAabbHierarchyN) | [open](https://nikilp.github.io/holotope.js/playground.html#compileXpbdSourceSimplexAabbHierarchyN) |
@@ -92,6 +93,7 @@ there is improved here.
 | [`createHyperrectangle`](/api/core/polytope/functions/createHyperrectangle) | [open](https://nikilp.github.io/holotope.js/playground.html#createHyperrectangle) |
 | [`createSimplex`](/api/core/polytope/functions/createSimplex) | [open](https://nikilp.github.io/holotope.js/playground.html#createSimplex) |
 | [`createSourceCellLookupN`](/api/core/representation/functions/createSourceCellLookupN) | [open](https://nikilp.github.io/holotope.js/playground.html#createSourceCellLookupN) |
+| [`createSurfaceBoundary`](/api/core/geometry/functions/createSurfaceBoundary) | [open](https://nikilp.github.io/holotope.js/playground.html#createSurfaceBoundary) |
 | [`cuboidCellFacetN`](/api/core/geometry/functions/cuboidCellFacetN) | [open](https://nikilp.github.io/holotope.js/playground.html#cuboidCellFacetN) |
 | [`describeRepresentationHitN`](/api/core/representation/functions/describeRepresentationHitN) | [open](https://nikilp.github.io/holotope.js/playground.html#describeRepresentationHitN) |
 | [`estimateXpbdIncrementalPotentialHessianVectorN`](/api/physics/functions/estimateXpbdIncrementalPotentialHessianVectorN) | [open](https://nikilp.github.io/holotope.js/playground.html#estimateXpbdIncrementalPotentialHessianVectorN) |

@@ -27,3 +27,4 @@ export {
 } from './face-lattice.js';
 export { tetrahedralizeLattice, type Tetrahedralization } from './tetrahedralize-lattice.js';
 export { compileFaceLattice, type CompiledPolytope } from './compile-lattice.js';
+export { createSurfaceBoundary, type SurfaceBoundary, type SurfaceEdgeUse } from './surface-boundary.js';

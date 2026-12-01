@@ -7,6 +7,7 @@ const dial = document.querySelector<HTMLInputElement>('#dial')!;
 const act = document.querySelector<HTMLButtonElement>('#act')!;
 const reset = document.querySelector<HTMLButtonElement>('#reset')!;
 const hint = document.querySelector<HTMLElement>('#hint')!;
+const showCrossing = setupNotebook();
 const set = (id: string, text: string) => {
   document.getElementById(id)!.textContent = text;
 };
@@ -49,9 +50,10 @@ function update() {
       : 'Pale rings show the recorded heights. Amber diamonds show your lamps. ' +
           (pier ? 'The highlighted light is at the pier.' : 'All eight channel markers are visible.')
   );
-  reset.hidden = pier || arrived;
+  reset.hidden = pier;
+  reset.textContent = arrived ? 'Play again' : 'Start over';
   document.querySelector<HTMLElement>('#tuning')!.hidden = arrived;
-  act.textContent = pier ? 'Check the pier light' : arrived ? 'Play again' : 'Send the ferry';
+  act.textContent = pier ? 'Check the pier light' : arrived ? 'Why did the far lamps line up?' : 'Send the ferry';
   if (arrived) hint.textContent = '';
   else if (mismatch(state) <= tolerance)
     hint.textContent = pier ? 'Pier light aligned.' : 'The whole channel is aligned.';
@@ -78,7 +80,7 @@ dial.addEventListener('input', () => {
 });
 act.addEventListener('click', () => {
   if (state.stage === 'arrived') {
-    restart();
+    showCrossing(state);
     return;
   }
   const next = checkSignal(state);
@@ -106,5 +108,4 @@ act.addEventListener('click', () => {
 });
 reset.addEventListener('click', restart);
 new ResizeObserver(() => paintHarbour(canvas, state, progress)).observe(canvas);
-setupNotebook();
 update();
