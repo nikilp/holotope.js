@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.0.26
+
+This release adds signed boundaries for polygon meshes and exact comparisons
+between two bounded Ammann–Kramer–Neri cuts. All five Holotope packages
+advance together.
+
+### Core
+
+- `createSurfaceBoundary` constructs sparse edge-to-vertex and face-to-edge
+  maps and their transposes from ordered polygon loops. Opposite traversals
+  cancel on shared edges. Local vertex IDs preserve distinct seam banks even
+  when the banks occupy the same position.
+- `compareAKNTileCuts` reports retained, added and removed tile keys and
+  six-integer lattice addresses over one shared coefficient box. It reports
+  `boundary-hit` when either endpoint prevents a solid comparison. The key
+  sets describe the endpoints of the shift.
+
+### Showcase
+
+- [Which Cubes Really Touch?](https://nikilp.github.io/holotope.js/facet-neighbours.html)
+  supports drag to orbit, Option/Alt-drag through the hidden coordinate,
+  and keyboard and touch controls. Send the selected quasicrystal tile to
+  [The Switching Room](https://nikilp.github.io/holotope.js/akn.html?view=tiles)
+  to open a section through its centre, then inspect it by lattice address.
+- [The Loop Post](https://nikilp.github.io/holotope.js/torus-post.html)
+  lets you compare the boundary of one square with a winding loop and a
+  route interrupted by an open seam. Follow the route map to its uncut
+  duoprism grid and return with the route and seams restored.
+- [The Fog Crossing](https://nikilp.github.io/holotope.js/graded-phason.html)
+  replays your winning dial settings on the game’s actual samples. Compare
+  that trace with the same starting dial at zero correction.
+
 ## v0.0.25
 
 This release adds source face ownership and solid Ammann–Kramer–Neri tiling.
