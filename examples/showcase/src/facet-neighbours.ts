@@ -1,3 +1,4 @@
+import { Rotor4, VecN } from '@holotope/core';
 import { flipStudy, shellKeys, tesseractStudy } from './facet-neighbour-model';
 import { facetStudyTileKey } from './akn/tile-scene.js';
 const cube = tesseractStudy(),
@@ -14,6 +15,14 @@ const removed = [...aSites].filter((v) => !bSites.has(v)),
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const svg = document.querySelector<SVGSVGElement>('#view')!,
   NS = 'http://www.w3.org/2000/svg';
+const yaw = $<HTMLInputElement>('yaw');
+const pitch = $<HTMLInputElement>('pitch');
+const xw = $<HTMLInputElement>('angle');
+const yw = $<HTMLInputElement>('hidden-pitch');
+const gapInput = $<HTMLInputElement>('gap');
+const viewInputs = [yaw, pitch, xw, yw, gapInput];
+const hiddenTurn = $<HTMLButtonElement>('hidden-turn');
+let turn4D = false;
 let akn = location.hash === '#akn',
   post = false,
   picked = 0,
@@ -45,28 +54,28 @@ function pick(id: number) {
   $('prediction-result').textContent = '';
   update();
 }
-function project(coords: readonly number[], t: number): number[] {
-  let [x = 0, y = 0, z = 0, w = 0] = coords;
-  if (!akn) {
-    const c = Math.cos(t),
-      s = Math.sin(t);
-    [x, w] = [c * x - s * w, s * x + c * w];
-    const f = 3 / (3.9 - w);
-    x *= f;
-    y *= f;
-    z *= f;
-  }
-  const a = akn ? t + 0.45 : 0.62,
-    b = 0.38;
-  const rx = Math.cos(a) * x + Math.sin(a) * z,
-    rz = -Math.sin(a) * x + Math.cos(a) * z;
-  return [rx, Math.cos(b) * y - Math.sin(b) * rz, Math.sin(b) * y + Math.cos(b) * rz];
+function projectionForView() {
+  const radians = (input: HTMLInputElement) => (input.valueAsNumber * Math.PI) / 180;
+  const a = radians(yaw), b = radians(pitch);
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  const rotor = akn ? undefined : Rotor4.fromPlanes([
+    { i: 0, j: 3, angle: radians(xw) },
+    { i: 1, j: 3, angle: radians(yw) }
+  ]);
+  return (coords: number[]) => {
+    const point = rotor ? rotor.applyToPoint(new VecN(coords)).data : coords;
+    const [x = 0, y = 0, z = 0, w = 0] = point;
+    const scale = rotor ? 3 / (3.9 - w) : 1;
+    const rx = ca * x + sa * z;
+    const rz = -sa * x + ca * z;
+    return [scale * rx, scale * (cb * y - sb * rz), scale * (sb * y + cb * rz)];
+  };
 }
 function render() {
   const S = study(),
-    neighbours = new Set(S.index.neighboursOf(picked)),
-    t = (Number($<HTMLInputElement>('angle').value) * Math.PI) / 180;
-  const gap = akn ? 0 : Number($<HTMLInputElement>('gap').value) / 100;
+    neighbours = new Set(S.index.neighboursOf(picked));
+  const project = projectionForView();
+  const gap = akn ? 0 : gapInput.valueAsNumber / 100;
   const records: { coords: number[][]; cell: number; depth: number; id: number; owners: number }[] = [];
   const all: number[][] = [];
   const seen = new Set<number>(),
@@ -75,10 +84,7 @@ function render() {
     const p = cell.map((i) => S.points[i]!);
     const center = p[0]!.map((_, j) => p.reduce((n, v) => n + v[j]!, 0) / 8);
     const verts = p.map((v) =>
-      project(
-        v.map((x, j) => x + center[j]! * gap * 1.15),
-        t
-      )
+      project(v.map((x, j) => x + center[j]! * gap * 1.15))
     );
     all.push(...verts);
     loops.forEach((loop, k) => {
@@ -131,20 +137,118 @@ function render() {
     poly.setAttribute('stroke-opacity', chosen ? '1' : '.76');
     poly.dataset.cell = String(r.cell);
     poly.dataset.face = String(r.id);
-    poly.style.cursor = 'pointer';
     const title = document.createElementNS(NS, 'title');
     title.textContent = S.names[r.cell] + ' · ' + r.owners + ' source owner(s)';
     poly.append(title);
-    poly.onclick = () => {
-      picked = r.cell;
-      $('prediction-result').textContent = '';
-      detail = describe(r.id);
-      update();
-    };
     frag.append(poly);
   }
   svg.replaceChildren(frag);
 }
+function updateViewHelp() {
+  hiddenTurn.hidden = akn;
+  hiddenTurn.setAttribute('aria-pressed', String(turn4D));
+  $('hidden-angles').hidden = akn;
+  $('view-action').textContent = turn4D
+    ? 'Drag to turn through W. Tap a face to inspect it.'
+    : 'Drag to orbit. Tap a face to inspect it.';
+  $('view-keyboard').textContent = akn || turn4D ? '' : 'Option/Alt-drag turns through W.';
+}
+
+function turnInputs(hidden: boolean) {
+  return hidden ? [xw, yw] as const : [yaw, pitch] as const;
+}
+
+function applyTurn(horizontal: HTMLInputElement, vertical: HTMLInputElement, x: number, y: number) {
+  horizontal.value = String(((x + 180) % 360 + 360) % 360 - 180);
+  vertical.value = String(vertical === pitch
+    ? Math.max(-85, Math.min(85, y))
+    : ((y + 180) % 360 + 360) % 360 - 180);
+  render();
+}
+
+let gesture: {
+  id: number;
+  startX: number;
+  startY: number;
+  horizontal: HTMLInputElement;
+  vertical: HTMLInputElement;
+  yaw: number;
+  pitch: number;
+  speed: number;
+  face?: { cell: number; id: number };
+  moved: boolean;
+} | undefined;
+
+function releaseGesture(pointerId: number) {
+  if (gesture?.id !== pointerId) return;
+  gesture = undefined;
+  delete svg.dataset.dragging;
+  if (svg.hasPointerCapture(pointerId)) svg.releasePointerCapture(pointerId);
+}
+
+svg.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || event.button !== 0 || gesture || event.metaKey || event.ctrlKey) return;
+  const [horizontal, vertical] = turnInputs(!akn && (turn4D || event.altKey));
+  const polygon = (event.target as Element).closest<SVGPolygonElement>('polygon[data-face]');
+  gesture = {
+    id: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    horizontal,
+    vertical,
+    yaw: horizontal.valueAsNumber,
+    pitch: vertical.valueAsNumber,
+    speed: event.shiftKey ? 0.13 : 0.52,
+    ...(polygon ? { face: { cell: Number(polygon.dataset.cell), id: Number(polygon.dataset.face) } } : {}),
+    moved: false
+  };
+  svg.focus({ preventScroll: true });
+  svg.setPointerCapture(event.pointerId);
+});
+svg.addEventListener('pointermove', (event) => {
+  if (!gesture || gesture.id !== event.pointerId) return;
+  const dx = event.clientX - gesture.startX, dy = event.clientY - gesture.startY;
+  if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
+  gesture.moved = true;
+  svg.dataset.dragging = '';
+  applyTurn(gesture.horizontal, gesture.vertical,
+    gesture.yaw + dx * gesture.speed, gesture.pitch + dy * gesture.speed);
+});
+svg.addEventListener('pointerup', (event) => {
+  if (!gesture || gesture.id !== event.pointerId) return;
+  const face = gesture.moved ? undefined : gesture.face;
+  releaseGesture(event.pointerId);
+  if (!face) return;
+  picked = face.cell;
+  $('prediction-result').textContent = '';
+  detail = describe(face.id);
+  update();
+});
+for (const type of ['pointercancel', 'lostpointercapture'] as const) {
+  svg.addEventListener(type, (event) => releaseGesture(event.pointerId));
+}
+svg.addEventListener('keydown', (event) => {
+  if (event.metaKey || event.ctrlKey || gesture) return;
+  const x = Number(event.key === 'ArrowRight') - Number(event.key === 'ArrowLeft');
+  const y = Number(event.key === 'ArrowDown') - Number(event.key === 'ArrowUp');
+  if (!x && !y) return;
+  event.preventDefault();
+  const [horizontal, vertical] = turnInputs(!akn && (turn4D || event.altKey));
+  const step = event.shiftKey ? 1 : 4;
+  applyTurn(horizontal, vertical, horizontal.valueAsNumber + x * step, vertical.valueAsNumber + y * step);
+});
+hiddenTurn.onclick = () => {
+  if (gesture) releaseGesture(gesture.id);
+  turn4D = !turn4D;
+  updateViewHelp();
+};
+$('reset-view').onclick = () => {
+  if (gesture) releaseGesture(gesture.id);
+  for (const input of viewInputs) input.value = input.defaultValue;
+  turn4D = false;
+  updateViewHelp();
+  render();
+};
 function describe(id: number) {
   const S = study(),
     f = S.index.facets[id]!;
@@ -165,6 +269,7 @@ function restoreTile() {
 }
 
 function update() {
+  if (gesture) releaseGesture(gesture.id);
   const active = document.activeElement as HTMLElement | null;
   const focusedFace = active?.dataset.crossFace;
   const focusedCell = active?.dataset.sourceCell;
@@ -189,6 +294,7 @@ function update() {
   $('faces').hidden = !akn && !revealed;
   $('reveal-neighbours').hidden = revealed;
   $('separateLabel').hidden = akn;
+  updateViewHelp();
   $('before').setAttribute('aria-pressed', String(!post));
   $('after').setAttribute('aria-pressed', String(post));
   $('lead').textContent = akn
@@ -266,6 +372,8 @@ function update() {
   else if (focusedCell !== undefined) document.querySelector<HTMLElement>('[data-source-cell="' + focusedCell + '"]')?.focus({ preventScroll: true });
 }
 function tab(next: boolean) {
+  if (gesture) releaseGesture(gesture.id);
+  turn4D = false;
   akn = next;
   post = false;
   picked = 0;
@@ -314,7 +422,10 @@ $('reveal-neighbours').onclick = () => {
   revealed = true;
   update();
 };
-for (const id of ['angle', 'gap']) $(id).addEventListener('input', render);
+for (const input of viewInputs) input.addEventListener('input', () => {
+  if (gesture) releaseGesture(gesture.id);
+  render();
+});
 if (akn) {
   $<HTMLInputElement>('onlyShell').checked = true;
   restoreTile();

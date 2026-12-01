@@ -73,6 +73,13 @@
         background: radial-gradient(ellipse at center, #233541 0%, #142430 73%);
         border-radius: 7px;
       }
+      #view {
+        display: block;
+        touch-action: none;
+        cursor: grab;
+        user-select: none;
+      }
+      #view[data-dragging] { cursor: grabbing; }
       button,
       input,
       select {
@@ -95,6 +102,7 @@
       button:focus-visible,
       select:focus-visible,
       input:focus-visible,
+      #view:focus-visible,
       summary:focus-visible {
         outline: 2px solid white;
         outline-offset: 2px;
@@ -159,7 +167,15 @@
       @media (max-width: 680px) {
         figure { display: contents; }
         figure svg { max-height: 240px; }
-        aside { grid-row: 2; }
+        .view-tools { grid-row: 2; }
+        .view-tools .row { margin-top: 0.35rem; }
+        .view-help { margin: 0; }
+        .view-keyboard { display: none; }
+        aside { grid-row: 3; }
+      }
+      @media (max-width: 380px) {
+        figure svg { max-height: 212px; }
+        #prediction-panel button { font-size: 0.875rem; padding-inline: 0.5rem; }
       }
       [hidden] {
         display: none !important;
@@ -169,6 +185,14 @@
       }
       figure .row {
         margin-top: 0.6rem;
+      }
+      .view-help {
+        color: var(--muted);
+        font-size: 0.86rem;
+        margin: 0.35rem 0;
+      }
+      #view-settings label {
+        justify-content: space-between;
       }
       figcaption {
         color: var(--muted);
@@ -206,16 +230,37 @@
           <svg
             id="view"
             viewBox="0 0 560 420"
-            role="img"
-            aria-label="Projected source cells, also selectable using the cell buttons"
+            role="group"
+            tabindex="0"
+            aria-label="Interactive projection. Use the cell buttons for keyboard selection."
+            aria-describedby="view-help"
           ></svg>
+          <div class="view-tools">
+            <p class="view-help" id="view-help"><span id="view-action"></span>
+              <span class="view-keyboard" id="view-keyboard"></span></p>
+            <div class="row">
+              <button id="hidden-turn" type="button" aria-pressed="false">4D drag</button>
+              <button id="reset-view" type="button">Reset view</button>
+            </div>
+          </div>
           <figcaption id="legend" class="legend"></figcaption>
           <div class="row">
-            <label>Rotate <input id="angle" type="range" min="-180" max="180" value="24" /></label
-            ><label id="separateLabel"
+            <label id="separateLabel"
               >Separate cells <input id="gap" type="range" min="0" max="100" value="42"
             /></label>
           </div>
+          <details id="view-settings">
+            <summary>Precise view controls</summary>
+            <p class="view-help">Use arrow keys on the drawing. Hold Shift to turn more slowly.</p>
+            <div class="row">
+              <label>Orbit left/right <input id="yaw" type="range" min="-180" max="180" step="0.1" value="36" /></label>
+              <label>Orbit up/down <input id="pitch" type="range" min="-85" max="85" step="0.1" value="22" /></label>
+            </div>
+            <div class="row" id="hidden-angles">
+              <label>X–W turn <input id="angle" type="range" min="-180" max="180" step="0.1" value="24" /></label>
+              <label>Y–W turn <input id="hidden-pitch" type="range" min="-180" max="180" step="0.1" value="0" /></label>
+            </div>
+          </details>
         </figure>
         <aside>
           <div class="kicker" id="kind"></div>
