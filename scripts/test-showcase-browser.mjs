@@ -160,8 +160,14 @@ async function roundTrip(page, label, hasWebGL) {
 }
 
 async function checkHandoff(page, hasWebGL) {
-  await open(page, 'complex-maps.html');
-  await page.locator('input[value=reciprocal]').check();
+  await open(page, 'index.html');
+  const entry = page.getByRole('link', { name: 'Follow a value through infinity →', exact: true });
+  const card = page.locator('#fields .card').filter({ hasText: 'Complex Maps' });
+  assert.equal(await card.getAttribute('href'), await entry.getAttribute('href'));
+  await entry.click();
+  assert.ok(page.url().startsWith(base + 'complex-maps.html?'));
+  assert.equal(await page.locator('input[value=reciprocal]').isChecked(), true);
+  assert.equal(await read(page, '#sphere-input'), '-1');
   const slider = page.locator('#real-source');
   await slider.press('Home');
   assert.match(await read(page, '#sphere-output'), /Finite.*-1/);
