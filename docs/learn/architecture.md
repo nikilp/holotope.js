@@ -119,7 +119,10 @@ eigenvector identities.
 
 ## 5. Rotations without quaternions
 
-General N-D rotations are orthonormal matrices built from Givens plane rotations (`rotationInPlane`, `rotationFromPlanes`), with modified Gram–Schmidt re-orthonormalization to repair accumulated drift. Planned: pluggable backends — so(n) exponential map for integration, a paired-quaternion `Rotor4` fast path for the 4D case.
+General N-D rotations use orthonormal matrices built from Givens plane rotations
+(`rotationInPlane`, `rotationFromPlanes`) or the so(n) exponential map. Modified
+Gram–Schmidt re-orthonormalization repairs accumulated drift. In 4D,
+`TransformN` can also use the paired-quaternion `Rotor4` backend.
 
 ## 6. Numerical policies
 
@@ -376,4 +379,4 @@ only where subgroup geometry supplies an honest abelian coordinate.
     stamped observations, exact CPU snapshots, traces, replay, and
     renderer-deferred pane descriptors; reusable presentation workbench and
     broader descriptor vocabularies pending
-11. Formats: `.hyper.json` container, OFF import/export, glTF export with projected fallback
+12. Formats: `.hyper.json` container, OFF import/export, glTF export with projected fallback

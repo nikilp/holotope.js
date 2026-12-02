@@ -19,6 +19,7 @@ import {
 import { boxBandWitness4, geometryRoundingEnvelope4, looseBoxWitness4 } from './box-impact4.js';
 import { HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
+import { createLinearCastPrefix } from './linear-cast-prefix.js';
 
 export type LinearCastStatusN =
   | 'impact'
@@ -60,6 +61,7 @@ export interface LinearCastTraceEntryN {
   readonly time: number;
   readonly distance: number;
   readonly closingSpeed: number | null;
+  /** Fraction to the next sampled pose, which may extend past the safe prefix. */
   readonly advance: number | null;
 }
 
@@ -68,9 +70,9 @@ export interface ConvexLinearCastResultN {
   readonly status: LinearCastStatusN;
   readonly reason: LinearCastReasonN;
   readonly hit: boolean | null;
-  /** Normalized fraction in [0,1], or null when no impact is certified. */
+  /** Sampled contact fraction in [0,1], or null when no impact was found. */
   readonly time: number | null;
-  /** Interval [0, safeTime) is certified outside the requested contact band. */
+  /** Interval [0, safeTime) is certified outside targetDistance. */
   readonly safeTime: number;
   readonly distance: number;
   /** Last separating normal from B toward A; null for an initial overlap. */
@@ -153,9 +155,9 @@ interface ResolvedHyperplaneCastOptionsN {
  * Dimension-independent linear shape cast for two compact convex bodies.
  *
  * The input vectors are complete displacements over one normalized interval,
- * not velocities. Each advancement is bounded by the current separating
- * plane, so no sampled step can pass through first contact. Rotation is an
- * explicitly separate trajectory problem and is not approximated here.
+ * not velocities. Separating planes bound the certified prefix. If numerical
+ * advancement stalls at a contact, a later sample may witness impact without
+ * extending that prefix. Rotation is a separate trajectory problem.
  */
 export function convexLinearCastN(
   shapeA: SupportShapeN,
@@ -186,6 +188,7 @@ export function convexLinearCastN(
     : undefined;
   let time = 0;
   let safeTime = 0;
+  let certifyPrefix: ReturnType<typeof createLinearCastPrefix> | undefined;
   let previousNormal: VecN | null = null;
   let warmStart: GjkWarmStartN | undefined;
   let totalGjkIterations = 0;
@@ -244,7 +247,7 @@ export function convexLinearCastN(
         initial ? 'initial-overlap' : 'contact-band',
         true,
         time,
-        time,
+        safeTime,
         initial ? query.normal : radial ?? query.normal ?? previousNormal,
         iteration + 1,
         totalGjkIterations,
@@ -265,7 +268,7 @@ export function convexLinearCastN(
         'contact-band',
         true,
         time,
-        time,
+        safeTime,
         radial ?? query.normal ?? previousNormal,
         iteration + 1,
         totalGjkIterations,
@@ -304,7 +307,7 @@ export function convexLinearCastN(
             axis, iteration + 1, totalGjkIterations, query, trace);
           const initial = time === 0 && witness.interior;
           const hit = convexResult(initial ? 'initial-overlap' : 'impact', initial ? 'initial-overlap' : 'contact-band',
-            true, time, time, initial ? null : axis, iteration + 1, totalGjkIterations, query, trace);
+            true, time, safeTime, initial ? null : axis, iteration + 1, totalGjkIterations, query, trace);
           return { ...hit, distance: witness.pointA.distanceTo(witness.pointB), pointA: witness.pointA, pointB: witness.pointB };
         }
         normal = axis;
@@ -314,7 +317,11 @@ export function convexLinearCastN(
       }
     }
     previousNormal = normal.clone();
-    if (closingSpeed <= speedTolerance) {
+    certifyPrefix ??= createLinearCastPrefix(shapeA, shapeB, deltaA, deltaB, resolved.targetDistance);
+    const certifiedEnd = certifyPrefix(normal, safeTime);
+    const separating = closingSpeed <= speedTolerance;
+    const proposed = separating ? Infinity : time + clearance / closingSpeed;
+    if (certifiedEnd === 1 && (separating || proposed > 1 + resolved.timeTolerance)) {
       trace?.push({
         iteration,
         time,
@@ -324,7 +331,7 @@ export function convexLinearCastN(
       });
       return convexResult(
         'miss',
-        'separating-motion',
+        separating ? 'separating-motion' : 'past-horizon',
         false,
         null,
         1,
@@ -335,7 +342,14 @@ export function convexLinearCastN(
         trace
       );
     }
-    const advance = clearance / closingSpeed;
+    const nextCertifiedTime = Math.min(proposed, certifiedEnd);
+    // A distance witness can be slightly above the true gap even at the
+    // limit of a separating-plane proof. Inspect one later pose for contact
+    // without promoting it to safe motion or chaining unproved probes.
+    const probe = nextCertifiedTime - time <= resolved.timeTolerance &&
+      time === safeTime && safeTime > 0 && closingSpeed > 0;
+    const nextTime = probe ? Math.min(1, time + clearance / closingSpeed) : nextCertifiedTime;
+    const advance = nextTime - time;
     trace?.push({
       iteration,
       time,
@@ -357,23 +371,8 @@ export function convexLinearCastN(
         trace
       );
     }
-    const nextTime = time + advance;
-    if (nextTime > 1 + resolved.timeTolerance) {
-      return convexResult(
-        'miss',
-        'past-horizon',
-        false,
-        null,
-        1,
-        normal,
-        iteration + 1,
-        totalGjkIterations,
-        query,
-        trace
-      );
-    }
-    safeTime = time;
-    time = Math.min(1, nextTime);
+    safeTime = Math.max(safeTime, Math.min(nextTime, certifiedEnd));
+    time = nextTime;
     warmStart = query.warmStart;
   }
 

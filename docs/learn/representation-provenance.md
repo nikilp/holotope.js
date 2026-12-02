@@ -229,6 +229,33 @@ source-tetrahedron palette once; remarching does not reevaluate application
 state. Call `recolorBySourceTet()` to replace the palette and recolor the
 current faces without rebuilding the section geometry.
 
+### Pick and fade one object in a combined CPU section
+
+When several source objects share a `CellComplex`, give their tetrahedron
+groups distinct keys and keep a map from group key to logical object ID.
+Raycast against the current `SlicedComplex3D` mesh. For a camera occlusion
+check, put both endpoints in the section's display frame and set the
+raycaster's far distance to the camera-to-subject distance. Resolve each
+hit's `faceIndex` using `section.sourceReferenceOfFace(faceIndex)`, then
+look up the owner from the reference's group key.
+
+Keep the selection as an object ID. A new cut can change the triangle
+indices or remove an object from view and then reveal it again. When
+serializing a particular source cell, `createSourceCellIdN()` and
+`resolveSourceCellIdN()` link compatible source complexes with stable group
+keys and vertex tuples. Keep the logical object ID separately if the
+geometry can be remeshed.
+
+Separate meshes are convenient for independent opacity. For a combined
+CPU mesh, after each section update, walk the emitted faces once and
+coalesce adjacent faces with the same owner into Three.js geometry groups.
+The geometry is non-indexed, so a run beginning at face `f` with `n` faces
+uses `geometry.addGroup(3 * f, 3 * n, materialIndex)`. Give each owner the
+material it needs. Changing an owner's opacity only changes its material.
+If toggling a material between opaque and transparent, set `needsUpdate`
+as well. Each material group costs a draw call, so measure the number of
+runs as scenes grow. This recipe uses the compact CPU face layout.
+
 Changing a live slice normal transports its preceding in-plane basis into the
 new hyperplane by default. This prevents display coordinates from snapping
 when the canonical coordinate-axis ordering changes during animation. Call

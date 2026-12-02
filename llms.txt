@@ -15,6 +15,8 @@
 - docs/learn/cookbook.md — verified task-oriented snippets.
 - docs/learn/representation-provenance.md — what a pick can and cannot recover.
 - docs/learn/representation-claims.md — reading a pick as one claim instead of two fields.
+- docs/learn/complex-maps-and-hopf.md — homogeneous reciprocal charts and the
+  source-linked handoff from Complex Maps to a Hopf fiber.
 - docs/learn/spatial-sections-and-contact.md — two showcase pages (now the classic
   instruments, spatial-4d-turn-classic and spatial-4d-contact-classic): a section
   turned through rigid R4 objects, and one discrete contact read through it; what
@@ -26,6 +28,9 @@
 - docs/learn/physics/collision.md#first-contact-and-a-clear-pass — exact first contact
   for supported moving 4D source triangle pairs with `sweepSourceTriangles4`
   (index page maps the seven task pages).
+- docs/learn/physics/collision.md#linear-casts-and-time-of-impact — read
+  `safeTime` for the certified prefix and `time` for a sampled contact.
+  A custom support callback can require an explicit indeterminate outcome.
 
 ## Package map
 

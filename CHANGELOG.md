@@ -2,12 +2,33 @@
 
 ## Unreleased
 
+## v0.0.28
+
+This release connects the Complex Maps and Hopf studies and strengthens
+continuous collision queries for translating convex bodies.
+
+### Geometry and showcase
+
 - Hopf fibers preserve distinguishable near-pole bases and their existing
   sampling phase. Invalid base vectors, radii and segment counts are rejected.
 - `hopfBasePoint` evaluates a homogeneous complex pair on the unit sphere.
-  Complex Maps follows the reciprocal through infinity and opens the
-  corresponding Hopf fiber. The link retains tiny finite inputs even
-  when the sphere displays them at the pole.
+  [Complex Maps](https://nikilp.github.io/holotope.js/complex-maps.html) follows
+  the reciprocal through infinity and opens the corresponding Hopf fiber.
+  The link retains tiny finite inputs even when the sphere displays them
+  at the pole.
+
+### Physics
+
+- `convexLinearCastN` certifies `safeTime` with outward-rounded support bounds
+  over the whole prefix. A contact sample can lie beyond that prefix. Custom
+  support callbacks without a usable bound can return `indeterminate`.
+
+### Documentation
+
+- Updated the project overview and corrected the documentation homepage's
+  quick start. Added recipes for [near-wall movement](https://nikilp.github.io/holotope.js/docs/learn/physics/collision.html#walk-along-an-authored-wall-inside-a-positive-skin),
+  [object-level picking and fading across slices](https://nikilp.github.io/holotope.js/docs/learn/representation-provenance.html#pick-and-fade-one-object-in-a-combined-cpu-section),
+  and [periodic traversal](https://nikilp.github.io/holotope.js/docs/learn/cookbook.html#use-a-periodic-world-coordinate-for-appearance-and-traversal).
 
 ## v0.0.27
 

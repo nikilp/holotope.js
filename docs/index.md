@@ -3,7 +3,7 @@ layout: home
 
 hero:
   name: Holotope.js
-  text: N-dimensional geometry for TypeScript
+  text: 4D and N-dimensional geometry for TypeScript
   tagline: Keep the state N-dimensional. Make every lower-dimensional view an explicit, traceable observation of it.
   actions:
     - theme: brand
@@ -24,12 +24,12 @@ hero:
 
 features:
   - title: The source is never the picture
-    details: A projected mesh is an observation, not the object. Simulation, picking, and editing act on the authoritative N-dimensional state — and a pick carries its source identity back, rather than guessing it from 3D coordinates.
+    details: Simulation and editing act on the N-dimensional source. A 3D pick carries the identity of the source geometry that produced it.
     link: /learn/representation-provenance
     linkText: Representation provenance
 
-  - title: Render products are explicit
-    details: "\"Show me a 4D object\" has several honest answers that solve different problems. Wireframe projection, exact cross-section, projected surface, and raymarched field are each a named class with its own correct picking, sorting, and transparency."
+  - title: Projections, slices, and fields
+    details: Choose which part of the geometry to show in an ordinary Three.js scene. The renderer provides wireframes, projected surfaces, cross-sections, and raymarched fields.
     link: /learn/architecture
     linkText: Architecture
 
@@ -38,8 +38,8 @@ features:
     link: /learn/theory/model-sets
     linkText: Exact constructions
 
-  - title: Mechanics on the source, not the slice
-    details: A headless R4 simulation package with exact inertia, momentum-primary integration, GJK/EPA/SAT collision, and a dimension-generic XPBD kernel. It never renders and never treats a visible slice as a simulation boundary.
+  - title: Higher-dimensional mechanics
+    details: Headless 4D rigid bodies, contact queries with explicit guarantees, and a dimension-generic XPBD kernel. Change the slice to inspect the dynamics from another view.
     link: /learn/physics/
     linkText: Mechanics
 ---
@@ -47,31 +47,37 @@ features:
 ## Install
 
 ```sh
-pnpm add @holotope/core @holotope/three three
+npm install @holotope/core @holotope/three three@0.187.0
 ```
 
-`@holotope/core` is zero-dependency. `@holotope/three` takes `three` as a peer
-dependency — it is never forked and never subclassed. `@holotope/physics` is
-headless and depends on neither.
+Install `@holotope/core` alone for headless geometry. The Three.js adapter
+uses `three` as a peer dependency. The command uses the revision tested by
+the showcase. `@holotope/physics` depends on core and runs headlessly.
 
-## The one rule
+## Project and rotate a 4D cube
 
-Higher-dimensional state stays higher-dimensional until the last responsible
-moment. Everything else in this documentation follows from that.
+Add the projected edges to an ordinary Three.js scene.
 
 ```ts
-import { PerspectiveProjection, TransformN, createHypercube } from '@holotope/core';
+import { Scene } from 'three';
+import {
+  PerspectiveProjection, TransformN, createHypercube, rotationFromPlanes
+} from '@holotope/core';
 import { ProjectedEdges3D } from '@holotope/three';
 
-const tesseract = createHypercube(4);              // source lives in R^4
-const product = new ProjectedEdges3D(tesseract, new PerspectiveProjection(4, 3));
+const scene = new Scene();
+const cube = createHypercube({ dim: 4, size: 2 });
+const projection = new PerspectiveProjection({ fromDim: 4, viewDistance: 4 });
+const product = new ProjectedEdges3D(cube, projection);
 
-scene.add(product.object);                         // an ordinary three.js object
-product.update(TransformN.fromRotation(4, 0, 3, t)); // rotate the SOURCE, not the mesh
+scene.add(product.object);
+const rotation = rotationFromPlanes(4, [{ i: 0, j: 3, angle: Math.PI / 5 }]);
+product.update(new TransformN(4, rotation));
 ```
 
-That last line is the whole idea: the rotation happens in R⁴ and the projection
-is recomputed. Rotating `product.object` instead would spin a shadow.
+The xw rotation acts on the 4D cube before the view is recomputed. For a
+complete scene that also shows a cross-section, see the
+[rendering cookbook](/learn/cookbook#render-one-r4-complex-as-a-projection-and-an-exact-section).
 
 ::: tip Pre-1.0
 The API is expected to move. The reference on this site is generated from source

@@ -200,12 +200,18 @@ const floorImpact = supportShapeHyperplaneLinearCastN(
 );
 ```
 
-The compact/compact route uses conservative advancement. At each sampled pose,
-GJK supplies the closest distance and separating normal; relative displacement
-projected onto that normal gives a lower bound on how long the plane remains
-separating. The cast advances only by that certified interval. Its normalized
-`time` lies in `[0,1]`, while `[0, safeTime)` is certified outside the requested
-contact band.
+For a compact pair, GJK proposes a direction and estimates the distance.
+The cast bounds the support values of both shapes along that direction.
+With fixed orientations, the resulting lower bound on the gap changes
+linearly over the original displacements. The cast checks this bound over
+the whole interval before extending its certified prefix.
+
+Use `safeTime` when deciding how far it is safe to move. The interval
+`[0, safeTime)` is certified outside `targetDistance`, the requested
+standoff. The normalized `time` is the sampled contact fraction and can
+lie after `safeTime` when a later sample witnesses contact after certified
+advancement stalls. `distanceTolerance` is the tolerance for recognizing
+contact at a sample.
 
 For two translating glomes, their facing support points lie on the line
 between their centres. The cast seeds GJK along this line at each sampled
@@ -216,16 +222,36 @@ precedence for the distance query.
 
 Results distinguish `impact`, `initial-overlap`, `miss`, and `indeterminate`.
 A miss records whether motion cannot close the current separating plane or the
-first possible impact lies beyond the supplied displacement. GJK budget
-exhaustion, advancement stagnation, and advancement-budget exhaustion remain
-typed uncertainty rather than becoming a false miss. A positive
-`targetDistance` provides a shape-cast skin without changing either source
-shape.
+first possible impact lies beyond the supplied displacement. Either miss
+requires a proof through the end of the interval. GJK budget exhaustion,
+advancement stagnation and advancement-budget exhaustion preserve the prefix
+already proved. The bounds use built-in shape data or a complete vertex
+enumeration. An opaque support callback alone can report initial contact,
+but a separated start can yield `indeterminate` with `safeTime: 0` because
+the callback supplies no bound on numerical support error.
 
 An infinite plane remains outside compact GJK.
 `supportShapeHyperplaneLinearCastN()` evaluates its minimum-support feature
 once and solves the signed-distance motion analytically, including a plane whose
 normal lies along a hidden coordinate.
+
+### Walk along an authored wall inside a positive skin
+
+A cast that begins inside the requested skin reports contact at time zero.
+An application can allow sliding and retreat against an infinite plane by
+querying the signed start gap with `querySupportShapeHyperplane()` and using
+the normal's projection of the displacement to track that gap over the move.
+For a compact wall, first verify the initial support point projects inside
+the actual face, so the plane gap equals the initial distance to the wall.
+
+For each such wall, use the smaller of the requested skin and the start gap
+as that move's required clearance. If the gap is decreasing, cap the fraction
+of the displacement at the clearance threshold. For tangent or separating
+motion the same face permits the full displacement. Use a conservative bound
+on the gap and its rate, and take the smallest fraction across all obstacles.
+Multiplying the original displacement by one fraction preserves an existing
+constraint on its direction. Treat actual overlap or an unverified finite
+face separately. The recipe applies to the stated authored faces.
 
 ## Explicit R4 rigid trajectories and casts
 

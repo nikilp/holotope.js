@@ -565,6 +565,23 @@ highlighting, `section.facesOfSourceTet(tetIndex)` gives the current rendered
 faces of one known source tetrahedron; it returns an empty array when that cell
 does not intersect the present cut.
 
+## Use a periodic world coordinate for appearance and traversal
+
+Sample the field once at the current world coordinate, then hand the same
+sample to rendering and simulation. For example, in a world with period 24,
+let pond ice thickness be `0.1 * (1 - cos(2πw / 24))` metres. A surface
+indicator and a rule that requires 0.1 metres of ice should use the same
+thickness and threshold decision. Define equality at the known threshold
+coordinates `w = ±6` so cosine rounding does not decide traversal there.
+
+When testing a proposed move, retain its signed displacement along with
+the wrapped coordinates. From `w = 10`, the moves `+4` and `-20` arrive
+at the same point on the loop. The first crosses the seam on thick ice,
+and the second crosses thin ice at `w = 0`. For this profile, check the
+minimum at the endpoints and any intervening multiples of 24. For other
+profiles a known rate-of-change bound can certify an interval, or leave
+it undecided when the bound is too loose.
+
 ## Section a simplicial complex with an arbitrary RN hyperplane
 
 Marching tetrahedra is the R4 specialization. For any ambient dimension, build

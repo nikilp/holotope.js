@@ -1,8 +1,9 @@
 # Learn
 
 This is the guide. For per-symbol signatures see the generated reference for
-[core](/api/core/), [experiment](/api/experiment/), [three](/api/three/), and
-[physics](/api/physics/); for running demos see the
+[core](/api/core/), [experiment](/api/experiment/), [three](/api/three/),
+[physics](/api/physics/), and [experiment physics](/api/experiment-physics/).
+For running demos see the
 [showcase](https://nikilp.github.io/holotope.js/).
 
 ## Start here
@@ -30,6 +31,7 @@ traceability comes from a second map retained during construction.
 - [One More Direction — how to explore](./one-more-direction) — a visitor's guide to the way in: a cube through a plane, then a tesseract through your space, with four hands that each change one thing
 - [The Hidden Direction — how to explore](./the-hidden-direction) — a visitor's guide to the showcase's guided experience: your screen as a slice of R4, the instruments beside it, and the four ways to move
 - [Turning a section, and contact through the hidden direction](./spatial-sections-and-contact) — two showcase pages that keep one R4 source behind every view: what changes only the observer, and how to find a cause the cut cannot show
+- [Complex Maps and Hopf](./complex-maps-and-hopf) explains how the reciprocal travels through infinity and selects a 4D fiber.
 
 ## Mechanics
 
