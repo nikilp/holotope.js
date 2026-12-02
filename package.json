@@ -7,6 +7,7 @@
     "build": "pnpm --filter \"./packages/*\" -r build",
     "build:examples": "pnpm --filter \"./examples/*\" -r build",
     "test": "vitest run",
+    "test:showcase-browser": "node scripts/test-showcase-browser.mjs",
     "typecheck": "pnpm -r typecheck",
     "verify": "pnpm build && pnpm conformance:packed:built && pnpm typecheck && pnpm test && pnpm check:cdn && pnpm build:examples && pnpm --filter @holotope/docs build && pnpm --filter @holotope/docs coverage && pnpm --filter @holotope/docs reachability && pnpm --filter @holotope/docs evidence && pnpm --filter @holotope/docs guide && pnpm --filter @holotope/docs doc-examples && pnpm --filter @holotope/docs routes",
     "conformance:packed": "pnpm build && pnpm conformance:packed:built",
@@ -18,6 +19,7 @@
     "release:notes": "node scripts/release-notes.mjs"
   },
   "devDependencies": {
+    "playwright": "1.62.1",
     "typescript": "^5.8.3",
     "vitest": "^3.2.4"
   },

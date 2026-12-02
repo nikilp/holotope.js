@@ -1,6 +1,11 @@
-import { CellComplex } from '@holotope/core';
+import { CellComplex, type HopfProjectivePoint } from '@holotope/core';
 
 export type Complex = readonly [number, number];
+
+/** Swap the homogeneous coordinates. [s:1] becomes [1:s], including s=0. */
+export function reciprocalProjective([uRe, uIm, vRe, vIm]: HopfProjectivePoint): HopfProjectivePoint {
+  return [vRe, vIm, uRe, uIm];
+}
 export type MapId = 'square' | 'reciprocal' | 'zeta';
 
 interface MapSpec {
@@ -61,7 +66,7 @@ export const maps: Readonly<Record<MapId, MapSpec>> = {
   reciprocal: {
     center: [0, 0], halfWidth: 1.25, loopRadius: 0.47, poleMask: 0.27,
     initialProbe: [0.40, 0.28],
-    note: 'The origin is a pole. A disk around it is omitted from both views so the graph stays finite.',
+    note: 'The origin is a pole. The phase map and finite graph omit a disk around it.',
     evaluate: ([x, y]) => [x / (x * x + y * y), -y / (x * x + y * y)]
   },
   zeta: {

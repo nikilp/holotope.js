@@ -6,6 +6,22 @@ N-dimensional geometry for TypeScript.
 
 Holotope.js is an experimental open-source library for building, transforming, projecting, and rendering higher-dimensional geometry on the web. It provides a modular foundation for 4D and N-dimensional visual systems, including vectors, transforms, projections, polytopes, cell complexes, and rendering adapters.
 
+## Use in your app
+
+For headless geometry, install `@holotope/core`.
+
+```sh
+npm install @holotope/core
+```
+
+For rendering with the Three.js revision used in the showcase, install the adapter and its peer.
+
+```sh
+npm install @holotope/core @holotope/three three@0.187.0
+```
+
+The [quick start](#quick-start) assumes an ordinary Three.js scene. The [CDN example](https://nikilp.github.io/holotope.js/cdn.html) runs by itself. Try [Complex Maps](https://nikilp.github.io/holotope.js/complex-maps.html) to inspect a 4D graph or [The Hidden Latch](https://nikilp.github.io/holotope.js/moving-latch.html) to measure a first hit.
+
 ## Design thesis
 
 Projection, slicing, higher-dimensional algebra, numerical simulation, and
@@ -35,8 +51,10 @@ error bounds, and lets step filters certify prefixes rather than collision
 times. The exact source-triangle sweep finds first 4D contact for constant
 translations and a fixed-normal family of in-plane deformation. Higher-dimensional
 state stays higher-dimensional until the last responsible moment. The
-zero-dependency core does all N-D math in Float64 on the CPU; renderer adapters
-turn explicit **projections** of that state into ordinary 3D objects.
+zero-dependency core uses Float64 for continuous coordinates on the CPU.
+Selected constructions and predicates use exact arithmetic. Each API states
+what its result guarantees. Renderer adapters draw explicit **projections** of
+that state in an ordinary 3D scene.
 
 ```
 @holotope/core            zero-dependency N-D kernel
@@ -135,6 +153,10 @@ pnpm build             # build packages (required before typecheck)
 pnpm test              # vitest across all packages
 pnpm --filter @holotope/showcase dev   # run the showcase gallery locally
 ```
+
+To run the browser checks against the compiled showcase, install Chromium
+with `pnpm exec playwright install chromium`, build with
+`pnpm --filter @holotope/showcase build`, and run `pnpm test:showcase-browser`.
 
 ## Status
 

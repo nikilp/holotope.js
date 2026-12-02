@@ -148,6 +148,7 @@ export default defineConfig({
           items: [
             { text: 'Representation provenance', link: '/learn/representation-provenance' },
             { text: 'What a pick may claim', link: '/learn/representation-claims' },
+            { text: 'Complex Maps and Hopf', link: '/learn/complex-maps-and-hopf' },
             { text: 'Provenance-driven decorations', link: '/learn/couplings' },
             { text: 'One More Direction — how to explore', link: '/learn/one-more-direction' },
             { text: 'The Hidden Direction — how to explore', link: '/learn/the-hidden-direction' },

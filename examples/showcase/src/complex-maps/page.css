@@ -9,6 +9,21 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.sphere-panel { display: grid; grid-template-columns: 1fr minmax(100px, 26%); gap: 14px; align-items: center; margin-bottom: 16px; }
+.sphere-panel a { display: inline-block; margin-top: 9px; }
+.sphere-panel .sphere-guide { margin-left: 12px; font-size: 0.8rem; }
+.real-scrub { margin-top: 10px; display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: center; }
+.real-scrub label { grid-column: 1 / -1; font-size: 0.8rem; color: var(--muted); }
+.real-scrub input { width: 100%; margin: 0; }
+.sphere-drawing { width: 100%; max-width: 160px; justify-self: end; fill: none; stroke: #729398; stroke-width: 1; }
+.sphere-drawing text { fill: var(--muted); stroke: none; font: 12px system-ui, sans-serif; }
+.sphere-drawing circle[id] { fill: var(--accent); stroke: #183338; stroke-width: 1.5; }
+@media (max-width: 550px) {
+  .sphere-panel { grid-template-columns: 1fr; }
+  .sphere-drawing { max-width: 120px; justify-self: center; }
+  .sphere-panel .sphere-guide { display: block; margin-left: 0; }
+}
 body { margin: 0; }
 main { max-width: 1024px; margin: 0 auto; padding: clamp(18px, 3vw, 35px); }
 a { color: var(--accent); text-underline-offset: 0.25em; }

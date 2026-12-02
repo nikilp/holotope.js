@@ -63,9 +63,16 @@ const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const KEEP = process.argv.includes('--keep');
 
 /** Read from the manifests so the guard cannot drift from the claim. */
-const peerRange = JSON.parse(
+const adapter = JSON.parse(
   fs.readFileSync(path.join(REPO, 'packages/three/package.json'), 'utf8')
-).peerDependencies.three;
+);
+const peerRange = adapter.peerDependencies.three;
+const readme = fs.readFileSync(path.join(REPO, 'packages/three/README.md'), 'utf8');
+const described = /`@holotope\/three@([\d.]+)` declares \*\*`([^`]+)`\*\*/.exec(readme);
+if (described?.[1] !== adapter.version || described[2] !== peerRange) {
+  console.error('check-three-compatibility: update the README’s current package version and declared Three.js range');
+  process.exit(2);
+}
 const minimum = />=\s*([\d.]+)/.exec(peerRange)?.[1];
 const reference = JSON.parse(
   fs.readFileSync(path.join(REPO, 'examples/showcase/package.json'), 'utf8')

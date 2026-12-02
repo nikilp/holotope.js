@@ -32,6 +32,45 @@ The query reports geometric intersection for one pair. An authored sensor
 can use the first hit, while collision impulses, world scheduling and
 arbitrarily changing triangle orientations require their own algorithms.
 
+### First contact and a clear pass
+
+This uses the same triangle coordinates as the packed-consumer check.
+Each endpoint has the vertex order of its source reference. Both blades
+follow the same XYZ path. The decoy has an extra three units of `w`.
+
+```ts
+import { CellComplex, createSourceCellReferenceN, createSourceSimplexReferenceN } from '@holotope/core';
+import { sweepSourceTriangles4 } from '@holotope/physics';
+
+function triangleMotion(start: Float64Array, dx: number) {
+  const group = { dim: 2, kind: 'simplex' as const, verticesPerCell: 3, indices: Uint32Array.of(0, 1, 2) };
+  const complex = new CellComplex(4, start, [group]);
+  return {
+    reference: createSourceSimplexReferenceN(createSourceCellReferenceN(complex, group, 0)),
+    start,
+    end: start.map((v, i) => i % 4 === 0 ? v + dx : v)
+  };
+}
+
+const latchSlot = triangleMotion(Float64Array.of(-1, -1, 0, 0, 1, -1, 0, 0, 0, 1, 0, 0), 0);
+const bladeVertices = Float64Array.of(-2, -1, -1, -1, -2, -1, 1, -1, -2, 1, 0, 1);
+const latchBlade = triangleMotion(bladeVertices, 4);
+const result = sweepSourceTriangles4(latchSlot, latchBlade);
+if (result.status === 'hit') {
+  const fraction = ({ numerator, denominator }: typeof result.time) =>
+    [String(numerator), String(denominator)];
+  console.log(JSON.stringify({
+    time: fraction(result.time), weightsA: result.weightsA.map(fraction), weightsB: result.weightsB.map(fraction)
+  })); // time ["3","8"]
+}
+const latchDecoy = triangleMotion(bladeVertices.map((v, i) => i % 4 === 3 ? v + 3 : v), 4);
+console.log(sweepSourceTriangles4(latchSlot, latchDecoy).status); // clear
+const bent = { ...latchBlade, end: latchBlade.end.slice() };
+bent.end[3] = bent.end[3]! + 0.25;
+console.log(sweepSourceTriangles4(latchSlot, bent).status); // unresolved
+console.log(sweepSourceTriangles4(latchSlot, latchBlade, [0, 0, 0, 0]).status); // invalid
+```
+
 <!-- doc-check: context -->
 
 ```ts
