@@ -1,6 +1,7 @@
 import { CellComplex, createSourceCellReferenceN, createSourceSimplexReferenceN } from '@holotope/core';
 import { describe, expect, it } from 'vitest';
 import { sweepParallelTriangles4 } from '../src/source-simplex-pair-motion.js';
+import { sweepSourceTriangles4 } from '../src/index.js';
 
 const normal = [0, 0, 0, 1];
 const triangleA = [-1, -1, 0, 0, 1, -1, 0, 0, 0, 1, 0, 0];
@@ -123,5 +124,76 @@ describe('exact moving source triangles in R4', () => {
     expect(sweepParallelTriangles4(a, invalid, normal)).toEqual({ status: 'invalid', reason: 'geometry' });
     group.indices[0] = 3;
     expect(sweepParallelTriangles4(a, b, normal)).toEqual({ status: 'invalid', reason: 'retired-source' });
+  });
+});
+
+describe('moving triangle dispatcher', () => {
+  const slot = Float64Array.from(triangleA);
+  const blade = Float64Array.of(-2, -1, -1, -1, -2, -1, 1, -1, -2, 1, 0, 1);
+  const time = (numerator: bigint, denominator: bigint) => ({ numerator, denominator });
+
+  it('finds the first and last contacts despite persistent overlap and lack of common normal', () => {
+    const { a, b } = fixture(slot, blade, slot, move(blade, 4, 0));
+    const forward = sweepSourceTriangles4(a, b, normal);
+    expect(forward).toMatchObject({
+      status: 'hit', time: time(3n, 8n), referenceA: a.reference, referenceB: b.reference,
+      weightsA: [time(1n, 2n), time(0n, 1n), time(1n, 2n)],
+      weightsB: [time(1n, 4n), time(1n, 4n), time(1n, 2n)]
+    });
+    const reversed = sweepSourceTriangles4(a, { ...b, start: b.end, end: b.start });
+    expect(reversed).toMatchObject({ status: 'hit', time: time(3n, 8n) }); // t = 5/8 in forward time
+    const decoy = move(blade, 0, 3);
+    expect(sweepSourceTriangles4(a, { ...b, start: decoy, end: move(decoy, 4, 0) })).toEqual({ status: 'clear' });
+  });
+
+  it('falls back to translation when coincident planes contain a later intersection', () => {
+    const collision = move(triangleA, 4, 0);
+    const { a, b } = fixture(slot, collision, slot, move(collision, -6, 0));
+    expect(sweepParallelTriangles4(a, b, normal)).toEqual({ status: 'unresolved', reason: 'coincident-planes' });
+    expect(sweepSourceTriangles4(a, b, normal)).toMatchObject({ status: 'hit', time: time(1n, 3n) });
+    expect(sweepSourceTriangles4(a, { ...b, start: slot, end: slot })).toMatchObject({
+      status: 'hit', time: time(0n, 1n)
+    });
+  });
+
+  it('admits in-plane deformation only with the applicable normal', () => {
+    const { a, b } = fixture();
+    b.end[0]! += 0.125;
+    expect(sweepSourceTriangles4(a, b)).toEqual({ status: 'unresolved', reason: 'unsupported-motion' });
+    expect(sweepSourceTriangles4(a, b, normal)).toMatchObject({ status: 'hit', time: time(1n, 3n) });
+    b.end[3]! += 0.125;
+    expect(sweepSourceTriangles4(a, b, normal)).toEqual({ status: 'unresolved', reason: 'nonparallel-planes' });
+  });
+
+  it('checks translations before rounded subtraction and retains exact subnormal gaps', () => {
+    const { a, b } = fixture();
+    const end = Float64Array.from(a.start, (value, i) => i % 4 === 0 ? 2 ** 54 : value);
+    expect(end[0]! - a.start[0]!).toBe(end[4]! - a.start[4]!);
+    expect(sweepSourceTriangles4({ ...a, end }, b)).toEqual({ status: 'unresolved', reason: 'unsupported-motion' });
+    const translated = move(slot, 0, Number.MIN_VALUE);
+    expect(sweepSourceTriangles4({ ...a, end: slot }, { ...b, start: translated, end: translated })).toEqual({ status: 'clear' });
+  });
+
+  it('keeps the same earliest time across exact partitions and rejects retired sources', () => {
+    const { a, b, group } = fixture(slot, blade, slot, move(blade, 4, 0));
+    for (const steps of [1, 8, 64]) {
+      let earliest: ReturnType<typeof sweepSourceTriangles4> | undefined;
+      let firstStep = 0;
+      for (; firstStep < steps; firstStep++) {
+        earliest = sweepSourceTriangles4(a, {
+          ...b,
+          start: move(blade, 4 * firstStep / steps, 0),
+          end: move(blade, 4 * (firstStep + 1) / steps, 0)
+        });
+        if (earliest.status === 'hit') break;
+        expect(earliest.status).toBe('clear');
+      }
+      expect(earliest?.status).toBe('hit');
+      if (earliest?.status !== 'hit') continue;
+      const { numerator, denominator } = earliest.time;
+      expect(8n * (BigInt(firstStep) * denominator + numerator)).toBe(3n * BigInt(steps) * denominator);
+    }
+    group.indices[0] = 3;
+    expect(sweepSourceTriangles4(a, b)).toEqual({ status: 'invalid', reason: 'retired-source' });
   });
 });

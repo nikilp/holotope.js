@@ -50,6 +50,7 @@ export default defineConfig({
         provenanceBrowser: local('./provenance-browser.html'),
         physicsBrowser: local('./physics-browser.html'),
         ndContact: local('./nd-contact.html'),
+        movingLatch: local('./moving-latch.html'),
         playground: local('./playground.html'),
         dimensionBridge: local('./dimension-bridge.html'),
         mechanicsWorkbench: local('./mechanics-workbench.html'),

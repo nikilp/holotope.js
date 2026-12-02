@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Two blades look identical in ordinary space. Uncover the fourth coordinate to find which trips the latch." />
+    <title>The Hidden Latch · Holotope.js</title>
+    <link rel="stylesheet" href="./src/moving-latch/page.css" />
+  </head>
+  <body>
+    <main>
+      <header class="intro">
+        <a href="./index.html">← Holotope atlas</a>
+        <h1>The Hidden Latch</h1>
+        <p>Two blades look identical in ordinary space. Watch them pass the latch, then reveal <i>w</i>, the fourth spatial coordinate, to see which one can reach it.</p>
+      </header>
+      <div class="controls">
+        <fieldset>
+          <legend>Which blade will trip the latch? Try it.</legend>
+          <label><input type="radio" name="trial" value="blade" checked /> A</label>
+          <label><input type="radio" name="trial" value="decoy" /> B</label>
+          <label><input type="radio" name="trial" value="both" /> Both</label>
+        </fieldset>
+        <button id="reveal" type="button" aria-controls="hidden-plot" aria-expanded="false">Reveal w</button>
+      </div>
+      <div class="views">
+        <section aria-labelledby="xyz-title">
+          <h2 id="xyz-title">Ordinary view</h2>
+          <p>XYZ projected onto the screen</p>
+          <svg id="xyz" viewBox="0 0 480 240" role="img" aria-label="Ordinary XYZ projection of the latch and selected blades"></svg>
+        </section>
+        <section aria-labelledby="w-title">
+          <h2 id="w-title">Hidden direction</h2>
+          <p>The same source geometry in the x–w plane</p>
+          <div class="hidden-frame">
+            <p id="concealed">Reveal <i>w</i> to see whether the blade and latch are at the same depth.</p>
+            <svg id="hidden-plot" viewBox="0 0 480 240" role="img" aria-label="Projection onto x and w of the same latch and blades" hidden></svg>
+          </div>
+        </section>
+      </div>
+      <div class="timeline">
+        <div class="transport">
+          <button class="accent" id="play" type="button">Play</button>
+          <button id="step" type="button">Step</button>
+          <button id="reset" type="button">Reset</button>
+        </div>
+        <label for="time">Step time</label>
+        <input id="time" type="range" min="0" max="64" value="0" />
+        <output id="time-value" for="time">0</output>
+      </div>
+      <section class="receipt" aria-labelledby="latch-title">
+        <h2 id="latch-title">Latch state</h2>
+        <p id="status" role="status">Waiting for contact.</p>
+        <p id="evidence" hidden></p>
+      </section>
+      <p class="limit">The latch is an authored sensor. The query finds the first contact between the translating source triangles. The two views and replay use that same result.</p>
+    </main>
+    <script type="module" src="./src/moving-latch/page.ts"></script>
+  </body>
+</html>

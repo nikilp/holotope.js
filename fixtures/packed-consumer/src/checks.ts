@@ -81,6 +81,8 @@ import {
   type PointSimplexZeroResult,
   type PointSimplexZeroWitness,
   evaluateSourceSimplexPairDistanceN,
+  sweepSourceTriangles4,
+  type SourceTriangleMotion4,
   compileXpbdSourceSimplexMeasureBarrierN,
   type CompileXpbdSourceSimplexMeasureBarrierNOptions,
   type XpbdSourceSimplexMeasureBarrierDomainReasonN,
@@ -159,6 +161,33 @@ import {
   evaluateClampedLogBarrierAtOrderN,
   ClampedLogBarrierInputErrorN
 } from '@holotope/physics';
+
+/** Outside callers can recover an exact first hit or a certified clear path. */
+export function movingSourceTriangleContact(): void {
+  const slot = Float64Array.of(-1, -1, 0, 0, 1, -1, 0, 0, 0, 1, 0, 0);
+  const blade = Float64Array.of(-2, -1, -1, -1, -2, -1, 1, -1, -2, 1, 0, 1);
+  const motion = (start: Float64Array, dx: number): SourceTriangleMotion4 => {
+    const group = { dim: 2, kind: 'simplex' as const, verticesPerCell: 3, indices: Uint32Array.of(0, 1, 2) };
+    const complex = new CellComplex(4, start, [group]);
+    return {
+      reference: createSourceSimplexReferenceN(createSourceCellReferenceN(complex, group, 0)),
+      start,
+      end: start.map((value, i) => i % 4 === 0 ? value + dx : value)
+    };
+  };
+  const a = motion(slot, 0);
+  const b = motion(blade, 4);
+  const hit = sweepSourceTriangles4(a, b);
+  if (hit.status !== 'hit' || hit.time.numerator !== 3n || hit.time.denominator !== 8n ||
+      hit.referenceA !== a.reference || hit.referenceB !== b.reference ||
+      hit.weightsA[0]?.numerator !== 1n || hit.weightsA[0]?.denominator !== 2n) {
+    throw new Error('packed source triangle sweep did not retain its exact witness');
+  }
+  const decoy = motion(blade.map((value, i) => i % 4 === 3 ? value + 3 : value), 4);
+  if (sweepSourceTriangles4(a, decoy).status !== 'clear') {
+    throw new Error('same-XYZ packed control was not certified clear');
+  }
+}
 import {
   compileExperimentDocumentV0,
   coreExperimentCompilerV0,

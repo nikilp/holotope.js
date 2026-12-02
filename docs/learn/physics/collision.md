@@ -4,8 +4,33 @@ Support mappings, GJK distance, linear and rigid casts with time of impact, and 
 
 ## What these queries operate on
 
-The casts and pipelines below act on support shapes and rigid poses, not on
-meshes.
+The rigid casts and pipelines below use support shapes and rigid poses.
+For authored source triangles, use the separate exact sweep described here.
+
+## Exact moving source triangles
+
+`sweepSourceTriangles4(a, b, normal?)` finds the first intersection during
+one affine step in four spatial dimensions. Each input carries a current
+three-vertex source reference and two packed Float64 arrays of twelve
+coordinates, in the reference's vertex order.
+
+- Each triangle can have its own constant displacement. Its initial
+  orientation and the other triangle's displacement can be independent.
+- A supplied fixed normal can also cover triangles that deform within their
+  respective parallel hyperplanes. Every vertex on a triangle must share
+  its normal offset at each endpoint. Identical offsets throughout the
+  step can leave later in-plane contact unresolved.
+- A `hit` carries the earliest time in `[0, 1]` and weights on both source
+  features as reduced BigInt fractions. Inputs are interpreted as exact
+  binary64 values. Write numerators and denominators as strings for JSON.
+- `clear` covers the whole pair interval. Treat `unresolved` as undecided.
+  A caller can fall back to a separate safe-prefix query or stop and
+  report the remaining interval. `invalid` means the caller must supply
+  valid geometry, a current source reference or a usable normal.
+
+The query reports geometric intersection for one pair. An authored sensor
+can use the first hit, while collision impulses, world scheduling and
+arbitrarily changing triangle orientations require their own algorithms.
 
 <!-- doc-check: context -->
 

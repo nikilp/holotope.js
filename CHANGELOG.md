@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.0.27
+
+This release adds an exact first-contact query for two supported families of
+moving source triangles in four dimensions. All five Holotope packages
+advance together.
+
+### Physics
+
+- `sweepSourceTriangles4` finds the first intersection during one affine
+  step when each triangle translates by its own constant displacement.
+  An optional fixed normal also covers in-plane deformation in parallel
+  hyperplanes. The query distinguishes a witnessed hit, certified
+  separation, invalid input, and unresolved motion. Hits retain both
+  source references and return rational time and barycentric weights.
+  Callers can use those witnesses for their own events and response.
+
+### Showcase
+
+- [The Hidden Latch](https://nikilp.github.io/holotope.js/moving-latch.html)
+  compares two blades whose XYZ projections coincide throughout a step.
+  Reveal the fourth coordinate, seek to the exact first touch, and replay
+  the source-identified sensor event.
+- [Complex Maps](https://nikilp.github.io/holotope.js/complex-maps.html)
+  links a phase map to a pickable projection of the sampled 4D graph.
+  Trace a loop for the square, reciprocal, or a local zeta window. The
+  elementary maps check ambiguous turns and pole crossings over the
+  whole loop. The zeta winding remains a sampled estimate.
+
 ## v0.0.26
 
 This release adds signed boundaries for polygon meshes and exact comparisons

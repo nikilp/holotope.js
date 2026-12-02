@@ -1,0 +1,49 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #101820;
+  color: #ecf4f1;
+  --dim: #afc1c6;
+  --border: #37515e;
+  --paper: #172730;
+  --lime: #d9f3a4;
+  --blue: #86cbe7;
+  --orange: #ffbb85;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1080px; padding: clamp(18px, 4vw, 46px); margin: 0 auto; }
+a { color: var(--lime); text-underline-offset: 0.25em; }
+h1 { margin: 0.25em 0 0.14em; font: 500 clamp(2.7rem, 7vw, 5rem)/1 Georgia, serif; letter-spacing: -0.04em; }
+h2 { margin: 0; font-size: 1rem; }
+p { margin: 0; line-height: 1.5; color: var(--dim); }
+.intro p { max-width: 63ch; }
+.controls { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; margin: 24px 0 14px; }
+fieldset { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; }
+legend { margin: 0 0 6px; padding: 0; color: var(--dim); font-size: 0.86rem; }
+button, fieldset label { cursor: pointer; font: inherit; padding: 7px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--paper); color: inherit; }
+button:hover, fieldset label:hover { border-color: var(--lime); }
+button.accent, fieldset label:has(:checked) { color: #14231a; background: var(--lime); border-color: var(--lime); }
+input { accent-color: #a7ca68; }
+:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+.views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+section { min-width: 0; border: 1px solid var(--border); background: var(--paper); border-radius: 8px; padding: 14px; }
+section p { margin-top: 4px; }
+svg, .hidden-frame { width: 100%; display: block; margin-top: 10px; background: #111c24; border-radius: 4px; }
+.hidden-frame { aspect-ratio: 2; display: grid; align-items: center; text-align: center; }
+.hidden-frame svg { margin: 0; }
+.hidden-frame p { margin: 0 auto; padding: 12px; max-width: 37ch; }
+[hidden] { display: none !important; }
+.timeline { display: grid; grid-template-columns: auto max-content 1fr 4ch; align-items: center; gap: 10px; margin: 15px 0; }
+.transport { display: flex; gap: 5px; }
+.timeline input { min-width: 0; width: 100%; }
+output, #evidence { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.receipt[data-fired="true"] h2, .receipt[data-fired="true"] #status { color: var(--lime); }
+#evidence { font-size: 0.84rem; }
+.limit { margin-top: 13px; font-size: 0.86rem; }
+@media (max-width: 650px) {
+  .views { grid-template-columns: 1fr; }
+  .timeline { grid-template-columns: max-content 1fr 4ch; }
+  .transport { grid-column: 1 / -1; }
+}

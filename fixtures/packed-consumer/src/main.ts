@@ -7,6 +7,7 @@
 import {
   authoredDimensionBridge,
   featurePairContact,
+  movingSourceTriangleContact,
   laggedPairFriction,
   measureWeightedContact,
   measureContactRuntimePrivacy,
@@ -41,6 +42,7 @@ const checks: readonly [name: string, run: () => void | Promise<void>][] = [
   ['planeEmbeddingComposition', planeEmbeddingComposition],
   ['authoredDimensionBridge', authoredDimensionBridge],
   ['featurePairContact', featurePairContact],
+  ['movingSourceTriangleContact', movingSourceTriangleContact],
   ['laggedPairFriction', laggedPairFriction],
   ['measureWeightedContact', measureWeightedContact],
   ['measureContactRuntimePrivacy', measureContactRuntimePrivacy],

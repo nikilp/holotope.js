@@ -1079,3 +1079,9 @@ export {
 
 // The kind tag of a contact patch, named by HyperboxContactPatchKind4.
 export type { ContactPatchKind4 } from './contact-polyhedron4.js';
+export {
+  sweepSourceTriangles4,
+  type SourceTriangleMotion4,
+  type SourceTriangleSweepResult4
+} from './source-simplex-pair-motion.js';
+export type { TriangleSweepRational } from './source-simplex-pair-exact.js';

@@ -223,7 +223,7 @@ describe('source-linked sheet — withheld from the built gallery', () => {
       'akn.html', 'ammann-beenker.html', 'atlas-classic.html', 'bicomplex-julia.html', 'complex-maps.html', 'compute.html',
       'dimension-bridge.html', 'duoprisms.html', 'e8.html', 'elser-sloane.html', 'facet-neighbours.html',
       'flatland.html', 'gpu.html', 'graded-phason.html', 'hopf.html', 'index.html', 'knots.html',
-      'mechanics-workbench.html', 'nd-contact.html', 'penrose.html',
+      'mechanics-workbench.html', 'moving-latch.html', 'nd-contact.html', 'penrose.html',
       'physics-browser.html', 'platonic-brots.html', 'playground.html',
       'polychora.html', 'polytope-browser.html', 'product-browser.html',
       'provenance-browser.html', 'quaternion-julia.html', 'rigid-body4.html',
@@ -248,7 +248,7 @@ describe('source-linked sheet — withheld from the built gallery', () => {
     const linked = [...new Set(
       [...gallery.matchAll(/href="\.\/([a-z0-9-]+\.html)"/g)].map((match) => match[1]!)
     )].sort();
-    expect(linked.length).toBe(31);
+    expect(linked.length).toBe(32);
     expect(linked).toContain('complex-maps.html');
     expect(linked).toContain('facet-neighbours.html');
     expect(linked).toContain('graded-phason.html');

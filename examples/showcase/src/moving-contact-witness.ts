@@ -1,13 +1,13 @@
 import { CellComplex, createSourceCellReferenceN, createSourceSimplexReferenceN } from '@holotope/core';
 import {
   sweepParallelTriangles4,
-  type ParallelTriangleSweep4
+  type SourceTriangleSweepResult4
 } from '../../../packages/physics/src/source-simplex-pair-motion.js';
 
 const shifted = document.querySelector<HTMLInputElement>('#separated')!;
 const output = document.getElementById('result')!;
 
-function describe(result: ParallelTriangleSweep4): string {
+function describe(result: SourceTriangleSweepResult4): string {
   if (result.status === 'clear') return 'Clear. The triangles share w at t = 1/3 and remain disjoint in x, y, z.';
   if (result.status !== 'hit') return `${result.status}: ${result.reason}`;
   const format = ({ numerator, denominator }: typeof result.time) =>
