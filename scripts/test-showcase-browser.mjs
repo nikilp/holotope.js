@@ -30,6 +30,16 @@ await once(server, 'listening');
 const base = `http://127.0.0.1:${server.address().port}${prefix}`;
 const read = (page, selector) => page.locator(selector).textContent();
 const open = async (page, route) => assert.equal((await page.goto(base + route)).status(), 200);
+async function followLink(page, link, route) {
+  const target = new URL(await link.getAttribute('href'), page.url());
+  assert.equal(target.pathname, prefix + route);
+  // A click can finish at navigation commit. Wait for the destination's
+  // module script before reading the selection it restores from the URL.
+  await Promise.all([
+    page.waitForURL(target.href, { waitUntil: 'domcontentloaded' }),
+    link.click()
+  ]);
+}
 const snapshot = (page, name) => process.env.HOLOTOPE_BROWSER_SCREENSHOTS &&
   page.screenshot({ path: resolve(process.env.HOLOTOPE_BROWSER_SCREENSHOTS, name), fullPage: true });
 
@@ -129,10 +139,11 @@ async function checkLatch(page) {
 async function roundTrip(page, label, hasWebGL) {
   const readout = await read(page, '#sphere-output');
   assert.match(readout, label);
-  const href = await page.locator('#follow-output').getAttribute('href');
-  await page.locator('#follow-output').click();
-  assert.ok(page.url().startsWith(base + 'hopf.html?'));
+  const follow = page.locator('#follow-output');
+  const href = await follow.getAttribute('href');
+  await followLink(page, follow, 'hopf.html');
   await page.reload();
+  await page.locator('#selected-output').waitFor({ state: 'visible' });
   assert.equal(await read(page, '#selected-point'), readout);
   assert.equal(await page.locator('#no-renderer').isVisible(), !hasWebGL);
   const marker = page.locator('#selected-marker');
@@ -154,7 +165,8 @@ async function roundTrip(page, label, hasWebGL) {
     assert.deepEqual([await marker.getAttribute('cx'), await marker.getAttribute('cy')], stable);
     await snapshot(page, 'hopf-infinity.png');
   }
-  await page.locator('#return-output').click();
+  await followLink(page, page.locator('#return-output'), 'complex-maps.html');
+  await page.locator('#reciprocal-sphere').waitFor({ state: 'visible' });
   assert.equal(await read(page, '#sphere-output'), readout);
   assert.equal(await page.locator('#follow-output').getAttribute('href'), href);
 }
@@ -164,8 +176,8 @@ async function checkHandoff(page, hasWebGL) {
   const entry = page.getByRole('link', { name: 'Follow a value through infinity →', exact: true });
   const card = page.locator('#fields .card').filter({ hasText: 'Complex Maps' });
   assert.equal(await card.getAttribute('href'), await entry.getAttribute('href'));
-  await entry.click();
-  assert.ok(page.url().startsWith(base + 'complex-maps.html?'));
+  await followLink(page, entry, 'complex-maps.html');
+  await page.locator('#reciprocal-sphere').waitFor({ state: 'visible' });
   assert.equal(await page.locator('input[value=reciprocal]').isChecked(), true);
   assert.equal(await read(page, '#sphere-input'), '-1');
   const slider = page.locator('#real-source');
@@ -202,6 +214,7 @@ try {
   await checkHandoff(page, true);
   assert.deepEqual(errors, []);
   const fallback = await browser.newPage({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' });
+  fallback.on('pageerror', error => errors.push(error.message));
   await fallback.addInitScript(() => {
     const context = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
@@ -213,6 +226,7 @@ try {
   await fallback.locator('#trace').click();
   assert.match(await read(fallback, '#loop-result'), /Winding \+2/);
   await checkHandoff(fallback, false);
+  assert.deepEqual(errors, []);
   console.log('Built showcase passed winding, source picking, gestures, latch replay and reciprocal↔Hopf navigation with and without WebGL.');
 } finally {
   await browser?.close();
