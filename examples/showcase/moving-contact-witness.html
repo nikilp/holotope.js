@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Moving Triangle Witness · Holotope.js</title>
+  </head>
+  <body>
+    <main>
+      <h1>Moving Triangle Witness</h1>
+      <p>Both source triangles move one unit along x. Triangle A stays at w = 0 and triangle B moves from w = −1 to w = 2.</p>
+      <label><input id="separated" type="checkbox" /> Start triangle B four units farther along x</label>
+      <p id="result" role="status"></p>
+      <p>The result comes from the exact source vertices over the whole step. This query measures contact time and source coordinates for this motion family.</p>
+    </main>
+    <script type="module" src="./src/moving-contact-witness.ts"></script>
+  </body>
+</html>

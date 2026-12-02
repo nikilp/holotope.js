@@ -1,4 +1,5 @@
 import { VecN } from '@holotope/core';
+import { exactDyadic } from './exact-dyadic.js';
 import type {
   XpbdPointN,
   XpbdScalarConstraintEvaluationN,
@@ -685,28 +686,6 @@ function minor(
     result.push(values);
   }
   return result;
-}
-
-/**
- * One Float64 as an exact integer, paired with the power of two it was scaled by.
- *
- * Every finite Float64 is a dyadic rational `m·2^e`, so this loses nothing. The
- * exponent is returned rather than applied so a whole matrix can be brought to a
- * common integer scale.
- */
-function exactDyadic(value: number): { mantissa: bigint; exponent: number } {
-  if (value === 0) return { mantissa: 0n, exponent: 0 };
-  const view = new DataView(new ArrayBuffer(8));
-  view.setFloat64(0, value);
-  const high = view.getUint32(0);
-  const low = view.getUint32(4);
-  const sign = (high >>> 31) === 0 ? 1n : -1n;
-  const biased = (high >>> 20) & 0x7ff;
-  const fraction = (BigInt(high & 0xfffff) << 32n) | BigInt(low);
-  // Subnormals carry no implicit leading bit.
-  const mantissa = biased === 0 ? fraction : (1n << 52n) | fraction;
-  const exponent = (biased === 0 ? 1 : biased) - 1075;
-  return { mantissa: sign * mantissa, exponent };
 }
 
 /**
