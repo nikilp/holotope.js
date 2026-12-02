@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Hopf fibers preserve distinguishable near-pole bases and their existing
+  sampling phase. Invalid base vectors, radii and segment counts are rejected.
+- `hopfBasePoint` evaluates a homogeneous complex pair on the unit sphere.
+  Complex Maps follows the reciprocal through infinity and opens the
+  corresponding Hopf fiber. The link retains tiny finite inputs even
+  when the sphere displays them at the pole.
+
 ## v0.0.27
 
 This release adds an exact first-contact query for two supported families of

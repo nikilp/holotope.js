@@ -23,6 +23,8 @@
   (examples/showcase/src/hidden-direction/; visitor guide
   docs/learn/the-hidden-direction.md).
 - docs/learn/physics/ — rigid mechanics, contact capability boundaries, and RN XPBD
+- docs/learn/physics/collision.md#first-contact-and-a-clear-pass — exact first contact
+  for supported moving 4D source triangle pairs with `sweepSourceTriangles4`
   (index page maps the seven task pages).
 
 ## Package map

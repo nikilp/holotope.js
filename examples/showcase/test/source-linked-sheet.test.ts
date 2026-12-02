@@ -246,7 +246,7 @@ describe('source-linked sheet — withheld from the built gallery', () => {
     // withdrawn one must be linked from nowhere.
     const gallery = await readFile(new URL('../index.html', import.meta.url), 'utf8');
     const linked = [...new Set(
-      [...gallery.matchAll(/href="\.\/([a-z0-9-]+\.html)"/g)].map((match) => match[1]!)
+      [...gallery.matchAll(/href="\.\/([a-z0-9-]+\.html)(?:[?#][^"]*)?"/g)].map((match) => match[1]!)
     )].sort();
     expect(linked.length).toBe(32);
     expect(linked).toContain('complex-maps.html');

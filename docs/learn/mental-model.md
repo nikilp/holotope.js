@@ -34,6 +34,12 @@ distinct source points, so a click may recover a source cell but not a unique
 ambient point. Holotope reports that distinction instead of inventing an
 inverse.
 
+| Observation | What the result guarantees |
+| --- | --- |
+| First contact from `sweepSourceTriangles4` | The returned rational time and barycentric weights are exact for the supported motions and supplied binary64 endpoints. |
+| Winding in the local zeta window | The displayed count is estimated from finite phase samples around the loop. |
+| A pick on the Complex Maps graph | The pick lifts through a triangle of the sampled graph. The showcase then evaluates the function at that recovered input. |
+
 ## Package responsibilities
 
 | Package | Owns | Does not own |

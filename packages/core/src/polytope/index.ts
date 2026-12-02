@@ -13,3 +13,4 @@ export { createCliffordCurve, type CliffordCurveOptions } from './clifford-curve
 export { createSnub24Cell, createSnub24CellCompiled, type Snub24CellOptions } from './snub24.js';
 export { createGrandAntiprism, createGrandAntiprismCompiled, type GrandAntiprismOptions } from './grand-antiprism.js';
 export { createHopfFiber, type HopfFiberOptions } from './hopf.js';
+export { hopfBasePoint, type HopfProjectivePoint } from './hopf-map.js';

@@ -15,7 +15,7 @@ It is two separate simulation layers that do not share semantics:
 | --- | --- |
 | [Mass properties and principal frames](./mass-and-inertia) | Exact convex volume, centre of mass, covariance, and the diagonalised inertia that R4 rigid motion is built on. |
 | [Rigid bodies and free flight](./rigid-bodies) | Momentum-primary integration of `RigidBody4`, and how a fixed-step simulation is handed to a renderer without making the view authoritative. |
-| [Collision queries](./collision) | Support mappings, GJK distance, linear and rigid casts with time of impact, and the EPA penetration fallback. |
+| [Collision queries](./collision) | Exact first contact between moving source triangles, support mappings, GJK distance, linear and rigid casts, and the EPA penetration fallback. |
 | [Contact generation and response](./contact) | Turning an intersection into a manifold with persistent identity, then into an impulse: patches, margins, the R4 friction ball, and the pipelines that orchestrate them. |
 | [Joints, constraints, and motors](./constraints) | Scalar Jacobian rows and coupled blocks, distance and orientation coordinates, and the stabilizer-classified rotation policies. |
 | [Deformable materials and XPBD](./deformable) | Dimension-independent simplex constitutive laws, intrinsic mass, and the RN compliant-constraint kernel that runs on point coordinates rather than rigid bodies. |

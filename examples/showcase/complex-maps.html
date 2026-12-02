@@ -13,6 +13,7 @@
         <a href="./index.html">← Holotope atlas</a>
         <h1>Complex Maps</h1>
         <p>A complex input has two coordinates, and so does its output. Follow one point between the phase map and the 4D graph, then trace a loop to see how the output turns.</p>
+        <p id="bad-link" role="status" hidden>The reciprocal selection in this link is invalid. Choose a new input below.</p>
       </header>
       <div class="toolbar">
         <fieldset>
@@ -24,6 +25,32 @@
         <button id="reset" type="button">Reset view</button>
       </div>
       <p id="map-note"></p>
+      <section class="sphere-panel" id="reciprocal-sphere" aria-labelledby="sphere-title" hidden>
+        <div>
+          <h2 id="sphere-title">Reciprocal on the sphere</h2>
+          <p>Scrub toward zero from either side. Both paths approach the same point marked ∞.</p>
+          <div class="real-scrub">
+            <label for="real-source">Real input from −1 to +1</label>
+            <input id="real-source" type="range" min="-1" max="1" step="0.01" value="0" />
+            <button id="source-zero" type="button">Set exactly zero</button>
+          </div>
+          <dl class="sphere-values">
+            <div><dt>Input</dt><dd id="sphere-input"></dd></div>
+            <div><dt>Output</dt><dd id="sphere-output"></dd></div>
+            <div><dt>Phase</dt><dd id="sphere-phase"></dd></div>
+          </dl>
+          <a id="follow-output" href="./hopf.html">Follow this output into 4D →</a>
+          <a class="sphere-guide" href="./docs/learn/complex-maps-and-hopf">How the sphere and fiber are linked</a>
+        </div>
+        <svg class="sphere-drawing" viewBox="0 0 128 128" role="img" aria-label="Output on the Riemann sphere with zero at the north pole and infinity at the south pole">
+          <circle cx="64" cy="64" r="45" />
+          <ellipse cx="64" cy="64" rx="45" ry="14" />
+          <path d="M64 19V109" />
+          <text x="72" y="20">0</text>
+          <text x="72" y="113">∞</text>
+          <circle id="sphere-marker" r="5" />
+        </svg>
+      </section>
       <div class="readouts">
         <section aria-labelledby="loop-title">
           <h2 id="loop-title">Trace the loop</h2>

@@ -1,5 +1,7 @@
+import { hopfBasePoint } from '@holotope/core';
+import { describeComplex, describeReciprocal, linkForReciprocal, moveSphereMarker, readReciprocalLink } from '../complex-hopf-link.js';
 import { createGraph } from './graph.js';
-import { evaluateMap, maps, measureLoop, pointOnLoop, type Complex, type MapId } from './model.js';
+import { evaluateMap, maps, measureLoop, pointOnLoop, reciprocalProjective, type Complex, type MapId } from './model.js';
 import { phaseRgb } from './palette.js';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -17,6 +19,9 @@ const trace = element<HTMLButtonElement>('trace');
 const graphHost = element('graph');
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const prompt = result.textContent!;
+const realSource = element<HTMLInputElement>('real-source');
+const follow = element<HTMLAnchorElement>('follow-output');
+const sphereMarker = document.getElementById('sphere-marker')!;
 let mapId: MapId = 'square';
 let probe: Complex = maps[mapId].initialProbe;
 let loop: Complex = maps[mapId].center;
@@ -130,10 +135,21 @@ function updateProbe(point: Complex) {
   probe = point;
   element('input-value').textContent = format(probe);
   const value = evaluateMap(mapId, probe);
-  element('output-value').textContent = value ? format(value) : 'Inside omitted pole region';
+  const atPole = mapId === 'reciprocal' && point[0] === 0 && point[1] === 0;
+  element('output-value').textContent = value ? format(value) : atPole
+    ? 'Undefined at s = 0 (omitted from the finite graph)' : 'Inside omitted pole region';
   drawPhase();
   const markerVisible = graph?.setProbe(probe);
   element('probe-rim').hidden = !value || markerVisible !== false;
+  if (mapId === 'reciprocal') {
+    const [x, y] = point;
+    realSource.value = String(x);
+    element('sphere-input').textContent = describeComplex(point);
+    element('sphere-output').textContent = describeReciprocal(point);
+    element('sphere-phase').textContent = x === 0 && y === 0 ? 'Undefined at the pole' : `${Math.atan2(-y, x).toFixed(4)} rad`;
+    follow.href = linkForReciprocal('hopf', point);
+    moveSphereMarker(sphereMarker, hopfBasePoint(reciprocalProjective([x, y, 1, 0])));
+  }
 }
 
 function turnOutput() {
@@ -147,14 +163,15 @@ function turnOutput() {
   element('probe-rim').hidden = !evaluateMap(mapId, probe) || markerVisible !== false;
 }
 
-function resetMap() {
+function resetMap(initial?: Complex) {
   stopTrace();
   const map = maps[mapId];
   loop = map.center;
-  probe = map.initialProbe;
+  probe = initial ?? map.initialProbe;
   rotation.value = '0';
   result.textContent = prompt;
   element('map-note').textContent = map.note;
+  element('reciprocal-sphere').hidden = mapId !== 'reciprocal';
   drawField();
   graph?.setMap(mapId);
   turnOutput();
@@ -179,7 +196,9 @@ phase.addEventListener('keydown', event => {
   choose([clamp(0), clamp(1)]);
 });
 rotation.addEventListener('input', turnOutput);
-element('reset').addEventListener('click', resetMap);
+element('reset').addEventListener('click', () => resetMap());
+realSource.addEventListener('input', () => choose([Number(realSource.value), 0]));
+element('source-zero').addEventListener('click', () => choose([0, 0]));
 document.querySelectorAll<HTMLInputElement>('input[name="map"]').forEach(input => {
   input.addEventListener('change', () => {
     mapId = input.value as MapId;
@@ -224,4 +243,10 @@ trace.addEventListener('click', () => {
   else frame = requestAnimationFrame(advance);
 });
 
-resetMap();
+const restored = readReciprocalLink(location.search);
+if (restored) {
+  mapId = 'reciprocal';
+  document.querySelector<HTMLInputElement>('input[value="reciprocal"]')!.checked = true;
+}
+element('bad-link').hidden = restored !== null;
+resetMap(restored?.source);

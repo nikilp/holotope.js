@@ -32,6 +32,11 @@ casts are analytic. R4 also has explicit constant-generator rigid trajectories
 and conservative compact/compact and compact/plane casts whose angular
 closing bound uses the exact SO(4) operator norm.
 
+`sweepSourceTriangles4` finds first intersection for independently translating
+4D source triangles and supported fixed-normal in-plane deformation, with
+exact rational witnesses on the two source features. See the
+[first-contact recipe](../../docs/learn/physics/collision.md#first-contact-and-a-clear-pass).
+
 A separate `XpbdConstraintSolverN` supplies an auditable dimension-generic
 Float64 position-level kernel for compliant scalar relations. Equalities are
 unbounded and declared `C(x) >= 0` inequalities project total multipliers onto

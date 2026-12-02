@@ -61,23 +61,57 @@
         text-align: right;
         color: #d7e3ff;
       }
+      [hidden] { display: none !important; }
+      #selected-output { line-height: 1.45; }
+      #selected-output h1 { margin: 0 0 8px; font: 650 16px system-ui, sans-serif; color: #d7e3ff; }
+      #selected-output p { margin: 6px 0; overflow-wrap: anywhere; }
+      #selected-output a { display: inline-block; margin-top: 6px; color: #7fd4ff; }
+      #selected-sphere { width: 112px; height: 112px; display: block; margin: 0 auto; fill: none; stroke: #8198b8; }
+      #selected-sphere text { fill: #acbfdc; stroke: none; }
+      #selected-marker { fill: #a8eadd; stroke: #24354d; stroke-width: 1.5; }
+      #controls :focus-visible { outline: 2px solid #a8eadd; outline-offset: 3px; }
+      body[data-selected] #hud .detail, body[data-selected] #hud .hud-title { display: none; }
+      @media (max-width: 690px) {
+        #hud .detail { display: none; }
+        #controls { top: auto; bottom: 10px; left: 12px; right: 12px; width: auto; }
+        body[data-selected] #selected-sphere { float: right; width: 80px; height: 80px; }
+      }
     </style>
   </head>
   <body>
     <div id="app"></div>
     <div id="hud">
-      <strong>Holotope.js</strong> — the Hopf fibration: S³ as a bundle of linked circles over S².<br />
+      <span class="hud-title"><strong>Holotope.js</strong> — the Hopf fibration: S³ as a bundle of linked circles over S².<br /></span>
       <span class="detail">Each circle is one fiber over a point of the base 2-sphere, colored by that point.<br />
       Fibers over a latitude circle sweep a torus; any two fibers are linked exactly once.<br />
-      The projection is stereographic, so every fiber lands as a perfect circle.<br />
+      The regularized display keeps all sampled vertices finite.<br />
       The <strong>isoclinic spin</strong> slides every fiber along itself — the whole 3-sphere flows.<br />
       Drag to orbit · <strong>alt-drag to rotate in 4D</strong> (xw / yw).<br /></span>
       <a href="./index.html">← all examples</a>
+      <p id="selected-view-controls" hidden>Drag to orbit. Alt-drag rotates the 4D display.</p>
     </div>
     <div id="controls">
-      <label>latitudes <input id="latitudes" type="range" min="1" max="30" step="1" value="4" /> <span class="value" id="latitudesValue">4</span></label>
-      <label>fibers each <input id="fibersEach" type="range" min="2" max="30" step="1" value="10" /> <span class="value" id="fibersEachValue">10</span></label>
-      <label>isoclinic spin <input id="spin" type="range" min="0" max="1" step="0.01" value="0.2" /> <span class="value" id="spinValue">0.20</span></label>
+      <p id="bad-selection" role="status" hidden>The reciprocal selection in this link is invalid. <a href="./complex-maps.html">Choose a new input.</a></p>
+      <p id="no-renderer" hidden>WebGL is unavailable. The selected point and bead coordinates can still be inspected below.</p>
+      <div id="preset-controls">
+        <label>latitudes <input id="latitudes" type="range" min="1" max="30" step="1" value="4" /> <span class="value" id="latitudesValue">4</span></label>
+        <label>fibers each <input id="fibersEach" type="range" min="2" max="30" step="1" value="10" /> <span class="value" id="fibersEachValue">10</span></label>
+        <label>isoclinic spin <input id="spin" type="range" min="0" max="1" step="0.01" value="0.2" /> <span class="value" id="spinValue">0.20</span></label>
+      </div>
+      <section id="selected-output" hidden aria-labelledby="selected-title">
+        <h1 id="selected-title">One output, one fiber</h1>
+        <svg id="selected-sphere" viewBox="0 0 128 128" role="img" aria-label="Fixed base point on the Hopf sphere">
+          <circle cx="64" cy="64" r="45" /><ellipse cx="64" cy="64" rx="45" ry="14" /><path d="M64 19V109" />
+          <text x="72" y="20">0</text><text x="72" y="113">∞</text><circle id="selected-marker" r="5" />
+        </svg>
+        <p id="selected-input"></p>
+        <p id="selected-point"></p>
+        <label for="bead-phase">Bead phase <input id="bead-phase" type="range" min="0" max="360" step="1" value="0" /></label>
+        <p id="bead-point"></p>
+        <p>Move the bead through four coordinates. Its base point stays fixed.</p>
+        <a id="return-output" href="./complex-maps.html">← Return to this input</a><br />
+        <a href="./docs/learn/complex-maps-and-hopf">How the sphere and fiber are linked</a>
+      </section>
     </div>
     <template id="explainer">
       <h2>The 3-sphere is made of linked circles</h2>
@@ -86,9 +120,9 @@
       combed into circles: one circle through every point, no two touching, every pair linked
       exactly once. Each circle corresponds to one point of an ordinary sphere (its color here).</p>
       <h3>What you're seeing</h3>
-      <p>Stereographic projection of those fibers into 3D — the same trick as flattening the
-      Earth onto a map, one dimension up. Circles over one latitude of the base sphere form a
-      donut; the latitudes nest all the donuts inside each other, filling all of space.</p>
+      <p>The fibers are projected into 3D from a viewpoint just outside the 3-sphere.
+      This regularized display keeps the geometry finite. With the viewpoint on the
+      3-sphere itself, exact stereographic projection sends a fiber through the projection pole to a line.</p>
       <h3>Try this</h3>
       <p>Raise <strong>latitudes</strong> and watch the nested tori appear. The isoclinic spin
       drives the white beads along their circles — the circles themselves never move, because
