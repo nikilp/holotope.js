@@ -132,7 +132,8 @@ function updateProbe(point: Complex) {
   const value = evaluateMap(mapId, probe);
   element('output-value').textContent = value ? format(value) : 'Inside omitted pole region';
   drawPhase();
-  graph?.setProbe(probe);
+  const markerVisible = graph?.setProbe(probe);
+  element('probe-rim').hidden = !value || markerVisible !== false;
 }
 
 function turnOutput() {
@@ -142,7 +143,8 @@ function turnOutput() {
   element('degrees').textContent = `${degrees}°`;
   element('height-component').textContent = label;
   graph?.turn(degrees * Math.PI / 180);
-  graph?.setProbe(probe);
+  const markerVisible = graph?.setProbe(probe);
+  element('probe-rim').hidden = !evaluateMap(mapId, probe) || markerVisible !== false;
 }
 
 function resetMap() {

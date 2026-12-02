@@ -174,6 +174,7 @@ export function createGraph(host: HTMLElement, select: (point: Complex) => void,
       marker.visible = Boolean(hit);
       if (hit) marker.position.copy(hit.point);
       render();
+      return Boolean(hit);
     }
   };
 }

@@ -85,6 +85,13 @@ export function pointOnLoop(center: Complex, radius: number, fraction: number): 
 
 export function measureLoop(id: MapId, center: Complex): number | undefined {
   const { loopRadius } = maps[id];
+  // The closest point on a circle to the origin need not be a sampled point.
+  // Check the entire input loop before interpreting a wrapped output phase.
+  const distance = Math.hypot(...center);
+  const closest = Math.abs(distance - loopRadius);
+  const guard = 64 * Number.EPSILON * Math.max(1, distance, loopRadius);
+  const analytic = id === 'square' || id === 'reciprocal';
+  if (analytic && closest <= maps[id].poleMask + guard) return undefined;
   const steps = 256;
   let total = 0;
   let previous = 0;
@@ -101,7 +108,12 @@ export function measureLoop(id: MapId, center: Complex): number | undefined {
     }
     previous = phase;
   }
-  return Math.round(total / (2 * Math.PI)) || 0;
+  const turns = Math.round(total / (2 * Math.PI)) || 0;
+  if (analytic) {
+    const expected = distance < loopRadius ? (id === 'square' ? 2 : -1) : 0;
+    if (turns !== expected) return undefined;
+  }
+  return turns;
 }
 
 export function sampleGraph(id: MapId, steps = 48): CellComplex {
