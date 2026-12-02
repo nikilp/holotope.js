@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Pick a complex input, turn its four-coordinate graph, and count the phase turns around a zero or a pole." />
+    <title>Complex Maps · Holotope.js</title>
+    <link rel="stylesheet" href="./src/complex-maps/page.css" />
+  </head>
+  <body>
+    <main>
+      <header class="intro">
+        <a href="./index.html">← Holotope atlas</a>
+        <h1>Complex Maps</h1>
+        <p>A complex input has two coordinates, and so does its output. Follow one point between the phase map and the 4D graph, then trace a loop to see how the output turns.</p>
+      </header>
+      <div class="toolbar">
+        <fieldset>
+          <legend>Function</legend>
+          <label><input type="radio" name="map" value="square" checked /> s²</label>
+          <label><input type="radio" name="map" value="reciprocal" /> 1/s</label>
+          <label><input type="radio" name="map" value="zeta" /> ζ(s) near its first zero</label>
+        </fieldset>
+        <button id="reset" type="button">Reset view</button>
+      </div>
+      <p id="map-note"></p>
+      <div class="readouts">
+        <section aria-labelledby="loop-title">
+          <h2 id="loop-title">Trace the loop</h2>
+          <div class="loop-actions">
+            <button class="primary" id="trace" type="button">Trace counterclockwise</button>
+            <button id="move-loop" type="button" aria-describedby="loop-result">Center loop at probe</button>
+          </div>
+          <p id="loop-result" role="status">How many times will the output phase turn as the probe goes around the loop?</p>
+        </section>
+        <section aria-labelledby="probe-title">
+          <h2 id="probe-title">Probe</h2>
+          <dl>
+            <div><dt>Input s</dt><dd id="input-value"></dd></div>
+            <div><dt>Output f(s)</dt><dd id="output-value"></dd></div>
+          </dl>
+        </section>
+      </div>
+      <div class="views">
+        <section aria-labelledby="phase-title">
+          <header>
+            <h2 id="phase-title">Phase map</h2>
+            <p>Pick an input with a click, tap or the arrow keys.</p>
+          </header>
+          <div class="phase-frame">
+            <canvas id="phase" tabindex="0" aria-label="Phase map of the input plane. Use arrow keys to move the probe." width="576" height="576"></canvas>
+            <span class="axis label-im">Im s ↑</span>
+            <span class="axis label-re">Re s →</span>
+          </div>
+          <div class="phase-key">
+            <span>Output phase</span>
+            <div>
+              <div class="spectrum"></div>
+              <div class="ticks"><span>0</span><span>π/2</span><span>π</span><span>3π/2</span><span>2π</span></div>
+            </div>
+          </div>
+        </section>
+        <section aria-labelledby="graph-title">
+          <header>
+            <h2 id="graph-title">4D graph</h2>
+            <p>Drag to orbit. Alt/Option-drag to turn the output. Click to pick.</p>
+          </header>
+          <div class="graph-frame">
+            <div id="graph" role="img" aria-label="Three-dimensional projection of the sampled four-coordinate graph"></div>
+            <p id="graph-error" hidden>WebGL is unavailable. You can still use the phase map and trace its loops.</p>
+            <span class="axis height">Height <span id="height-component">Re f(s)</span></span>
+          </div>
+          <div class="angle">
+            <label for="rotation">Turn the output plane</label>
+            <output id="degrees" for="rotation">0°</output>
+            <input id="rotation" type="range" min="-180" max="180" value="0" />
+          </div>
+          <p class="projection-note">The 4D graph stores (Re s, Im s, Re f(s), Im f(s)). Turning the output plane changes which combination of the last two coordinates appears as height.</p>
+        </section>
+      </div>
+      <footer>The graph is a sampled surface. A pick recovers the input from that surface and evaluates the function there. Winding is estimated from finite phase samples.</footer>
+    </main>
+    <script type="module" src="./src/complex-maps/page.ts"></script>
+  </body>
+</html>

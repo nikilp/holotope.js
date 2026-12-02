@@ -70,6 +70,7 @@ export default defineConfig({
         ammannBeenker: local('./ammann-beenker.html'),
         penrose: local('./penrose.html'),
         quaternionJulia: local('./quaternion-julia.html'),
+        complexMaps: local('./complex-maps.html'),
         bicomplexJulia: local('./bicomplex-julia.html'),
         platonicBrots: local('./platonic-brots.html'),
         rigidBody4: local('./rigid-body4.html'),
