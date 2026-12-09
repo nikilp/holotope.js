@@ -24,6 +24,7 @@ import {
   type HyperplaneLinearCastResultN
 } from './linear-cast.js';
 import { boxBridgeGap4, geometryRoundingEnvelope4, shareBoxCrossing4 } from './box-impact4.js';
+import { recedingGlomeBoxFace4 } from './glome-box-face-cast.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
 import {
   convexRigidCast4,
@@ -1304,6 +1305,11 @@ export class ContactPipeline4 {
         if (!requiresRigidCast) {
           const displacementA = colliderPlannedDisplacement4(colliderA, posePlans);
           const displacementB = colliderPlannedDisplacement4(colliderB, posePlans);
+          // This proof expires at the next solve. Each scan starts with that
+          // pose's responding pairs and the newly planned displacements.
+          if (targetDistance === 0 && respondingAtStart.has(pairId) &&
+              recedingResponseFace4(colliderA, colliderB, displacementA, displacementB, posePlans,
+                distanceTolerance, this.solver.penetrationSlop)) continue;
           cast = castLinearPair4(colliderA, displacementA, colliderB, displacementB, options.castOptions);
           // A zero-time tolerance-band result may still have an open gap.
           // Resolve that gap on the same straight trajectories before skipping it.
@@ -1817,6 +1823,36 @@ function hyperboxShapeAt4(
   const pose = plan.trajectory.poseAt(time);
   const root = new TransformN(4, (pose.rotation as Rotor4).clone().normalize(), centeredPivot ?? pose.position);
   return new HyperboxSupportShape4(collider.shape.halfExtents, root.compose(collider.localTransform));
+}
+
+/** Match the just-solved pose to the centers and face orientation that the
+ * integrator will actually translate. Offset pivots can round differently
+ * when the root translation is applied before composing the local offset. */
+function recedingResponseFace4(
+  a: ContactCollider4, b: ContactCollider4, da: VecN, db: VecN,
+  plans: ReadonlyMap<ContinuousPoseOwner4, ContinuousPosePlan4>, tolerance: number, slop: number
+): boolean {
+  const ball = a instanceof GlomeCollider4 ? a : b;
+  const box = a instanceof GlomeCollider4 ? b : a;
+  if (!(ball instanceof GlomeCollider4) || !(box instanceof HyperboxCollider4)) return false;
+  for (const collider of [ball, box]) {
+    const owner = collider.participant;
+    if (!owner) continue;
+    if (!ownsColliderPose(owner)) return false;
+    const plan = plans.get(owner)!;
+    const offset = collider instanceof GlomeCollider4 ? collider.localCenter : collider.localTransform.position;
+    const center = collider.shape.center;
+    if (offset.data.some(x => x !== 0) ||
+        !plan.trajectory.start.position.data.every((x, i) => x === center.data[i])) return false;
+    if (collider instanceof HyperboxCollider4) {
+      if (plan.trajectory.angularDisplacementWorld.coeffs.some(x => x !== 0)) return false;
+      // poseAt normalizes the start rotor; the rebuilt box must still be aligned.
+      if (!hyperboxShapeAt4(collider, plans, 0).worldAxes().every((axis, i) =>
+        axis.data.every((x, j) => x === Number(i === j)))) return false;
+    }
+  }
+  return recedingGlomeBoxFace4(ball.shape, box.shape, a === ball ? da : db, a === ball ? db : da,
+    tolerance, slop);
 }
 
 /**

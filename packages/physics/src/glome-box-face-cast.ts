@@ -5,14 +5,11 @@ import type { HyperplaneLinearCastOptionsN } from './linear-cast.js';
 import { isBuiltInBox } from './hyperbox4.js';
 import { GlomeSupportShapeN, type SupportShapeN } from './support-shape.js';
 
-/** Seed GJK with four real box vertices opposite the glome's facing pole.
- * The regular cast still certifies advancement on the original support maps. */
-export function glomeBoxFaceImpact4(
-  a: SupportShapeN, b: SupportShapeN, da: VecN, db: VecN,
-  options: Required<HyperplaneLinearCastOptionsN> & { gjkOptions: GjkOptions },
-  move: (time: number) => readonly [SupportShapeN, SupportShapeN]
+/** Identify one axis-aligned face whose three tangent intervals contain the
+ * glome center's foot over the entire frozen translation. */
+function interiorGlomeBoxSweep4(
+  a: SupportShapeN, b: SupportShapeN, da: VecN, db: VecN, target: number, tolerance: number
 ) {
-  const { targetDistance: target, distanceTolerance: tolerance, speedTolerance, timeTolerance } = options;
   const glomeFirst = a instanceof GlomeSupportShapeN;
   const glome = glomeFirst ? a : b;
   const box = glomeFirst ? b : a;
@@ -48,36 +45,63 @@ export function glomeBoxFaceImpact4(
   let sign = 0;
   for (let i = 0; i < 4; i++) {
     const u = local.data[i]!;
-    const v = relative.data[i]!;
     const h = box.halfExtents[i]!;
     // A strict interior foot at both ends stays inside this tangent interval.
     if (Math.max(upper(i, 1, 0), upper(i, -1, 0), upper(i, 1, 1), upper(i, -1, 1)) < h) {
       tangents.push(i);
       continue;
     }
-    const side = Math.sign(u);
-    const gap = down(down(-upper(i, -side, 0) - h) - glome.radius);
-    if (face >= 0 || !(down(gap - target) > tolerance) ||
-        !(-side * v > speedTolerance + witnessRoundoff)) return;
+    if (face >= 0) return;
     face = i;
-    sign = side;
+    sign = Math.sign(u);
   }
   if (face < 0) return;
+  const h = box.halfExtents[face]!;
+  const minGap = (t: number) => down(down(-upper(face, -sign, t) - h) - glome.radius);
+  const maxGap = (t: number) => up(up(upper(face, sign, t) - h) - glome.radius);
+  const rate = sign * relative.data[face]!;
+  return { glomeFirst, glome, box, face, sign, tangents, h, local, minGap, maxGap, rate, witnessRoundoff };
+}
+
+/** An already-consumed contact cannot produce a new impact while its signed
+ * face gap stays affine and strictly increases. A shallow starting overlap
+ * is permitted here; this is a pipeline event decision, not a safe prefix. */
+export function recedingGlomeBoxFace4(
+  a: SupportShapeN, b: SupportShapeN, da: VecN, db: VecN, tolerance: number, slop: number
+): boolean {
+  const sweep = interiorGlomeBoxSweep4(a, b, da, db, 0, tolerance);
+  if (!sweep || !(down(sweep.rate) > sweep.witnessRoundoff) || !Number.isFinite(sweep.maxGap(1))) return false;
+  // Allow for separately rounded body poses at an intermediate event. Stay
+  // outside the box core and within the solver's already-handled penetration.
+  const floor = down(sweep.minGap(0) - sweep.witnessRoundoff);
+  return floor > -sweep.glome.radius && floor >= -slop && sweep.maxGap(0) <= tolerance;
+}
+
+/** Seed GJK with four real box vertices opposite the glome's facing pole.
+ * The regular cast still certifies advancement on the original support maps. */
+export function glomeBoxFaceImpact4(
+  a: SupportShapeN, b: SupportShapeN, da: VecN, db: VecN,
+  options: Required<HyperplaneLinearCastOptionsN> & { gjkOptions: GjkOptions },
+  move: (time: number) => readonly [SupportShapeN, SupportShapeN]
+) {
+  const { targetDistance: target, distanceTolerance: tolerance, speedTolerance, timeTolerance } = options;
+  const sweep = interiorGlomeBoxSweep4(a, b, da, db, target, tolerance);
+  if (!sweep) return;
+  const { glomeFirst, glome, box, face, sign, tangents, h, local } = sweep;
+  const closingSpeed = -sweep.rate;
+  if (!(down(sweep.minGap(0) - target) > tolerance) ||
+      !(closingSpeed > speedTolerance + sweep.witnessRoundoff)) return;
 
   const outward = VecN.basis(4, face).multiplyScalar(sign);
   const inward = outward.clone().multiplyScalar(-1);
   const normal = glomeFirst ? outward : inward;
   const initialGap = sign * local.data[face]! - box.halfExtents[face]! - glome.radius;
-  const closingSpeed = -sign * relative.data[face]!;
   const time = (initialGap - target) / closingSpeed;
   if (!(time > timeTolerance && time <= 1)) return;
 
   // The plane supplies an upper bound on distance here only because the
   // projected foot is interior. Check the proposed pose against the band.
-  const h = box.halfExtents[face]!;
-  const maxGap = up(up(upper(face, sign, time) - h) - glome.radius);
-  const minGap = down(down(-upper(face, -sign, time) - h) - glome.radius);
-  if (!(up(maxGap - target) <= tolerance && up(target - minGap) <= tolerance)) return;
+  if (!(up(sweep.maxGap(time) - target) <= tolerance && up(target - sweep.minGap(time)) <= tolerance)) return;
   const safeTime = Math.min(time, createLinearCastPrefix(a, b, da, db, target)(normal, 0));
   if (!(safeTime > 0)) return;
   const [movedA, movedB] = move(time);

@@ -79,6 +79,8 @@ describe('translation against an interior hyperbox face', () => {
       .addCollider(new HyperboxCollider4({ id: 'rack', halfExtents: half, material,
         transform: new TransformN(4, undefined, boxCenter) }));
     const sub = pipe.stepWorldContinuous(world, 1 / 60).substeps[0]!;
+    expect(sub.status).toBe('complete');
+    expect(sub.indeterminatePairIds).toEqual([]);
     expect(sub.events).toHaveLength(1);
     const hit = sub.events[0]!;
     expect(hit.time).toBeCloseTo((Math.abs(center[2]!) - half[2]! - radius) / 2.23, 13);
