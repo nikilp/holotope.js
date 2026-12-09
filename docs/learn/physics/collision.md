@@ -213,6 +213,13 @@ lie after `safeTime` when a later sample witnesses contact after certified
 advancement stalls. `distanceTolerance` is the tolerance for recognizing
 contact at a sample.
 
+For a glome approaching the interior of an axis-aligned hyperbox face, a
+crossing just beyond the step can put the endpoint inside the contact band.
+If the crossing is within `timeTolerance` of the endpoint and the endpoint
+witnesses confirm contact within `distanceTolerance`, the cast can report
+an impact at `time = 1`. It can also report `safeTime = 1` when outward
+bounds prove the face gap stays strictly above the target throughout the step.
+
 For two translating glomes, their facing support points lie on the line
 between their centres. The cast seeds GJK along this line at each sampled
 pose, including when an oblique flight changes its direction. It uses the

@@ -67,6 +67,76 @@ describe('translation against an interior hyperbox face', () => {
     }
   });
 
+  it('certifies both step 19 rack contacts at the endpoint in either argument order', () => {
+    const z = -0.37350000000000044;
+    const dz = 0.033499999999999995;
+    const travel = [0, 0, dz, -0.025 / 60];
+    // Exact represented end clearance is 65 * 2^-57 on the negative Z face.
+    const gap = [-z, -dz, -half[2]!, -radius].map(exactDyadic);
+    expect(gap.reduce((sum, v) => sum + (v.mantissa << BigInt(v.exponent + 57)), 0n)).toBe(65n);
+    const world = new PhysicsWorld4({ gravity: still });
+    const pipeline = new ContactPipeline4();
+    for (const [x, w, wallW] of [
+      [18.999634388340827, 0.5920833333333341, 0.6],
+      [18.69334804928254, 17.392083333333336, 17.4]
+    ] as const) {
+      const position = [x, 0, z, w];
+      const transform = new TransformN(4, undefined, new VecN([0, 0, 0, wallW]));
+      const glome = new GlomeSupportShapeN(position, radius);
+      const box = new HyperboxSupportShape4(half, transform);
+      const body = new RigidBody4({ mass: 1, inertiaDiagonal: [1, 1, 1, 1, 1, 1], position,
+        linearVelocity: [0, 0, 1.9 + 0.11, -0.025] });
+      world.addBody(body);
+      pipeline.addCollider(new GlomeCollider4({ id: `ball-${wallW}`, participant: body, radius }))
+        .addCollider(new HyperboxCollider4({ id: `wall-${wallW}`, halfExtents: half, transform }));
+      for (const swapped of [false, true]) {
+        const hit = swapped ? convexLinearCastN(box, still, glome, travel)
+          : convexLinearCastN(glome, travel, box, still);
+        expect(hit).toMatchObject({ status: 'impact', reason: 'contact-band', time: 1, safeTime: 1 });
+        const pole = new VecN([x, 0, z + dz + radius, w + travel[3]!]);
+        const foot = new VecN([x, 0, -half[2]!, w + travel[3]!]);
+        expect(hit.pointA.distanceTo(swapped ? foot : pole)).toBeLessThan(1e-12);
+        expect(hit.pointB.distanceTo(swapped ? pole : foot)).toBeLessThan(1e-12);
+      }
+    }
+    const sub = pipeline.stepWorldContinuous(world, 1 / 60).substeps[0]!;
+    expect(sub).toMatchObject({ status: 'complete', indeterminatePairIds: [], unconsumedEventPairIds: [] });
+    expect(sub.events.map(e => [e.time, e.solve.pairs.some(p => p.id === e.pairId && p.responded)]))
+      .toEqual([[1 / 60, true], [1 / 60, true]]);
+  });
+
+  it('keeps the prefix below one for a crossing hidden by rounded relative motion', () => {
+    const targetDistance = 0.125;
+    const glome = new GlomeSupportShapeN([1.625, 0, 0, 0], 0.25);
+    const box = new HyperboxSupportShape4([1, 1, 1, 1]);
+    // The initial gap exceeds the target by 1/4. Subtracting the two
+    // displacements rounds to -1/4 although the box travels toward the ball.
+    const tiny = 2 ** -57;
+    for (const shift of [-tiny, 0, tiny]) {
+      const hit = convexLinearCastN(glome, [-0.25, 0, 0, 0], box, [shift, 0, 0, 0], { targetDistance });
+      expect(hit).toMatchObject({ status: 'impact', time: 1 });
+      expect(hit.safeTime).toBeGreaterThan(0.999999999999);
+      if (shift > 0) expect(hit.safeTime).toBeLessThan(1);
+    }
+  });
+
+  it('requires both the endpoint distance band and the normalized time window', () => {
+    const box = new HyperboxSupportShape4([1, 1, 1, 1]);
+    const travel = [-0.25, 0, 0, 0];
+    for (const [endGap, timeTolerance, boxStep] of [
+      [2 ** -41, 1e-12, 0], [2 ** -33, 1e-6, 0],
+      // The rounded crossing lands on the time cutoff. The original box
+      // displacement puts the true crossing just beyond it.
+      [2 ** -44, 2 ** -42, -(2 ** -57)]
+    ] as const) {
+      const glome = new GlomeSupportShapeN([1.5 + endGap, 0, 0, 0], 0.25);
+      const db = [boxStep, 0, 0, 0];
+      const options = { timeTolerance, distanceTolerance: 1e-12, recordTrace: true };
+      expect(convexLinearCastN(glome, travel, box, db, options)).toEqual(
+        convexLinearCastN(glome, travel, box, db, { ...options, gjkOptions: { maxIterations: 32 } }));
+    }
+  });
+
   it('delivers the rack impact and response through stepWorldContinuous', () => {
     const material = { restitution: 0.45, friction: 0 };
     const body = new RigidBody4({

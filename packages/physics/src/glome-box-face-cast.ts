@@ -96,13 +96,22 @@ export function glomeBoxFaceImpact4(
   const inward = outward.clone().multiplyScalar(-1);
   const normal = glomeFirst ? outward : inward;
   const initialGap = sign * local.data[face]! - box.halfExtents[face]! - glome.radius;
-  const time = (initialGap - target) / closingSpeed;
-  if (!(time > timeTolerance && time <= 1)) return;
+  const crossing = (initialGap - target) / closingSpeed;
+  const time = Math.min(1, crossing);
+  if (!(time > timeTolerance) || crossing - 1 > timeTolerance) return;
 
   // The plane supplies an upper bound on distance here only because the
   // projected foot is interior. Check the proposed pose against the band.
-  if (!(up(sweep.maxGap(time) - target) <= tolerance && up(target - sweep.minGap(time)) <= tolerance)) return;
-  const safeTime = Math.min(time, createLinearCastPrefix(a, b, da, db, target)(normal, 0));
+  const minGap = sweep.minGap(time);
+  const excess = up(sweep.maxGap(time) - target);
+  if (!(excess <= tolerance && up(target - minGap) <= tolerance)) return;
+  // The rounded crossing is only a proposal. When clamping, bound the
+  // remaining gap by the least travel over the caller's extra time window.
+  if (crossing > 1 && excess > down(down(closingSpeed) * timeTolerance)) return;
+  // Both endpoints strictly outside the target certify this entire affine
+  // sweep, even when the sampled endpoint is inside the contact band.
+  const safeTime = time === 1 && minGap > target
+    ? 1 : Math.min(time, createLinearCastPrefix(a, b, da, db, target)(normal, 0));
   if (!(safeTime > 0)) return;
   const [movedA, movedB] = move(time);
   const ball = glomeFirst ? movedA : movedB;
