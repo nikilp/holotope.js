@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## v0.0.30
+
+### Physics
+
+- Continuous collision detection skips repeat casts for a glome separating
+  from an already-resolved interior face of an axis-aligned hyperbox. A later
+  response replans motion, so the same pair can collide again within a step.
+- A supported finite-face cast can report a contact-band event at the end of
+  a step when the physical crossing falls just beyond it. A full safe prefix
+  requires a clearance proof for the original motions.
+
 ## v0.0.29
 
 ### Physics
