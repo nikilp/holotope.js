@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### WebGPU
+
+- Corrected oblique hyperplane classification and projection in
+  `SlicedComplexGPU`. The shader now reads the signed-distance and display
+  coordinates from the same slice frame as the CPU renderer.
+- Added an opt-in indirect-draw study to the compute-slicing showcase.
+  It compares both GPU modes against the CPU slicer and measures completed
+  frames on the current adapter. Fixed slots remain the default.
+
 ## v0.0.28
 
 This release connects the Complex Maps and Hopf studies and strengthens

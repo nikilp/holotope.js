@@ -227,7 +227,7 @@ describe('source-linked sheet — withheld from the built gallery', () => {
       'physics-browser.html', 'platonic-brots.html', 'playground.html',
       'polychora.html', 'polytope-browser.html', 'product-browser.html',
       'provenance-browser.html', 'quaternion-julia.html', 'rigid-body4.html',
-      'scene.html', 'spatial-4d-contact-classic.html', 'spatial-4d-contact.html',
+      'scene.html', 'slicer-study.html', 'spatial-4d-contact-classic.html', 'spatial-4d-contact.html',
       'spatial-4d-turn-classic.html', 'spatial-4d-turn.html',
       'tesseract.html', 'torus-post.html', 'wythoff.html'
     ]);

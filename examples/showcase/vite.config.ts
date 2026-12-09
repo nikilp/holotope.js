@@ -60,6 +60,7 @@ export default defineConfig({
         duoprisms: local('./duoprisms.html'),
         gpu: local('./gpu.html'),
         compute: local('./compute.html'),
+        slicerStudy: local('./slicer-study.html'),
         knots: local('./knots.html'),
         wythoff: local('./wythoff.html'),
         hopf: local('./hopf.html'),

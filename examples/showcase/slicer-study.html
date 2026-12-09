@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Slice draw comparison · Holotope</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font: 16px/1.5 system-ui;
+        background: #101725;
+        color: #e5edf7;
+      }
+      main {
+        max-width: 55rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      h1 {
+        font-size: clamp(2rem, 6vw, 3.5rem);
+        line-height: 1.05;
+      }
+      small,
+      a {
+        color: #9ddfd7;
+      }
+      canvas {
+        width: min(100%, 480px);
+        height: auto;
+        border: 1px solid #546176;
+      }
+      section {
+        display: flex;
+        gap: 1rem;
+        align-items: center;
+        flex-wrap: wrap;
+        margin: 1rem 0;
+      }
+      button,
+      select {
+        font: inherit;
+        padding: 0.35em 0.65em;
+      }
+      pre {
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>HOLOTOPE / WEBGPU EXPERIMENT</small>
+      <h1>Draw only the cut</h1>
+      <p>
+        Scrub a 4D 120-cell through a plane. Fixed slots draw six vertices for every tetrahedron. The
+        indirect mode draws only the emitted vertices. The visible section should agree.
+      </p>
+      <canvas
+        id="view"
+        aria-label="Opaque 3D cross-section of the 120-cell"
+        width="480"
+        height="320"
+      ></canvas>
+      <section>
+        <label
+          >Renderer
+          <select id="mode">
+            <option value="fixed">Fixed slots (reference)</option>
+            <option value="indirect">Indirect (experimental)</option>
+            <option value="cpu">CPU</option>
+          </select></label
+        ><label
+          >Slice offset <input id="offset" type="range" min="-1.6" max="1.6" step=".001" value=".17" />
+          <output id="value">0.170</output></label
+        >
+      </section>
+      <section>
+        <button id="check">Verify geometry</button><button id="measure">Run full comparison</button
+        ><a id="download" download="slice-study.json" hidden>Download measurements</a>
+      </section>
+      <p id="status" role="status">Initializing…</p>
+      <p>
+        Benchmarks use the same 480 × 320 offscreen target in both modes. Keep the tab in the foreground.
+        For headless/software adapters with no working canvas presentation, use the
+        <a href="?offscreen=1">offscreen comparison</a>. The benchmark and verification readbacks are
+        separate from interactive rendering.
+      </p>
+      <pre id="result"></pre>
+    </main>
+    <script type="module" src="./src/slicer-study/main.mjs"></script>
+  </body>
+</html>

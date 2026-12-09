@@ -91,75 +91,11 @@ bindRange('yzSpeed', (v) => (yzSpeed = v));
 const cpuToggle = document.getElementById('showCpu') as HTMLInputElement;
 cpuToggle.addEventListener('change', () => (cpu.object.visible = cpuToggle.checked));
 
-// Differential verification, live: read the GPU section back and compare
-// triangle count and total area against the CPU slicer's output.
-const stats = document.getElementById('stats')!;
-
-const triangleArea = (
-  ax: number, ay: number, az: number,
-  bx: number, by: number, bz: number,
-  cx: number, cy: number, cz: number
-): number => {
-  const ux = bx - ax, uy = by - ay, uz = bz - az;
-  const vx = cx - ax, vy = cy - ay, vz = cz - az;
-  const crx = uy * vz - uz * vy;
-  const cry = uz * vx - ux * vz;
-  const crz = ux * vy - uy * vx;
-  return Math.sqrt(crx * crx + cry * cry + crz * crz) / 2;
-};
-
-const gpuStats = (section: Float32Array): { triangles: number; area: number } => {
-  let triangles = 0;
-  let area = 0;
-  // Packed vec4 vertices, 6 per tet; non-emitted slots are all-zero.
-  for (let t = 0; t < section.length; t += 12) {
-    let allZero = true;
-    for (let k = 0; k < 12 && allZero; k++) allZero = section[t + k] === 0;
-    if (allZero) continue;
-    triangles++;
-    area += triangleArea(
-      section[t]!, section[t + 1]!, section[t + 2]!,
-      section[t + 4]!, section[t + 5]!, section[t + 6]!,
-      section[t + 8]!, section[t + 9]!, section[t + 10]!
-    );
-  }
-  return { triangles, area };
-};
-
-const cpuStats = (): { triangles: number; area: number } => {
-  const positions = cpu.geometry.getAttribute('position').array as Float32Array;
-  const count = cpu.geometry.drawRange.count;
-  let area = 0;
-  for (let v = 0; v < count; v += 3) {
-    area += triangleArea(
-      positions[v * 3]!, positions[v * 3 + 1]!, positions[v * 3 + 2]!,
-      positions[v * 3 + 3]!, positions[v * 3 + 4]!, positions[v * 3 + 5]!,
-      positions[v * 3 + 6]!, positions[v * 3 + 7]!, positions[v * 3 + 8]!
-    );
-  }
-  return { triangles: count / 3, area };
-};
-
-let readbackBusy = false;
-const refreshStats = async (): Promise<void> => {
-  if (!gpu || readbackBusy) return;
-  readbackBusy = true;
-  try {
-    const section = await gpu.readSection(renderer);
-    const g = gpuStats(section);
-    const c = cpuStats();
-    stats.textContent =
-      `GPU ${g.triangles} tris, area ${g.area.toFixed(4)} · ` +
-      `CPU ${c.triangles} tris, area ${c.area.toFixed(4)}`;
-  } catch {
-    // Buffers may not exist before the first compute dispatch — retry
-    // on the next tick.
-  } finally {
-    readbackBusy = false;
-  }
-};
-if (gpu) setInterval(() => void refreshStats(), 500);
-else stats.textContent = 'GPU compute unavailable on this backend';
+// Scrubbing the normal showcase never reads a GPU buffer. Differential
+// verification and timing have their own explicit entry point.
+document.getElementById('stats')!.textContent = isWebGPU
+  ? 'Fixed slots · live readback off'
+  : 'GPU compute unavailable on this backend';
 
 setupShowcaseUI({ drag4d });
 

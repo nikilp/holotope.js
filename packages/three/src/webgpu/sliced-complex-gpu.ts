@@ -93,11 +93,12 @@ export class SlicedComplexGPU {
     // Crossing point on edge a→b (same interpolation as the CPU
     // emitCrossing), expressed in the slice display frame (rows 0–2 of
     // the frame matrix) and tagged with the source tet index in w.
+    // WGSL indexes matrices by column, so apply all four rows with frame * p.
     const crossing = wgslFn(/* wgsl */ `
       fn crossing(frame: mat4x4f, a: vec4f, b: vec4f, sa: f32, sb: f32, tet: u32) -> vec4f {
         let t = sa / (sa - sb);
         let p = mix(a, b, t);
-        return vec4f(dot(frame[0], p), dot(frame[1], p), dot(frame[2], p), f32(tet));
+        return vec4f((frame * p).xyz, f32(tet));
       }
     `);
 
@@ -133,7 +134,7 @@ export class SlicedComplexGPU {
         for (var v = 0u; v < 4u; v++) {
           let p = rotation * positions[tet[v]] + translation;
           world[v] = p;
-          var d = dot(frame[3], p) - planeOffset;
+          var d = (frame * p).w - planeOffset;
           if (abs(d) <= epsilon) { d = 0.0; }
           dist[v] = d;
           if (d < 0.0) { neg[nn] = v; nn++; } else { nonneg[np] = v; np++; }
