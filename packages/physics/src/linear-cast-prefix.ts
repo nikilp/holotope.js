@@ -19,7 +19,7 @@ const float = new Float64Array(1);
 const bits = new BigUint64Array(float.buffer);
 
 /** Round one Float64 operation outward, including at underflow. */
-function up(value: number): number {
+export function up(value: number): number {
   if (value === -Infinity) return -Number.MAX_VALUE;
   if (!Number.isFinite(value)) return value;
   if (value === 0) return Number.MIN_VALUE;
@@ -28,7 +28,7 @@ function up(value: number): number {
   return float[0]!;
 }
 
-function down(value: number): number {
+export function down(value: number): number {
   return -up(-value);
 }
 

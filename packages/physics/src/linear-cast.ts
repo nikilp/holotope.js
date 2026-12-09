@@ -19,6 +19,7 @@ import {
 import { boxBandWitness4, geometryRoundingEnvelope4, looseBoxWitness4 } from './box-impact4.js';
 import { HyperboxSupportShape4, isBuiltInBox } from './hyperbox4.js';
 import { hyperboxSat4 } from './hyperbox-sat4.js';
+import { glomeBoxFaceImpact4 } from './glome-box-face-cast.js';
 import { createLinearCastPrefix } from './linear-cast-prefix.js';
 
 export type LinearCastStatusN =
@@ -186,6 +187,23 @@ export function convexLinearCastN(
   const trace: LinearCastTraceEntryN[] | undefined = resolved.recordTrace
     ? []
     : undefined;
+  // Explicit GJK seeds and iteration budgets retain the general search.
+  if ((shapeA instanceof GlomeSupportShapeN || shapeB instanceof GlomeSupportShapeN) &&
+      resolved.gjkOptions.initialDirection === undefined && resolved.gjkOptions.maxIterations === undefined) {
+    const face = glomeBoxFaceImpact4(shapeA, shapeB, deltaA, deltaB, resolved, time => {
+      movedA.setOffset(deltaA, time);
+      movedB.setOffset(deltaB, time);
+      return [movedA, movedB];
+    });
+    if (face) {
+      trace?.push(
+        { iteration: 0, time: 0, distance: face.initialGap, closingSpeed: face.closingSpeed, advance: face.time },
+        { iteration: 1, time: face.time, distance: face.query.distance, closingSpeed: null, advance: null }
+      );
+      return convexResult('impact', 'contact-band', true, face.time, face.safeTime,
+        face.normal, 2, face.query.iterations, face.query, trace);
+    }
+  }
   let time = 0;
   let safeTime = 0;
   let certifyPrefix: ReturnType<typeof createLinearCastPrefix> | undefined;

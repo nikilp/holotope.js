@@ -234,6 +234,13 @@ export function gjkDistance(
   shapeB: SupportShapeN,
   options: GjkOptions = {}
 ): GjkResult {
+  return gjkDistanceFromSimplex(shapeA, shapeB, options);
+}
+
+/** Internal entry for an initial simplex of support vertices on the supplied shapes. */
+export function gjkDistanceFromSimplex(
+  shapeA: SupportShapeN, shapeB: SupportShapeN, options: GjkOptions, seed?: GjkSimplexVertexN[]
+): GjkResult {
   if (shapeA.dim !== shapeB.dim) {
     throw new Error(`gjkDistance: shape dimensions differ (${shapeA.dim} vs ${shapeB.dim})`);
   }
@@ -248,8 +255,8 @@ export function gjkDistance(
   const trace: GjkTraceEntry[] | undefined = resolved.recordTrace ? [] : undefined;
 
   let direction = initialDirection(shapeA, shapeB, resolved, dim);
-  let simplex = hydrateWarmStart(shapeA, shapeB, resolved.warmStart, dim);
-  diagnostics.warmStartSize = simplex.length;
+  let simplex = seed ?? hydrateWarmStart(shapeA, shapeB, resolved.warmStart, dim);
+  diagnostics.warmStartSize = seed ? 0 : simplex.length;
   if (simplex.length === 0) simplex = [supportDifference(shapeA, shapeB, direction)];
   diagnostics.maxSimplexSize = simplex.length;
   const supportHistory = simplex.slice();
