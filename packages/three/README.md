@@ -28,7 +28,7 @@ with this package re-exporting the types.
 
 ## Tested three.js compatibility
 
-`@holotope/three@0.0.28` declares **`>=0.184.0 <0.188.0`** for its `three` peer dependency.
+`@holotope/three@0.0.29` declares **`>=0.184.0 <0.188.0`** for its `three` peer dependency.
 That range also applies to v0.0.24 through v0.0.27. The earlier `@holotope/three@0.0.23` on
 npm declares `>=0.184.0 <0.187.0`, so install it with a `three` inside that
 range, such as `0.186.0`. `npm view @holotope/three@<version> peerDependencies`

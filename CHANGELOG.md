@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## v0.0.29
+
+### Physics
+
+- A translating glome approaching the interior of an axis-aligned hyperbox
+  face can now report a contact where the general convex cast previously
+  returned an indeterminate result. The cast certifies its safe prefix on
+  the original shapes and returns glome and box surface witnesses in either
+  argument order. Edge, corner and initial-overlap cases continue through
+  the general cast.
+
 ### WebGPU
 
 - Corrected oblique hyperplane classification and projection in
