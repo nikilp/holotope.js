@@ -10,3 +10,4 @@ export * from './field/index.js';
 export * from './coupling/index.js';
 export * from './spectral/index.js';
 export * from './representation/index.js';
+export * from './tiling/index.js';

@@ -79,3 +79,8 @@ vertices, so cutting an already-sectioned complex still names the geometry a
 reader started from rather than the intermediate one.
 
 MIT © Nikolay Petrov
+
+
+The `@holotope/core/tiling` entry point provides finite, addressable Spectre
+patches. See the [tile walk and API recipe](https://nikilp.github.io/holotope.js/docs/learn/cookbook.html#walk-a-finite-spectre-hierarchy).
+The substitution data are credited in SPECTRE-LICENSE.txt.

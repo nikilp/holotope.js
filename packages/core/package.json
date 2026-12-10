@@ -16,7 +16,8 @@
   "type": "module",
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "SPECTRE-LICENSE.txt"
   ],
   "exports": {
     ".": {
@@ -46,6 +47,10 @@
     "./lattice": {
       "types": "./dist/lattice/index.d.ts",
       "import": "./dist/lattice/index.js"
+    },
+    "./tiling": {
+      "types": "./dist/tiling/index.d.ts",
+      "import": "./dist/tiling/index.js"
     },
     "./field": {
       "types": "./dist/field/index.d.ts",

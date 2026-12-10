@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Walk the Spectre tiling · Holotope</title>
+    <link rel="stylesheet" href="./src/section-atlas.css" />
+  </head>
+  <body>
+    <main>
+      <nav><a href="./index.html">Holotope atlas</a> / Aperiodic geometry · Study 02</nav>
+      <header>
+        <p class="kicker">FIELD NOTES / SUBSTITUTION</p>
+        <h1>Walk the Spectre tiling</h1>
+        <p>
+          Every tile here has an address. Pick a tile, choose one of its fourteen unit edges, then step
+          across. Crossing back returns you to the same tile even after panning or zooming.
+        </p>
+      </header>
+      <div class="spread">
+        <section class="plate">
+          <p class="kicker">A finite window into one substitution root</p>
+          <svg id="map" viewBox="-240 -180 480 360" aria-label="Pickable Spectre tiles"></svg>
+          <p class="legend">
+            Gold: selected tile · coral: chosen edge · related shades: children of the same parent. Use the
+            arrows to move the window.
+          </p>
+        </section>
+        <section class="panel">
+          <h2>Walk across an edge</h2>
+          <label
+            >Unit edge
+            <select id="edge"></select></label
+          ><button id="step">Cross selected edge</button
+          ><label
+            >Root depth
+            <select id="depth">
+              <option>1</option>
+              <option>2</option>
+              <option selected>4</option>
+              <option>8</option>
+              <option>10</option>
+            </select></label
+          ><label
+            >Outline
+            <select id="outline">
+              <option value="curved">Curved Spectre</option>
+              <option value="straight">Straight Tile(1,1)</option>
+            </select></label
+          >
+          <label>Zoom <input id="zoom" type="range" min="10" max="45" value="23" /></label>
+          <div class="row">
+            <button data-pan="-1,0" aria-label="Pan left">←</button
+            ><button data-pan="0,1" aria-label="Pan up">↑</button
+            ><button data-pan="0,-1" aria-label="Pan down">↓</button
+            ><button data-pan="1,0" aria-label="Pan right">→</button>
+          </div>
+          <button id="center">Centre on selected tile</button>
+        </section>
+      </div>
+      <section class="panel">
+        <h2>Address book</h2>
+        <p id="address"></p>
+        <p id="status" aria-live="polite"></p>
+        <p id="count"></p>
+      </section>
+      <h2>Why an address?</h2>
+      <p>
+        These paths descend through the original nine-metatile substitution. The Γ (Mystic) leaf contains
+        two tiles; they share a path but have different leaf numbers. The straight view joins the endpoints
+        used by the navigation API. The curved view shows how alternating edge shapes match. A missing
+        neighbour means the edge is on this finite root, not that the infinite tiling stops.
+      </p>
+      <footer>
+        <a href="./penrose.html">Penrose: lattice addresses ↗</a> ·
+        <a href="./topology-sections.html">What survives the slice? ↗</a> ·
+        <a href="https://cs.uwaterloo.ca/~csk/spectre/">Authors’ construction ↗</a> ·
+        <a href="./spectre-license.txt">Attribution</a>
+      </footer>
+    </main>
+    <script type="module" src="./src/spectre-walk/page.ts"></script>
+  </body>
+</html>

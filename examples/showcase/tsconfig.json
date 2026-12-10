@@ -3,6 +3,7 @@
   "compilerOptions": {
     "noEmit": true,
     "paths": {
+      "@holotope/core/tiling": ["../../packages/core/src/tiling/index.ts"],
       "@holotope/core": ["../../packages/core/src/index.ts"],
       "@holotope/three": ["../../packages/three/src/index.ts"]
     }

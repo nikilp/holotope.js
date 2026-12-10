@@ -4,6 +4,7 @@
  * Runs each check in order and exits non-zero on the first failure, so the
  * verifier reads a process status rather than parsing prose.
  */
+import { SpectreTiling } from '@holotope/core/tiling';
 import {
   authoredDimensionBridge,
   featurePairContact,
@@ -31,6 +32,13 @@ import {
 } from './checks.js';
 
 const checks: readonly [name: string, run: () => void | Promise<void>][] = [
+  ['spectreSubpath', () => {
+    const atlas = new SpectreTiling(0, 'Gamma');
+    const leaves = atlas.query(atlas.bounds);
+    if (leaves.length !== 2 || atlas.tile(leaves[1]!.address).address.leaf !== 1) {
+      throw new Error('Packed Spectre entry point did not resolve the Mystic pair');
+    }
+  }],
   ['certifiedConvexQuery', certifiedConvexQuery],
   ['barrierInputSnapshot', barrierInputSnapshot],
   ['barrierOrderGuard', barrierOrderGuard],

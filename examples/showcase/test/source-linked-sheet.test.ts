@@ -228,8 +228,8 @@ describe('source-linked sheet — withheld from the built gallery', () => {
       'polychora.html', 'polytope-browser.html', 'product-browser.html',
       'provenance-browser.html', 'quaternion-julia.html', 'rigid-body4.html',
       'scene.html', 'slicer-study.html', 'spatial-4d-contact-classic.html', 'spatial-4d-contact.html',
-      'spatial-4d-turn-classic.html', 'spatial-4d-turn.html',
-      'tesseract.html', 'torus-post.html', 'wythoff.html'
+      'spatial-4d-turn-classic.html', 'spatial-4d-turn.html', 'spectre-walk.html',
+      'tesseract.html', 'topology-sections.html', 'torus-post.html', 'wythoff.html'
     ]);
     expect(built).not.toContain('source-linked-sheet.html');
 
@@ -248,7 +248,9 @@ describe('source-linked sheet — withheld from the built gallery', () => {
     const linked = [...new Set(
       [...gallery.matchAll(/href="\.\/([a-z0-9-]+\.html)(?:[?#][^"]*)?"/g)].map((match) => match[1]!)
     )].sort();
-    expect(linked.length).toBe(32);
+    expect(linked.length).toBe(34);
+    expect(linked).toContain('spectre-walk.html');
+    expect(linked).toContain('topology-sections.html');
     expect(linked).toContain('complex-maps.html');
     expect(linked).toContain('facet-neighbours.html');
     expect(linked).toContain('graded-phason.html');

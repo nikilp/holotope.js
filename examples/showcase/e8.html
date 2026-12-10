@@ -20,6 +20,11 @@
       #controls select { min-width: 125px; color: #d7e3ff; background: #10141f; border: 1px solid #33405f; border-radius: 4px; padding: 3px; }
       #controls .value { width: 38px; text-align: right; color: #d7e3ff; }
       #controls hr { border: none; border-top: 1px solid #26304a; margin: 8px 0; }
+      #rootInspector h2 { font: inherit; font-weight: bold; color: #d7e3ff; margin: 0.65rem 0; }
+      #rootInspector label { align-items: stretch; flex-direction: column; }
+      #rootInspector select { width: 100%; }
+      #rootInspector p { margin: 0.5rem 0; overflow-wrap: anywhere; }
+      #rootNearMiss { color: #ffad7a; }
       @media (max-width: 760px) { .detail { display: none; } .view-label { bottom: 12px; font-size: 10px; } #controls { top: auto; bottom: 54px; width: 190px; } }
     </style>
   </head>
@@ -45,6 +50,13 @@
       <hr />
       <label>guided motion <input id="motion" type="checkbox" checked /></label>
       <label>speed <input id="speed" type="range" min="0" max="1" step="0.01" value="0.45" /> <span class="value" id="speedValue">0.45</span></label>
+      <hr />
+      <section id="rootInspector" aria-labelledby="rootQuestion">
+        <h2 id="rootQuestion">Which spheres really touch this one?</h2>
+        <label>Doubled E8 coordinates <select id="rootPin"><option value="">Choose a root</option></select></label>
+        <p id="rootStatus" aria-live="polite"></p>
+        <p id="rootNearMiss"></p>
+      </section>
     </div>
     <template id="explainer">
       <h2>One exact object, two conjugate shadows</h2>
@@ -65,6 +77,9 @@
       to <strong>Elser–Sloane · window on</strong>: the cyan root shell lies exactly on the canonical
       acceptance-window boundary, while 120 of the 2,160 norm-4 vectors form the new amber shell inside.
       The left side shows their physical reading and the right side their internal identity.</p>
+      <p>Pick a root in either view to mark it in gold and its 56 outer-shell contacts in cyan.
+      These pairs have squared E8 distance 2. A sphere of the same radius placed at the origin
+      also touches all 240 outer spheres.</p>
     </template>
     <script type="module" src="/src/e8.ts"></script>
   </body>

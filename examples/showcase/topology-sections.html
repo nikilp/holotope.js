@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>What survives the slice? · Holotope</title>
+    <link rel="stylesheet" href="./src/section-atlas.css" />
+  </head>
+  <body>
+    <main>
+      <nav><a href="./index.html">Holotope atlas</a> / Geometry · Study 01</nav>
+      <header>
+        <p class="kicker">FIELD NOTES / TOPOLOGY</p>
+        <h1>What survives the slice?</h1>
+        <p>
+          Start with the boundary of a five-dimensional simplex. Cut it twice, then remove a facet. Which
+          changes come from the cut, and which change the source itself?
+        </p>
+      </header>
+      <div class="spread">
+        <section class="plate">
+          <p class="kicker">02 / Final section</p>
+          <svg
+            id="view"
+            viewBox="-220 -180 440 360"
+            aria-label="Selectable triangles of the second section"
+          ></svg>
+          <p class="legend">
+            Amber: selected triangle · teal: descendants of the pinned source facet · red: exposed edge. Click a face or use the
+            selector.
+          </p>
+        </section>
+        <section class="panel">
+          <h2>Change the specimen</h2>
+          <label
+            >Source facet
+            <select id="remove">
+              <option value="-1">Keep all six</option>
+            </select></label
+          >
+          <label
+            >Second cut <output id="offsetValue"></output
+            ><input id="offset" type="range" min="-0.65" max="0.65" step="0.001" value="0.031"
+          /></label>
+          <label>Viewing angle <input type="range" id="angle" min="-180" max="180" value="-120" /></label
+          ><label
+            >Selected triangle
+            <select id="pick"></select></label
+          ><button id="reset">Restore specimen</button>
+        </section>
+      </div>
+      <h2>Measured on these cells</h2>
+      <p>
+        Betti numbers count independent homology classes in each dimension, with coefficients modulo two.
+        Exposed facets belong to just one top cell.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th>Cells by dimension</th>
+              <th>Betti numbers (mod 2)</th>
+              <th>Exposed facets</th>
+            </tr>
+          </thead>
+          <tbody id="stats"></tbody>
+        </table>
+      </div>
+      <div class="spread">
+        <section class="panel">
+          <h2>Trace this triangle</h2>
+          <div id="parents" role="group" aria-label="Pin an original source facet"></div>
+          <p id="pinStatus" aria-live="polite"></p>
+          <p id="trace" aria-live="polite"></p>
+          <div id="weights"></div>
+        </section>
+        <section class="panel">
+          <h2>Known from construction</h2>
+          <p id="known"></p>
+          <p id="grazing"></p>
+          <p>Matching Betti numbers alone neither recognize a sphere nor distinguish smooth structures.</p>
+        </section>
+      </div>
+      <footer>
+        <a href="./facet-neighbours.html">Facet neighbours ↗</a> ·
+        <a href="./spectre-walk.html">Walk the Spectre tiling ↗</a>
+      </footer>
+    </main>
+    <script type="module" src="./src/topology-sections/page.ts"></script>
+  </body>
+</html>

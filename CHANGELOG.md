@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The E₈ folding viewer pins a source root across both views, highlights its
+  56 outer-shell contacts, and gives the exact E₈ distance to a projected
+  near miss.
+
+- Trace triangles back through two cuts of a 5-simplex boundary in the topology
+  inspector. Remove a facet and compare measured mod-2 homology at each stage.
+- Walk a finite Spectre substitution by root-relative tile address. The new
+  `@holotope/core/tiling` entry point supports viewport queries, exact edge
+  neighbours and a showcase with interlocking curved outlines.
+
 ## v0.0.30
 
 ### Physics

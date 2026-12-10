@@ -2067,3 +2067,30 @@ Two behaviours worth expecting rather than debugging: a flat rest has a
 vanishing first derivative, so small folds produce very little restoring
 force; and `'newton-cg'` will refuse a mixture containing this provider, with
 named unsupported-provider evidence, because it exposes no analytic curvature.
+
+## Walk a finite Spectre hierarchy
+
+The [Spectre walk](https://nikilp.github.io/holotope.js/spectre-walk.html) pairs a curved outline with an exact address. A tile's identity includes the root kind and depth, a path of child slots, and a leaf bit (a Gamma/Mystic contains two tiles). Persist all four fields when bookmarking a tile. Addresses can be exchanged between identical roots; changing depth creates a different root.
+
+```ts
+import { SpectreTiling } from '@holotope/core/tiling';
+
+const atlas = new SpectreTiling(4);
+const [tile] = atlas.query([-3, -3, 3, 3]);
+if (tile) {
+  const next = atlas.neighbour(tile.address, 0);
+  if (next) {
+    const other = atlas.tile(next.address);
+    const back = atlas.neighbour(other.address, next.edge);
+    // back addresses tile, at edge 0.
+  }
+}
+```
+
+Queries descend the original nine-metatile substitution, prune branches outside the viewport, and return bounding-box candidates in hierarchy order. They do not populate an unbounded cache. Depth is limited to 10 and exceeding a query's tile budget throws. A null neighbour means a boundary of this finite root; a tile outside a previous viewport is still reachable. Vertices describe the straight Tile(1,1) skeleton. The showcase draws alternating curved edges to illustrate the strictly chiral Spectre. Endpoints and edge matching use integer cyclotomic coordinates; only Cartesian output and bounding-box culling use approximate coordinates. This implementation does not claim the D23 or infinite-address transducer construction. See [Smith, Myers, Kaplan and Goodman-Strauss](https://cs.uwaterloo.ca/~csk/spectre/).
+
+## Inspect topology through two cuts
+
+[What survives the slice?](https://nikilp.github.io/holotope.js/topology-sections.html) takes two successive sections of the boundary of a 5-simplex, represented by its six 4-facets. The second cut contains triangles in a 3D chart. For triangle i, use the second result's parentCells[i] to find its first-cut tetrahedron, then the first result's parentCells[tetrahedron] to find the input 4-simplex. If a facet was removed, map this last ordinal back to the original facet numbering. Pass the first result's lineage into the second section call to obtain weights on the original six vertices.
+
+The small showcase oracle constructs the simplicial closure of the emitted cells and reduces its boundary matrices over the field of two elements. Unreferenced welded points at grazing cuts are excluded. These counts are measurements of this finite complex. The intact source is known to be a sphere because it is a simplex boundary; its Betti numbers alone do not establish that. Deleting one source facet leaves a ball and exposes five codimension-one faces. An individual cut can miss that opening.

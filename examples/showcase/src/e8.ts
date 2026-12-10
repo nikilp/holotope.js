@@ -4,10 +4,13 @@ import {
   Color,
   Group,
   LineBasicMaterial,
+  LineSegments,
   PerspectiveCamera,
   Points,
   PointsMaterial,
+  Raycaster,
   Scene,
+  Vector2,
   WebGLRenderer
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -24,6 +27,7 @@ import {
   type PhiEmbedding
 } from '@holotope/core';
 import { DragRotation4D, ProjectedEdges3D } from '@holotope/three';
+import { e8SquaredDistance, indexE8Neighbourhood, projectedNearMiss } from './e8-neighbourhood.js';
 import { setupShowcaseUI } from './ui';
 
 const container = document.getElementById('app')!;
@@ -43,7 +47,9 @@ controls.enableDamping = true;
 const drag4d = new DragRotation4D().attach(renderer.domElement);
 const projection = new PerspectiveProjection({ fromDim: 4, viewDistance: 4.5 });
 const data = icosianE8Data();
+const neighbourhood = indexE8Neighbourhood(data);
 const germ = elserSloaneGerm();
+const shellColor = (row: number) => data.shells[row] === 'unit' ? 0x72efff : 0xff6fcf;
 
 type ViewEdgeClass = 'shells' | 'inShell' | 'strut';
 
@@ -57,6 +63,9 @@ interface FoldedView {
   group: Group;
   products: Record<ViewEdgeClass, ProjectedEdges3D>;
   points: Points;
+  contactLines: LineSegments;
+  pinMarker: Points;
+  missMarker: Points;
 }
 
 function makeView(embedding: PhiEmbedding, x: number): FoldedView {
@@ -96,7 +105,7 @@ function makeView(embedding: PhiEmbedding, x: number): FoldedView {
   const colors = new Float32Array(240 * 3);
   const color = new Color();
   for (let i = 0; i < 240; i++) {
-    color.set(data.shells[i] === 'unit' ? 0x72efff : 0xff6fcf);
+    color.set(shellColor(i));
     color.toArray(colors, i * 3);
   }
   const pointGeometry = new BufferGeometry();
@@ -110,7 +119,27 @@ function makeView(embedding: PhiEmbedding, x: number): FoldedView {
   );
   points.frustumCulled = false;
   group.add(points);
-  return { group, products, points };
+
+  // These overlays share the live projection with the roots. Only their
+  // indices change when a new source root is pinned.
+  const indexed = (count: number) => {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', pointGeometry.getAttribute('position'));
+    geometry.setIndex(new BufferAttribute(new Uint16Array(count), 1));
+    geometry.setDrawRange(0, 0);
+    return geometry;
+  };
+  const contactLines = new LineSegments(indexed(2 * data.roots.length), new LineBasicMaterial({
+    color: 0x72efff, opacity: 0.35, transparent: true, depthWrite: false
+  }));
+  const pinMarker = new Points(indexed(1), new PointsMaterial({ color: 0xffe59c, size: 0.18 }));
+  const missMarker = new Points(indexed(1), new PointsMaterial({ color: 0xff9051, size: 0.14 }));
+  for (const overlay of [contactLines, pinMarker, missMarker]) {
+    overlay.frustumCulled = false;
+    overlay.visible = false;
+    group.add(overlay);
+  }
+  return { group, products, points, contactLines, pinMarker, missMarker };
 }
 
 const parallel = makeView('parallel', -3.05);
@@ -206,11 +235,17 @@ for (const edgeClass of Object.keys(edgeStyle) as ViewEdgeClass[]) {
   apply();
 }
 const motionInput = document.getElementById('motion') as HTMLInputElement;
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) motionInput.checked = false;
 motionInput.addEventListener('change', () => (motion = motionInput.checked));
 motion = motionInput.checked;
 const rootsInput = document.getElementById('roots') as HTMLInputElement;
 const applyPoints = () => {
-  for (const view of views) view.points.visible = rootsInput.checked;
+  for (const view of views) {
+    view.points.visible = rootsInput.checked;
+    view.contactLines.visible = view.pinMarker.visible =
+      rootsInput.checked && view.pinMarker.geometry.drawRange.count > 0;
+    view.missMarker.visible = rootsInput.checked && view.missMarker.geometry.drawRange.count > 0;
+  }
   for (const view of germViews) view.points.visible = rootsInput.checked;
 };
 rootsInput.addEventListener('change', applyPoints);
@@ -242,6 +277,105 @@ const applyMode = () => {
 };
 modeInput.addEventListener('change', applyMode);
 applyMode();
+
+const rootSelect = document.getElementById('rootPin') as HTMLSelectElement;
+const rootStatus = document.getElementById('rootStatus')!;
+const nearMissStatus = document.getElementById('rootNearMiss')!;
+let pinnedKey = '';
+let nearMiss: { row: number; view: PhiEmbedding } | null = null;
+for (const [row, key] of neighbourhood.keys.entries()) {
+  rootSelect.add(new Option('[' + neighbourhood.coordinates[row]!.join(', ') + ']', key));
+}
+const raycaster = new Raycaster();
+raycaster.params.Points!.threshold = 0.10;
+const pointer = new Vector2();
+let tap: { id: number; x: number; y: number } | null = null;
+const rootsVisible = () => modeInput.value === 'roots' && rootsInput.checked;
+
+function updateInspector() {
+  const row = neighbourhood.rows.get(pinnedKey);
+  rootSelect.value = pinnedKey;
+  if (row === undefined) {
+    rootStatus.textContent = 'Pick a point in either view or choose a root by its doubled integer coordinates.';
+    nearMissStatus.textContent = '';
+    return;
+  }
+  const count = neighbourhood.neighbours[row]!.size;
+  const hidden = rootsVisible() ? '' : ' The pin is hidden by the current view or point filter.';
+  rootStatus.textContent = `[${neighbourhood.coordinates[row]!.join(', ')}] · ${count} shell contacts at d² = 2.${hidden}`;
+  if (nearMiss) {
+    const distance = e8SquaredDistance(neighbourhood.coordinates[row]!, neighbourhood.coordinates[nearMiss.row]!);
+    nearMissStatus.textContent =
+      `Orange marks a root that looked close in ${nearMiss.view} space when pinned. Its exact distance is d² = ${distance}.`;
+  } else nearMissStatus.textContent = '';
+}
+
+function updateOverlay(geometry: BufferGeometry, rows: number[]) {
+  const index = geometry.index!;
+  (index.array as Uint16Array).set(rows);
+  index.needsUpdate = true;
+  geometry.setDrawRange(0, rows.length);
+}
+
+function pinRoot(key: string, view: FoldedView) {
+  pinnedKey = key;
+  const row = neighbourhood.rows.get(key);
+  const contacts = row === undefined ? new Set<number>() : neighbourhood.neighbours[row]!;
+  const missRow = row === undefined
+    ? null : projectedNearMiss(row, view.points.geometry.getAttribute('position').array, contacts);
+  nearMiss = missRow === null ? null : { row: missRow, view: view === parallel ? 'parallel' : 'perpendicular' };
+
+  const color = new Color();
+  for (const { points, products, contactLines, pinMarker, missMarker } of views) {
+    const attribute = points.geometry.getAttribute('color');
+    for (let i = 0; i < attribute.count; i++) {
+      let marker = row === undefined ? shellColor(i) : 0x3b4664;
+      if (i === row) marker = 0xffe59c;
+      else if (i === missRow) marker = 0xff9051;
+      else if (contacts.has(i)) marker = 0x72efff;
+      color.set(marker);
+      attribute.setXYZ(i, color.r, color.g, color.b);
+    }
+    attribute.needsUpdate = true;
+    for (const edgeClass of Object.keys(edgeStyle) as ViewEdgeClass[]) {
+      const material = products[edgeClass].object.material as LineBasicMaterial;
+      material.opacity = edgeStyle[edgeClass].opacity * (row === undefined ? 1 : 0.15);
+    }
+    updateOverlay(contactLines.geometry, row === undefined ? [] : [...contacts].flatMap(i => [row, i]));
+    updateOverlay(pinMarker.geometry, row === undefined ? [] : [row]);
+    updateOverlay(missMarker.geometry, missRow === null ? [] : [missRow]);
+  }
+  applyPoints();
+  updateInspector();
+}
+
+rootSelect.addEventListener('change', () => pinRoot(rootSelect.value, parallel));
+rootsInput.addEventListener('change', updateInspector);
+modeInput.addEventListener('change', updateInspector);
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  tap = event.isPrimary && event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+    ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+});
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (tap?.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 6) tap = null;
+});
+renderer.domElement.addEventListener('pointercancel', () => { tap = null; });
+renderer.domElement.addEventListener('pointerup', (event) => {
+  if (tap?.id !== event.pointerId) return;
+  tap = null;
+  if (!rootsVisible()) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
+  raycaster.setFromCamera(pointer, camera);
+  // The position attribute moves after every SO(4) rotation. Refresh its
+  // bounding sphere before raycasting, which checks it even on uncullable points.
+  for (const view of views) view.points.geometry.computeBoundingSphere();
+  const hit = raycaster.intersectObjects(views.map((view) => view.points), false)[0];
+  if (hit?.index === undefined) return;
+  const view = hit.object === parallel.points ? parallel : perpendicular;
+  pinRoot(neighbourhood.keys[hit.index]!, view);
+});
+updateInspector();
 
 setupShowcaseUI({ drag4d });
 

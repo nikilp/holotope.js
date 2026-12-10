@@ -12,6 +12,7 @@
     "../../packages/core/src/coxeter/index.ts",
     "../../packages/core/src/projection/index.ts",
     "../../packages/core/src/lattice/index.ts",
+    "../../packages/core/src/tiling/index.ts",
     "../../packages/core/src/field/index.ts",
     "../../packages/core/src/coupling/index.ts",
     "../../packages/core/src/spectral/index.ts",

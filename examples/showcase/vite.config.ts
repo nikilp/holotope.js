@@ -16,6 +16,7 @@ export default defineConfig({
       { find: '@holotope/physics', replacement: local('../../packages/physics/src/index.ts') },
       { find: '@holotope/experiment-physics', replacement: local('../../packages/experiment-physics/src/index.ts') },
       { find: '@holotope/experiment', replacement: local('../../packages/experiment/src/index.ts') },
+      { find: '@holotope/core/tiling', replacement: local('../../packages/core/src/tiling/index.ts') },
       { find: '@holotope/core', replacement: local('../../packages/core/src/index.ts') }
     ]
   },
@@ -54,6 +55,8 @@ export default defineConfig({
         playground: local('./playground.html'),
         dimensionBridge: local('./dimension-bridge.html'),
         mechanicsWorkbench: local('./mechanics-workbench.html'),
+        topologySections: local('./topology-sections.html'),
+        spectreWalk: local('./spectre-walk.html'),
         facetNeighbours: local('./facet-neighbours.html'),
         tesseract: local('./tesseract.html'),
         polychora: local('./polychora.html'),
