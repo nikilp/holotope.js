@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>From disks to density · Holotope</title>
+  <link rel="stylesheet" href="./src/research-studies.css"/>
+  <link rel="stylesheet" href="./src/hard-disks/style.css"/>
+</head>
+<body><main>
+  <nav><a href="./index.html">Holotope atlas</a> / Particle mechanics</nav>
+  <header><h1>From disks to density</h1><p>Follow 24 elastic disks around a periodic square. Pick a cell or a velocity bin to see exactly which particles contribute to that measurement.</p></header>
+  <div class="transport" role="group" aria-label="Simulation playback">
+    <button id="play" aria-pressed="false">Play</button><button id="step">Step one frame</button><button id="reset">Restart</button>
+    <span id="clock" class="number"></span>
+  </div>
+  <div class="instruments">
+    <section class="plate"><h2>Particle positions</h2>
+      <canvas width="560" height="560" id="field" aria-label="Periodic unit square with numbered disks and their velocities"></canvas>
+      <p class="caption">Numbers are particle IDs. A short line on each disk shows its direction of travel. A disk leaving one edge enters at the opposite edge.</p>
+    </section>
+    <section class="plate"><h2>Local density</h2>
+      <label for="resolution">Spatial bins</label>
+      <select id="resolution"><option value="3">3 × 3</option><option value="4" selected>4 × 4</option><option value="6">6 × 6</option></select>
+      <div id="cells" aria-label="Spatial cell counts"></div>
+      <p class="caption">Each cell counts disk centres. Lighter cells contain more disks. Both maps have their origin at the lower left.</p>
+    </section>
+    <section class="plate"><h2>Velocity histogram</h2><p class="caption">Horizontal velocity vₓ in box lengths per second. Each bar counts particles in one interval.</p><div id="histogram" aria-label="Horizontal velocity bins"></div></section>
+  </div>
+  <div class="study-grid">
+    <section class="readout"><h2 id="bin-name"></h2><p id="bin-values" class="number"></p><p id="contributors"></p></section>
+    <section class="readout"><h2>Conservation</h2><p id="totals"></p><p id="errors" class="number"></p></section>
+  </div>
+  <section class="boundary"><h2>Reading a single frame</h2>
+    <p>Each disk has unit mass. Local mass density is the cell count divided by its area. Local momentum density is the sum of the particles’ velocities divided by that same area. Changing the grid groups the same sample differently.</p>
+    <p>The simulation advances from one binary collision to the next and exchanges the normal components of velocity. These observations describe a finite particle sample. Deriving fluid equations requires limits and hypotheses beyond this experiment. <a href="https://arxiv.org/abs/2503.01800">Deng, Hani and Ma on the fluid limits ↗</a></p></section>
+  <footer><a href="./dimension-bridge.html">Explore the dimension bridge</a></footer>
+</main><script type="module" src="./src/hard-disks/page.ts"></script></body></html>

@@ -295,6 +295,8 @@ const rootsVisible = () => modeInput.value === 'roots' && rootsInput.checked;
 function updateInspector() {
   const row = neighbourhood.rows.get(pinnedKey);
   rootSelect.value = pinnedKey;
+  (document.getElementById('plumbingLink') as HTMLAnchorElement).href = './e8-plumbing.html' +
+    (row === undefined ? '' : '?root=' + encodeURIComponent(pinnedKey));
   if (row === undefined) {
     rootStatus.textContent = 'Pick a point in either view or choose a root by its doubled integer coordinates.';
     nearMissStatus.textContent = '';
@@ -385,6 +387,9 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// Resolve incoming coordinate keys after the first projection has populated
+// the live position attribute used to identify a projected near miss.
+let linkedRoot = new URLSearchParams(location.search).get('root');
 let lastTime = 0;
 renderer.setAnimationLoop((timeMs) => {
   const dt = Math.min((timeMs - lastTime) / 1000, 0.1);
@@ -397,6 +402,10 @@ renderer.setAnimationLoop((timeMs) => {
   }
   for (const view of germViews) {
     for (const product of view.products) product.update(transform);
+  }
+  if (linkedRoot !== null) {
+    if (neighbourhood.rows.has(linkedRoot)) pinRoot(linkedRoot, parallel);
+    linkedRoot = null;
   }
   controls.enabled = !drag4d.active && drag4d.modifier !== 'none';
   controls.update();

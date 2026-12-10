@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Eight roots, eight handles · Holotope</title>
+  <link rel="stylesheet" href="./src/research-studies.css" />
+</head>
+<body><main>
+  <nav><a href="./index.html">Holotope atlas</a> / Lattices &amp; topology</nav>
+  <header><h1>Eight roots, eight handles</h1>
+    <p>Select a simple root of E₈. Follow its label from the Dynkin diagram to a framed attaching circle and the sphere it represents in four dimensions.</p>
+  </header>
+  <div class="study-grid">
+    <section class="plate" aria-label="Linked diagrams">
+      <h2>Simple roots</h2>
+      <svg id="dynkin" viewBox="0 0 640 155" role="group" aria-label="E₈ Dynkin diagram"></svg>
+      <p class="caption">Each bond joins roots with inner product −1.</p>
+      <h2>Framed attaching link</h2>
+      <svg id="handles" viewBox="0 0 640 190" role="group" aria-label="Eight oriented attaching circles"></svg>
+      <p class="caption">Attach eight 2-handles to a 4-ball along these unknots in its boundary. Each label gives the framing. Each linked pair has linking number +1.</p>
+    </section>
+    <aside class="readout" aria-live="polite"><h2 id="selected"></h2>
+      <h3>Doubled root coordinates</h3><p id="coordinates" class="number"></p>
+      <p id="sphere"></p><p id="neighbours"></p>
+      <a id="shell-link" href="./e8.html">Inspect this root in the 240-root shell →</a>
+    </aside>
+  </div>
+  <h2>One basis, two pairings</h2>
+  <p>Read across a row to compare the lattice inner products with the oriented intersections of the sphere classes. Select a row to follow its component above.</p>
+  <div class="matrices"><div id="gram" class="matrix"></div><div id="intersection" class="matrix"></div></div>
+  <p id="comparison" class="number"></p>
+  <section class="boundary"><h2>Which boundary does this describe?</h2>
+    <p>The plumbing joins eight disk bundles over 2-spheres. Its framed-link matrix presents the first integral homology of the surgery boundary. Determinant one makes that group trivial.</p>
+    <p>Kirby and Melvin identify the boundary of this particular plumbing as the Poincaré homology 3-sphere, up to orientation. The link presentation supplies the identification. <a href="https://msp.org/gtm/1999/02/gtm-1999-02-013p.pdf">Read the construction, Figure 0.1 ↗</a></p>
+  </section>
+  <footer><a href="./topology-sections.html">What survives the slice?</a> · <a href="./e8.html">E₈ neighbour inspector</a></footer>
+</main><script type="module" src="./src/e8-plumbing/page.ts"></script></body></html>

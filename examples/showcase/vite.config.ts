@@ -69,6 +69,8 @@ export default defineConfig({
         hopf: local('./hopf.html'),
         scene: local('./scene.html'),
         e8: local('./e8.html'),
+        e8Plumbing: local('./e8-plumbing.html'),
+        hardDisks: local('./hard-disks.html'),
         elserSloane: local('./elser-sloane.html'),
         gradedPhason: local('./graded-phason.html'),
         torusPost: local('./torus-post.html'),

@@ -1,0 +1,17 @@
+.instruments { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: .85rem; margin: 1rem 0; }
+.instruments > * { min-width: 0; }
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.transport button { width: auto; margin: 0; }
+.transport span { margin-left: .35rem; color: #b6ccc9; }
+#play { background: #9ce0cb; color: #132830; min-width: 4.5rem; }
+#field { display: block; width: 100%; aspect-ratio: 1; background: #0a1b24; margin-top: 1rem; }
+#cells { display: grid; margin-top: 1rem; gap: 2px; }
+#cells button { margin: 0; padding: 0; aspect-ratio: 1; font: .9rem ui-monospace, monospace; }
+#histogram button { display: grid; align-items: center; grid-template-columns: 6.4rem 1fr 1.2rem; gap: .45rem; text-align: left; font: .8rem ui-monospace, monospace; margin: .18rem 0; padding: .28rem; }
+.bar { display: block; background: #79cbb9; height: .7rem; }
+#cells button[aria-pressed="true"], #histogram button[aria-pressed="true"] { outline: 2px solid #ffcb84; outline-offset: -2px; }
+#bin-values, #errors, #totals { font-size: .95rem; }
+@media (max-width: 850px) { .instruments { grid-template-columns: 1fr 1fr; } .instruments > :first-child { grid-column: 1 / -1; } #field { max-width: 430px; } }
+@media (max-width: 560px) { .instruments { grid-template-columns: 1fr; } }
+
+#histogram button span:first-child { white-space: nowrap; }

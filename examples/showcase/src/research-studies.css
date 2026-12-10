@@ -1,0 +1,32 @@
+@import './section-atlas.css';
+
+main { max-width: 1140px; }
+header p { font-size: 1.14rem; }
+nav { margin-top: .6rem; }
+header { margin-bottom: 2rem; }
+h3, caption { font-size: 1rem; font-weight: 600; }
+.study-grid, .matrices { display: grid; grid-template-columns: minmax(0, 2fr) minmax(235px, 1fr); gap: 1.1rem; }
+.plate, .readout, .matrix, .boundary { border: 1px solid #36525a; border-radius: 8px; padding: clamp(.8rem, 2vw, 1.5rem); }
+.plate h2, .readout h2, .boundary h2 { margin: 0 0 .5rem; }
+.plate h2:not(:first-child) { margin-top: 1.25rem; border-top: 1px solid #34505a; padding-top: 1rem; }
+.readout { background: #172a32; align-self: start; }
+.readout h2 { color: #ffca85; }
+.caption, .muted { font-size: .91rem; color: #b1c8ca; }
+.number, .matrix, .ticks { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.number { overflow-wrap: anywhere; }
+.matrices { grid-template-columns: 1fr 1fr; }
+.matrix { overflow-x: auto; }
+.matrix caption { text-align: left; padding-bottom: .7rem; }
+.matrix td, .matrix th { text-align: center; padding: .28rem .1rem; }
+.matrix td { color: #cfdfdf; }
+.matrix td.zero { color: #819199; }
+.matrix tr[data-selected="true"] { background: #564335; }
+.matrix button { margin: 0; padding: 0 .13rem; width: auto; display: inline; color: #b8e5df; }
+svg [role="button"] { color: #80d8cb; cursor: pointer; outline-offset: 0; }
+svg text { fill: #deeceb; font: 17px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+svg [aria-pressed="true"] text { fill: #ffd59b; font-weight: 700; }
+.boundary { margin-top: 1.5rem; }
+@media (max-width: 760px) {
+  .study-grid, .matrices { grid-template-columns: 1fr; }
+  .matrix td, .matrix th { min-width: 1.5rem; }
+}
