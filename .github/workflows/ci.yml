@@ -62,5 +62,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
+      # The independent Poincaré route checker imports the built core from Node.
+      - run: pnpm --filter @holotope/core build
       - run: pnpm --filter @holotope/showcase build
       - run: pnpm test:showcase-browser
