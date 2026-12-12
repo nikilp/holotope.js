@@ -57,7 +57,8 @@ import {
   compileDimensionBridgeDocument,
   poseForRepresentation
 } from './dimension-bridge-document';
-import { BridgeUpdates, visible } from './acceleration-study/updates';
+import { SharedFrame } from './acceleration-study/frame';
+import { visible } from './acceleration-study/updates';
 import { setupShowcaseUI } from './ui';
 
 const container = document.getElementById('app')!;
@@ -184,7 +185,7 @@ sectionGroup.rotation.set(-0.08, 0.2, -0.02);
 scene.add(sectionGroup);
 
 const products = [perspectiveSurface, perspectiveEdges, coordinateSurface, coordinateEdges, section];
-const updates = new BridgeUpdates(complex, products);
+const updates = new SharedFrame(complex, products);
 let selectionDirty = false;
 const body = bridge.runtime.body;
 
@@ -717,6 +718,7 @@ function preparePick(): TransformN {
 
 function loadGuidedTrace(): void {
   const pose = preparePick();
+  const stamp = updates.stamp;
   if (!visible(perspectiveSurface.object)) return;
   const projectedCenter = perspectiveGroup.position.clone().project(camera);
   const offsets = [
@@ -735,10 +737,10 @@ function loadGuidedTrace(): void {
       .find((candidate) => candidate.faceIndex !== undefined);
     if (intersection === undefined) continue;
     selectHit(
-      representationHitFromProjectedSurface(perspectiveSurface, {
+      updates.read(stamp, perspectiveSurface, () => representationHitFromProjectedSurface(perspectiveSurface, {
         point: intersection.point,
         faceIndex: intersection.faceIndex!
-      }),
+      })),
       'perspective',
       intersection.faceIndex!, pose
     );
@@ -758,6 +760,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
 renderer.domElement.addEventListener('pointerup', (event) => {
   if (Math.hypot(event.clientX - pointerDownX, event.clientY - pointerDownY) > 4) return;
   const pose = preparePick();
+  const stamp = updates.stamp;
   const bounds = renderer.domElement.getBoundingClientRect();
   pointer.set(
     ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
@@ -773,28 +776,28 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   const faceIndex = intersection.faceIndex!;
   if (intersection.object === perspectiveSurface.object) {
     selectHit(
-      representationHitFromProjectedSurface(perspectiveSurface, {
+      updates.read(stamp, perspectiveSurface, () => representationHitFromProjectedSurface(perspectiveSurface, {
         point: intersection.point,
         faceIndex
-      }),
+      })),
       'perspective',
       faceIndex, pose
     );
   } else if (intersection.object === coordinateSurface.object) {
     selectHit(
-      representationHitFromProjectedSurface(coordinateSurface, {
+      updates.read(stamp, coordinateSurface, () => representationHitFromProjectedSurface(coordinateSurface, {
         point: intersection.point,
         faceIndex
-      }),
+      })),
       'coordinate',
       faceIndex, pose
     );
   } else {
     selectHit(
-      representationHitFromSlicedComplex(section, {
+      updates.read(stamp, section, () => representationHitFromSlicedComplex(section, {
         point: intersection.point,
         faceIndex
-      }),
+      })),
       'section',
       faceIndex, pose
     );
@@ -874,7 +877,7 @@ setupShowcaseUI();
 addEventListener('pagehide', () => {
   renderer.setAnimationLoop(null);
   controls.dispose();
-  for (const product of products) product.dispose();
+  updates.dispose();
   for (const object of [perspectiveMarker, coordinateMarker, sectionMarker,
     perspectiveHighlight, coordinateHighlight, sectionHighlight, connector]) {
     object.geometry.dispose();

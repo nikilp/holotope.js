@@ -30,12 +30,10 @@ function mapKey(product: Product): unknown[] {
   const key: unknown[] = [map];
   if (map instanceof PerspectiveProjection) key.push(map.viewDistance, map.epsilon);
   else if (map instanceof CoordinateProjection) key.push(...map.axes);
-  else if (map) key.push({}); // Unknown mutable maps must refresh.
   if (product instanceof SlicedComplex3D) {
     const s = product.slice;
     key.push(s.offset, ...s.normal.data, ...s.basis[0], ...s.basis[1], ...s.basis[2]);
-    // A custom distance function can depend on mutable closure state.
-    if (s.signedDistance !== HyperplaneSlice4.prototype.signedDistance) key.push({});
+    key.push(s.signedDistance);
   }
   return key;
 }
@@ -49,7 +47,7 @@ export class BridgeUpdates {
   private readonly positions: Float64Array;
   private readonly count: number;
   private snapshot?: Float64Array;
-  private pose?: number[];
+  private pose: number[] | undefined;
   private revision: number | undefined;
   private keys = new Map<Product, unknown[]>();
 
@@ -57,6 +55,12 @@ export class BridgeUpdates {
     this.positions = source.positions;
     this.count = source.vertexCount;
     this.validate();
+  }
+
+  protected current(product: Product): boolean {
+    this.validate();
+    return visible(product.object) && same(this.keys.get(product), mapKey(product)) &&
+      (this.revision !== undefined || !!this.snapshot?.every((x, i) => Object.is(this.positions[i], x)));
   }
 
   private validate(): void {
@@ -84,11 +88,26 @@ export class BridgeUpdates {
     for (const product of this.products) {
       if (!visible(product.object)) continue;
       const key = mapKey(product);
-      if (moved || !same(this.keys.get(product), key)) dirty.push(product);
+      // A custom distance function can depend on mutable closure state.
+      const customDistance = product instanceof SlicedComplex3D &&
+        product.slice.signedDistance !== HyperplaneSlice4.prototype.signedDistance;
+      const map = product.projection;
+      const unknownMap = map && !(map instanceof PerspectiveProjection || map instanceof CoordinateProjection);
+      if (moved || customDistance || unknownMap || !same(this.keys.get(product), key)) dirty.push(product);
       next.set(product, key);
     }
     const changed = dirty.length > 0 || next.size !== this.keys.size;
-    if (changed || moved) this.refresh(pose, dirty, moved);
+    if (changed || moved) {
+      try {
+        this.refresh(pose, dirty, moved);
+      } catch (error) {
+        // A custom projection or distance can throw partway through. Never
+        // allow picks or a later no-op to treat partial products as current.
+        this.keys.clear();
+        this.pose = undefined;
+        throw error;
+      }
+    }
     if (revision === undefined && edited) {
       this.snapshot ??= new Float64Array(this.positions.length);
       this.snapshot.set(this.positions);

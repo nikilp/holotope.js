@@ -1,3 +1,4 @@
+import { fromWorld } from './internal/frame.js';
 import {
   Box3,
   BufferAttribute,
@@ -226,17 +227,21 @@ export class SlicedComplex3D {
     const count = this.complex.vertexCount;
     if (transform) {
       transform.applyToPositions(this.complex.positions, this.worldPositions, count);
-      this.sourceTransform = transform.clone();
     } else {
       this.worldPositions.set(this.complex.positions);
-      this.sourceTransform = undefined;
     }
+    this[fromWorld](this.worldPositions, transform);
+  }
+
+  /** @internal Keep the source and chart, borrowing only world positions. */
+  [fromWorld](world: Float64Array, transform?: TransformN): void {
+    this.sourceTransform = transform?.clone();
     let vertexCount: number;
     if (this.projection && this.ambientSection) {
       // Section as ambient 4D points, then through the projection — lands
       // in the same 3D space as ProjectedEdges3D of the same object.
       vertexCount = sliceTetrahedraAmbient(
-        this.worldPositions,
+        world,
         this.tets,
         this.slice,
         this.ambientSection,
@@ -251,7 +256,7 @@ export class SlicedComplex3D {
       );
     } else {
       vertexCount = sliceTetrahedra(
-        this.worldPositions,
+        world,
         this.tets,
         this.slice,
         this.positionAttribute.array as Float32Array,

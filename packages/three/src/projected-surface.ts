@@ -1,3 +1,4 @@
+import { allocateRows, fromWorld, projectRows, type ProjectionRows } from './internal/frame.js';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -65,15 +66,15 @@ export class ProjectedSurface3D {
   readonly object: Mesh;
 
   private readonly worldPositions: Float64Array;
-  private readonly projectedVertices: Float32Array;
   private readonly soupToVertex: Uint32Array;
   private readonly triangleToFace: Uint32Array;
   private readonly faceReferences: readonly SourceCellReferenceN[];
   private readonly positionAttribute: BufferAttribute;
   private readonly normalAttribute: BufferAttribute;
   private readonly homogeneousProjection: HomogeneousProjection | null;
-  private readonly homogeneousPositions: Float64Array;
-  private readonly homogeneousValidity: Uint8Array;
+  private readonly ownedRows: ProjectionRows;
+  private rows: ProjectionRows;
+  private currentWorld: Float64Array;
 
   /**
    * Builds the render product, fan-triangulating each 2-cell once. Updates
@@ -147,10 +148,8 @@ export class ProjectedSurface3D {
     this.triangleToFace = Uint32Array.from(triangleToFace);
     this.faceReferences = faceReferences;
 
-    this.worldPositions = new Float64Array(complex.positions.length);
-    this.projectedVertices = new Float32Array(complex.vertexCount * 3);
-    this.homogeneousPositions = new Float64Array(complex.vertexCount * 4);
-    this.homogeneousValidity = new Uint8Array(complex.vertexCount);
+    this.currentWorld = this.worldPositions = new Float64Array(complex.positions.length);
+    this.rows = this.ownedRows = allocateRows(complex.vertexCount);
     this.positionAttribute = new BufferAttribute(new Float32Array(soupToVertex.length * 3), 3);
     this.positionAttribute.setUsage(DynamicDrawUsage);
     this.normalAttribute = new BufferAttribute(new Float32Array(soupToVertex.length * 3), 3);
@@ -244,24 +243,21 @@ export class ProjectedSurface3D {
     } else {
       this.worldPositions.set(this.complex.positions);
     }
-    this.projection.projectPositions(this.worldPositions, count, this.projectedVertices);
-    if (this.homogeneousProjection !== null) {
-      this.homogeneousProjection.projectHomogeneousPositions(
-        this.worldPositions,
-        count,
-        this.homogeneousPositions,
-        this.homogeneousValidity
-      );
-    } else {
-      this.homogeneousValidity.fill(0);
-    }
+    this[fromWorld](this.worldPositions);
+  }
 
+  /** @internal Borrow a complete world frame until the next update. */
+  [fromWorld](world: Float64Array, prepared?: ProjectionRows): void {
+    if (!prepared) projectRows(this.projection, world, this.complex.vertexCount, this.ownedRows);
+    this.currentWorld = world;
+    this.rows = prepared ?? this.ownedRows;
+    const projectedVertices = this.rows.display;
     const positions = this.positionAttribute.array as Float32Array;
     for (let s = 0; s < this.soupToVertex.length; s++) {
       const v = this.soupToVertex[s]!;
-      positions[s * 3] = this.projectedVertices[v * 3]!;
-      positions[s * 3 + 1] = this.projectedVertices[v * 3 + 1]!;
-      positions[s * 3 + 2] = this.projectedVertices[v * 3 + 2]!;
+      positions[s * 3] = projectedVertices[v * 3]!;
+      positions[s * 3 + 1] = projectedVertices[v * 3 + 1]!;
+      positions[s * 3 + 2] = projectedVertices[v * 3 + 2]!;
     }
     this.positionAttribute.needsUpdate = true;
 
@@ -302,13 +298,13 @@ export class ProjectedSurface3D {
     const projectedOffset = vertex * 4;
     return {
       sourcePoint: new VecN(
-        this.worldPositions.subarray(sourceOffset, sourceOffset + ambientDim)
+        this.currentWorld.subarray(sourceOffset, sourceOffset + ambientDim)
       ),
-      coordinates: this.homogeneousPositions.subarray(
+      coordinates: this.rows.homogeneous.subarray(
         projectedOffset,
         projectedOffset + 4
       ),
-      valid: this.homogeneousValidity[vertex] === 1
+      valid: this.rows.valid[vertex] === 1
     };
   }
 

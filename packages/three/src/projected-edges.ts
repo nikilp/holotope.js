@@ -1,3 +1,4 @@
+import { allocateRows, fromWorld, projectRows, type ProjectionRows } from './internal/frame.js';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -54,8 +55,9 @@ export class ProjectedEdges3D {
   private readonly positionAttribute: BufferAttribute;
   private readonly edgeReferences: readonly SourceCellReferenceN[];
   private readonly homogeneousProjection: HomogeneousProjection | null;
-  private readonly homogeneousPositions: Float64Array;
-  private readonly homogeneousValidity: Uint8Array;
+  private readonly ownedRows: ProjectionRows;
+  private rows: ProjectionRows;
+  private currentWorld: Float64Array;
 
   /**
    * Builds the render product and allocates its geometry once; updates
@@ -135,10 +137,9 @@ export class ProjectedEdges3D {
     }
     this.edgeReferences = edgeReferences;
 
-    this.worldPositions = new Float64Array(complex.positions.length);
-    this.homogeneousPositions = new Float64Array(complex.vertexCount * 4);
-    this.homogeneousValidity = new Uint8Array(complex.vertexCount);
-    this.positionAttribute = new BufferAttribute(new Float32Array(complex.vertexCount * 3), 3);
+    this.currentWorld = this.worldPositions = new Float64Array(complex.positions.length);
+    this.rows = this.ownedRows = allocateRows(complex.vertexCount);
+    this.positionAttribute = new BufferAttribute(this.ownedRows.display, 3);
     this.positionAttribute.setUsage(DynamicDrawUsage);
 
     this.geometry = new BufferGeometry();
@@ -172,21 +173,17 @@ export class ProjectedEdges3D {
     } else {
       this.worldPositions.set(this.complex.positions);
     }
-    this.projection.projectPositions(
-      this.worldPositions,
-      count,
-      this.positionAttribute.array as Float32Array
-    );
-    if (this.homogeneousProjection !== null) {
-      this.homogeneousProjection.projectHomogeneousPositions(
-        this.worldPositions,
-        count,
-        this.homogeneousPositions,
-        this.homogeneousValidity
-      );
-    } else {
-      this.homogeneousValidity.fill(0);
-    }
+    this[fromWorld](this.worldPositions);
+  }
+
+  /** @internal Borrow a complete world frame until the next update. */
+  [fromWorld](world: Float64Array, prepared?: ProjectionRows): void {
+    if (!prepared) projectRows(this.projection, world, this.complex.vertexCount, this.ownedRows);
+    this.currentWorld = world;
+    this.rows = prepared ?? this.ownedRows;
+    // Keep the public BufferAttribute and its array stable. This Float32
+    // copy is measured separately from the zero-copy Float64 world stage.
+    if (prepared) this.ownedRows.display.set(prepared.display);
     this.positionAttribute.needsUpdate = true;
     // Same reason as the surface product: a stale sphere silently drops
     // intersections against geometry that has moved.
@@ -242,13 +239,13 @@ export class ProjectedEdges3D {
     const projectedOffset = vertex * 4;
     return {
       sourcePoint: new VecN(
-        this.worldPositions.subarray(sourceOffset, sourceOffset + ambientDim)
+        this.currentWorld.subarray(sourceOffset, sourceOffset + ambientDim)
       ),
-      coordinates: this.homogeneousPositions.subarray(
+      coordinates: this.rows.homogeneous.subarray(
         projectedOffset,
         projectedOffset + 4
       ),
-      valid: this.homogeneousValidity[vertex] === 1
+      valid: this.rows.valid[vertex] === 1
     };
   }
 
