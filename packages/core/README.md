@@ -90,3 +90,24 @@ the Poincaré homology 3-sphere. With `const c = createPoincareCover()`,
 `c.lift([0, 1, 7, 6])` returns to 0; `c.lift([0, 1, 6, 7])` ends at 36.
 `c.cross(cell, face)` retains the source 120-cell pentagon and five corner IDs.
 `c.shortestWord(36)` gives a route with the fewest face crossings.
+
+### Recover a point from complementary views
+
+With a known source simplex and known projections, pass observations of the
+same point, each with a `projection` and a 3D `targetPoint` in its local frame:
+
+```ts
+import { fitSourceSimplexCoordinateToObservationsN } from '@holotope/core/representation';
+
+const fit = fitSourceSimplexCoordinateToObservationsN(reference, [xyz, xyw]);
+if (fit.kind !== 'unavailable' && fit.determination === 'unique' &&
+    fit.consistency === 'compatible') {
+  console.log(fit.ambientPoint.data, fit.observationRank, fit.rankConditioning);
+}
+```
+
+In the [runnable packed example](https://github.com/nikilp/holotope.js/blob/main/fixtures/packed-consumer/src/observe-simplex.ts),
+XYZ twice leaves one direction unresolved (rank 3). XYW adds the missing
+coordinate (rank 4, w = 0.18); inconsistent X values are flagged separately.
+A unique fit can still be ill-conditioned. This fits a coordinate on the
+supplied simplex; it does not infer unknown geometry from images.

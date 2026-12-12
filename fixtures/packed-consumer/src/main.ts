@@ -4,6 +4,7 @@
  * Runs each check in order and exits non-zero on the first failure, so the
  * verifier reads a process status rather than parsing prose.
  */
+import { observeSimplex } from './observe-simplex.js';
 import { SpectreTiling } from '@holotope/core/tiling';
 import { createPoincareCover } from '@holotope/core/polytope';
 import {
@@ -33,6 +34,7 @@ import {
 } from './checks.js';
 
 const checks: readonly [name: string, run: () => void | Promise<void>][] = [
+  ['observeSimplex', observeSimplex],
   ['poincareCover', () => {
     const cover = createPoincareCover();
     const step = cover.cross(0, 0);

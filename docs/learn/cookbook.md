@@ -387,6 +387,61 @@ the exact ambient point is already in complex-local coordinates. For a
 projected slice or an unsupported projection, expect source identity without
 an exact ambient point.
 
+## Pick a moving section before the next frame
+
+Use the **same** pose to update and invert. Run this with Node or in the
+browser with the three packages installed. The ray hits each representation
+separately; their face numbers need not match. In a scene, update the camera
+and parent matrices too. Resolve the hit before another edit: the chart
+borrows current buffers and the live slice.
+
+```ts
+import { Raycaster, Vector3 } from 'three';
+import {
+  HyperplaneSlice4, PerspectiveProjection, Rotor4, TransformN,
+  createHypercube, tetrahedralizeCuboidCells
+} from '@holotope/core';
+import { SlicedComplex3D, representationHitFromSlicedComplex } from '@holotope/three';
+
+const source = tetrahedralizeCuboidCells(createHypercube({ dim: 4, maxCellDimension: 3 }));
+const plane = HyperplaneSlice4.axisAligned(3);
+const exact = new SlicedComplex3D(source, plane);
+const overlay = new SlicedComplex3D(source, plane, {
+  projection: new PerspectiveProjection({ fromDim: 4, viewDistance: 5 })
+});
+try {
+  for (const { angle, offset } of [{ angle: 0, offset: 0 }, { angle: 0.24, offset: 0.12 }]) {
+    const pose = new TransformN(4, Rotor4.fromPlanes([{ i: 0, j: 3, angle }]));
+    plane.offset = offset;
+    for (const product of [exact, overlay]) {
+      product.update(pose);
+      product.object.updateWorldMatrix(true, false);
+      const ray = new Raycaster(new Vector3(0.17, 0.13, 5), new Vector3(0, 0, -1));
+      const first = ray.intersectObject(product.object, false)[0];
+      if (!first) throw Error('No current triangle');
+      const hit = representationHitFromSlicedComplex(product, first);
+      if (hit.source.kind !== 'cell' || hit.source.complex !== source) throw Error('Lost source');
+      const local = hit.ambientPoint && pose.inverse().applyToPoint(hit.ambientPoint);
+      if (product === exact && !local) throw Error('Expected an affine lift');
+      if (product === overlay && (local || hit.ambientPointStatus !== 'unavailable' ||
+          hit.ambiguity !== 'projection-overlap')) throw Error('Unexpected projected lift');
+      console.log(hit.source.id, local?.data ?? hit.ambiguity);
+    }
+  }
+} finally {
+  exact.dispose();
+  overlay.dispose();
+}
+```
+
+An affine chart has an exact inverse on the plane. The observed triangle
+coordinates still came from Float32. The overlaid chart reports
+`pointLift.reason === 'projection-ambiguous'` on its unavailable branch;
+the hit reports `projection-overlap` and retains the source tetrahedron.
+Store that cell ID or the qualified material coordinate, never a stale face
+index. For multiple **known** views of one known simplex, see
+[the public observation fit](./representation-provenance.md).
+
 ## Name the parent cell a section triangle came from
 
 `tetrahedralizeCuboidCells` gives a sliceable complex but drops the map from

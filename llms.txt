@@ -14,6 +14,12 @@
   honest pick. Start here for the minimum end-to-end composition.
 - docs/learn/cookbook.md — verified task-oriented snippets.
 - docs/learn/representation-provenance.md — what a pick can and cannot recover.
+  For several known views of one known simplex, use
+  `fitSourceSimplexCoordinateToObservationsN` from `@holotope/core/representation`.
+  Check availability, determination, consistency and conditioning separately.
+  See fixtures/packed-consumer/src/observe-simplex.ts for a repeated view,
+  a complementary view and a disagreement. For a moving cut see
+  “Pick a moving section before the next frame” in docs/learn/cookbook.md.
 - docs/learn/representation-claims.md — reading a pick as one claim instead of two fields.
 - docs/learn/complex-maps-and-hopf.md — homogeneous reciprocal charts and the
   source-linked handoff from Complex Maps to a Hopf fiber.
