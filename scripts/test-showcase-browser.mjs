@@ -6,6 +6,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { checkSectionStudies } from './spectre/check-interactions.mjs';
+import { checkBridge } from './bridge/check-interactions.mjs';
 import { checkWalk } from './poincare/check-interactions.mjs';
 
 // Serve the built showcase at the same path prefix used by GitHub Pages.
@@ -319,6 +320,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 1400 }, reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  await checkBridge(browser, base);
   await checkMaps(page);
   await checkLatch(page);
   await checkHandoff(page, true);
@@ -341,7 +343,7 @@ try {
   assert.match(await read(fallback, '#loop-result'), /Winding \+2/);
   await checkHandoff(fallback, false);
   assert.deepEqual(errors, []);
-  console.log('Built showcase passed sections, Spectre walks, E8 picking, framed handles and disk binning.');
+  console.log('Built showcase passed Dimension Bridge, sections, Spectre walks, E8 picking, framed handles and disk binning.');
   console.log('Built showcase passed winding, source picking, gestures, latch replay and reciprocal↔Hopf navigation with and without WebGL.');
 } finally {
   await browser?.close();

@@ -57,6 +57,7 @@ import {
   compileDimensionBridgeDocument,
   poseForRepresentation
 } from './dimension-bridge-document';
+import { BridgeUpdates, visible } from './acceleration-study/updates';
 import { setupShowcaseUI } from './ui';
 
 const container = document.getElementById('app')!;
@@ -157,12 +158,6 @@ coordinateGroup.add(coordinateSurface.object, coordinateEdges.object);
 coordinateGroup.rotation.set(-0.08, -0.18, 0.025);
 scene.add(coordinateGroup);
 
-const perspectivePointLineage = createRepresentationLineageN(4, [
-  projectionMapRecipeN(perspective)
-]);
-const coordinatePointLineage = createRepresentationLineageN(4, [
-  projectionMapRecipeN(coordinateProjection)
-]);
 const section = new SlicedComplex3D(complex, slice, {
   material: new MeshStandardMaterial({
     color: 0xffffff,
@@ -188,6 +183,9 @@ sectionGroup.add(section.object);
 sectionGroup.rotation.set(-0.08, 0.2, -0.02);
 scene.add(sectionGroup);
 
+const products = [perspectiveSurface, perspectiveEdges, coordinateSurface, coordinateEdges, section];
+const updates = new BridgeUpdates(complex, products);
+let selectionDirty = false;
 const body = bridge.runtime.body;
 
 const perspectiveMarker = createMarker(0xdfff74);
@@ -350,7 +348,7 @@ function setTracePlaceholder(): void {
   updateJourney();
 }
 
-function selectHit(hit: RepresentationHitN, origin: ViewKind, faceIndex: number): void {
+function selectHit(hit: RepresentationHitN, origin: ViewKind, faceIndex: number, pose: TransformN): void {
   if (hit.source.kind !== 'cell' || hit.ambientPoint === undefined) {
     document.getElementById('traceTitle')!.textContent = 'This observation has no stable ambient lift';
     document.getElementById('traceSummary')!.textContent =
@@ -358,8 +356,9 @@ function selectHit(hit: RepresentationHitN, origin: ViewKind, faceIndex: number)
     return;
   }
 
+  selectionDirty = true;
   selection = {
-    sourcePointLocal: bodyTransform().inverse().applyToPoint(hit.ambientPoint),
+    sourcePointLocal: pose.inverse().applyToPoint(hit.ambientPoint),
     sourceReference: hit.source.reference,
     sourceId: hit.source.id ?? createSourceCellIdN(hit.source.reference),
     hit,
@@ -444,6 +443,7 @@ function bindSelectionToNearestSourceEdge(): void {
   selection.edgeCoordinate = best.coordinate;
   selection.edgeBindDistance = Math.sqrt(best.squaredDistance);
   selection.sourcePointLocal = best.point;
+  selectionDirty = true;
   setPaused(true);
   describeSelection();
   syncEdgeEditor();
@@ -477,8 +477,8 @@ function syncEdgeEditor(): void {
     `edge [${selection.edgeCoordinate.reference.vertexIndices.join(' → ')}] · initial R4 snap ${selection.edgeBindDistance!.toExponential(2)}`;
 }
 
-function followSelection(transform: TransformN): boolean {
-  if (selection === null || !followInput.checked) return false;
+function followSelection(transform: TransformN): void {
+  if (selection === null || !followInput.checked) return;
   const ambient = transform.applyToPoint(selection.sourcePointLocal);
   const normal = slice.normal.data;
   const nextOffset =
@@ -486,10 +486,11 @@ function followSelection(transform: TransformN): boolean {
     normal[1]! * ambient.data[1]! +
     normal[2]! * ambient.data[2]! +
     normal[3]! * ambient.data[3]!;
-  const changed = Math.abs(nextOffset - slice.offset) > 1e-12;
+  // An accepted parameter write records an event. Redrawing an unchanged
+  // point is not a new edit, but even a sub-epsilon move still is.
+  if (Object.is(nextOffset, slice.offset)) return;
   setSliceOffset(nextOffset);
   syncSliceOffset();
-  return changed;
 }
 
 function updateSelection(transform: TransformN): void {
@@ -497,10 +498,12 @@ function updateSelection(transform: TransformN): void {
   const ambient = transform.applyToPoint(selection.sourcePointLocal);
   const perspectiveEvaluation = updateMarkerFromLineage(
     perspectiveMarker,
-    perspectivePointLineage,
+    createRepresentationLineageN(4, [projectionMapRecipeN(perspective)]),
     ambient
   );
-  updateMarkerFromLineage(coordinateMarker, coordinatePointLineage, ambient);
+  updateMarkerFromLineage(
+    coordinateMarker, createRepresentationLineageN(4, [projectionMapRecipeN(coordinateProjection)]), ambient
+  );
   updateMarkerFromLineage(sectionMarker, currentSectionPointLineage(), ambient);
 
   const planeResidual = Math.abs(slice.signedDistance(
@@ -603,7 +606,7 @@ function updateMarkerFromLineage(
 }
 
 function updateConnector(): void {
-  if (!perspectiveMarker.visible || !coordinateMarker.visible) {
+  if (!visible(perspectiveMarker) || !visible(coordinateMarker)) {
     connector.visible = false;
     return;
   }
@@ -621,7 +624,7 @@ function updateConnector(): void {
     coordinatePoint.z
   ]);
   let pointCount = 2;
-  if (sectionMarker.visible) {
+  if (visible(sectionMarker)) {
     const sectionPoint = sectionMarker.getWorldPosition(new Vector3());
     connectorPositions.set([sectionPoint.x, sectionPoint.y, sectionPoint.z], 6);
     pointCount = 3;
@@ -691,9 +694,30 @@ const pointer = new Vector2();
 let pointerDownX = 0;
 let pointerDownY = 0;
 
-function loadGuidedTrace(): void {
-  perspectiveSurface.object.updateWorldMatrix(true, false);
+// Edits, restore and picks can share a task. A ray must see the same pose,
+// maps and plane as the hit adapter, even before the next animation tick.
+function refreshProducts(): TransformN {
+  const pose = bodyTransform();
+  followSelection(pose);
+  if (updates.update(pose) || selectionDirty) {
+    if (selection) {
+      updateSelection(pose);
+    }
+    selectionDirty = false;
+  }
+  return pose;
+}
+
+function preparePick(): TransformN {
+  const pose = refreshProducts();
+  scene.updateMatrixWorld(true);
   camera.updateMatrixWorld(true);
+  return pose;
+}
+
+function loadGuidedTrace(): void {
+  const pose = preparePick();
+  if (!visible(perspectiveSurface.object)) return;
   const projectedCenter = perspectiveGroup.position.clone().project(camera);
   const offsets = [
     [0, 0],
@@ -716,7 +740,7 @@ function loadGuidedTrace(): void {
         faceIndex: intersection.faceIndex!
       }),
       'perspective',
-      intersection.faceIndex!
+      intersection.faceIndex!, pose
     );
     bindSelectionToNearestSourceEdge();
     return;
@@ -733,6 +757,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
 
 renderer.domElement.addEventListener('pointerup', (event) => {
   if (Math.hypot(event.clientX - pointerDownX, event.clientY - pointerDownY) > 4) return;
+  const pose = preparePick();
   const bounds = renderer.domElement.getBoundingClientRect();
   pointer.set(
     ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
@@ -743,7 +768,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
     perspectiveSurface.object,
     coordinateSurface.object,
     section.object
-  ], false).find((candidate) => candidate.faceIndex !== undefined);
+  ].filter(visible), false).find((candidate) => candidate.faceIndex !== undefined);
   if (!intersection) return;
   const faceIndex = intersection.faceIndex!;
   if (intersection.object === perspectiveSurface.object) {
@@ -753,7 +778,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
         faceIndex
       }),
       'perspective',
-      faceIndex
+      faceIndex, pose
     );
   } else if (intersection.object === coordinateSurface.object) {
     selectHit(
@@ -762,7 +787,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
         faceIndex
       }),
       'coordinate',
-      faceIndex
+      faceIndex, pose
     );
   } else {
     selectHit(
@@ -771,7 +796,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
         faceIndex
       }),
       'section',
-      faceIndex
+      faceIndex, pose
     );
   }
 });
@@ -789,6 +814,7 @@ edgeParameterInput.addEventListener('input', () => {
     { clamp: false }
   );
   selection.sourcePointLocal = evaluateSourceEdgeCoordinateN(selection.edgeCoordinate);
+  selectionDirty = true;
   syncEdgeEditor();
   describeSelection();
 });
@@ -801,6 +827,7 @@ sliceOffsetInput.addEventListener('input', () => {
   followInput.checked = false;
   setSliceOffset(Number(sliceOffsetInput.value));
   sectionHighlight.visible = false;
+  selectionDirty = true;
   syncSliceOffset();
   if (selection !== null) describeSelection();
 });
@@ -810,6 +837,7 @@ followInput.addEventListener('change', () => {
 });
 
 function layout(): void {
+  selectionDirty = true;
   const portrait = innerHeight > innerWidth;
   const scale = portrait ? 1.05 : 1.22;
   perspectiveGroup.scale.setScalar(scale);
@@ -845,6 +873,16 @@ setupShowcaseUI();
 // under repeated visits.
 addEventListener('pagehide', () => {
   renderer.setAnimationLoop(null);
+  controls.dispose();
+  for (const product of products) product.dispose();
+  for (const object of [perspectiveMarker, coordinateMarker, sectionMarker,
+    perspectiveHighlight, coordinateHighlight, sectionHighlight, connector]) {
+    object.geometry.dispose();
+    const material = object.material;
+    if (Array.isArray(material)) material.forEach(m => m.dispose());
+    else material.dispose();
+  }
+  renderer.dispose();
   compilation.dispose();
 }, { once: true });
 
@@ -855,7 +893,7 @@ renderer.setAnimationLoop(() => {
   if (!paused) accumulator += frameDt * Number(speedInput.value);
   const fixedDt = bridge.runtime.fixedStep;
   let steps = 0;
-  while (accumulator >= fixedDt && steps < 10) {
+  while (!paused && accumulator >= fixedDt && steps < 10) {
     accumulator -= fixedDt;
     steps++;
   }
@@ -864,14 +902,7 @@ renderer.setAnimationLoop(() => {
   // coherent; stepping the world directly would leave them behind.
   if (steps > 0) compilation.advance(steps);
 
-  const transform = bodyTransform();
-  followSelection(transform);
-  perspectiveSurface.update(transform);
-  perspectiveEdges.update(transform);
-  coordinateSurface.update(transform);
-  coordinateEdges.update(transform);
-  section.update(transform);
-  updateSelection(transform);
+  refreshProducts();
   updatePhysicsDiagnostics();
   controls.update();
   renderer.render(scene, camera);
