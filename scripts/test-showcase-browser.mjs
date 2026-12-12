@@ -220,12 +220,19 @@ async function checkRootSelection(page) {
     assert.match(await read(page, '#rootStatus'), /56 shell contacts at d² = 2/);
     assert.ok((await read(page, '#rootNearMiss')).includes('in ' + view + ' space'));
   }
+  // Rotate the other construction while the root views are hidden. Restore
+  // with the animation paused and only the points using the shell buffer.
+  await page.locator('#shells').uncheck();
+  await page.selectOption('#mode', 'germ');
+  assert.match(await read(page, '#rootStatus'), /pin is hidden/);
   await page.keyboard.down('Alt');
   await page.mouse.move(385, 437);
   await page.mouse.down();
   await page.mouse.move(445, 464, { steps: 7 });
   await page.mouse.up();
   await page.keyboard.up('Alt');
+  await page.selectOption('#mode', 'roots');
+  assert.doesNotMatch(await read(page, '#rootStatus'), /hidden/);
   assert.equal(await pin.inputValue(), key);
   await page.locator('#roots').uncheck();
   assert.match(await read(page, '#rootStatus'), /pin is hidden/);

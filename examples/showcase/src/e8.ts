@@ -213,6 +213,26 @@ let motion = true;
 let speed = 0.45;
 let elapsed = 0;
 
+// These sources and the 4D projection are fixed for the life of the page.
+// DragRotation4D replaces its rotor on drag/reset. A 3D orbit only changes
+// the camera, so it needs no new source transforms or position uploads.
+let poseTime = -1;
+let poseDrag: Rotor4 | undefined;
+let pose: TransformN;
+const current = new Set<ProjectedEdges3D>();
+function ensureProjected(product: ProjectedEdges3D) {
+  if (elapsed !== poseTime || drag4d.rotor !== poseDrag) {
+    const sampled = track.sample(elapsed % track.times[track.keyCount - 1]!);
+    pose = new TransformN(4, drag4d.rotor.multiply(sampled));
+    poseTime = elapsed;
+    poseDrag = drag4d.rotor;
+    current.clear();
+  }
+  if (current.has(product)) return;
+  product.update(pose);
+  current.add(product);
+}
+
 const bindRange = (id: string, onInput: (value: number) => void): void => {
   const input = document.getElementById(id) as HTMLInputElement;
   const label = document.getElementById(`${id}Value`)!;
@@ -325,6 +345,8 @@ function updateOverlay(geometry: BufferGeometry, rows: number[]) {
 function pinRoot(key: string, view: FoldedView) {
   pinnedKey = key;
   const row = neighbourhood.rows.get(key);
+  // The selector is usable even when the window hides the root group.
+  if (row !== undefined) ensureProjected(view.products.shells);
   const contacts = row === undefined ? new Set<number>() : neighbourhood.neighbours[row]!;
   const missRow = row === undefined
     ? null : projectedNearMiss(row, view.points.geometry.getAttribute('position').array, contacts);
@@ -374,7 +396,10 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   raycaster.setFromCamera(pointer, camera);
   // The position attribute moves after every SO(4) rotation. Refresh its
   // bounding sphere before raycasting, which checks it even on uncullable points.
-  for (const view of views) view.points.geometry.computeBoundingSphere();
+  for (const view of views) {
+    ensureProjected(view.products.shells);
+    view.points.geometry.computeBoundingSphere();
+  }
   const hit = raycaster.intersectObjects(views.map((view) => view.points), false)[0];
   if (hit?.index === undefined) return;
   const view = hit.object === parallel.points ? parallel : perpendicular;
@@ -398,13 +423,16 @@ renderer.setAnimationLoop((timeMs) => {
   const dt = Math.min((timeMs - lastTime) / 1000, 0.1);
   lastTime = timeMs;
   if (motion) elapsed += dt * speed;
-  const sampled = track.sample(elapsed % track.times[track.keyCount - 1]!);
-  const transform = new TransformN(4, drag4d.rotor.multiply(sampled));
   for (const view of views) {
-    for (const product of Object.values(view.products)) product.update(transform);
+    if (!view.group.visible) continue;
+    const { shells, inShell, strut } = view.products;
+    // Root points, contact lines and markers borrow the shell positions.
+    if (shells.object.visible || view.points.visible) ensureProjected(shells);
+    if (inShell.object.visible) ensureProjected(inShell);
+    if (strut.object.visible) ensureProjected(strut);
   }
   for (const view of germViews) {
-    for (const product of view.products) product.update(transform);
+    if (view.group.visible) for (const product of view.products) ensureProjected(product);
   }
   if (linkedRoot !== null) {
     if (neighbourhood.rows.has(linkedRoot)) pinRoot(linkedRoot, parallel);
