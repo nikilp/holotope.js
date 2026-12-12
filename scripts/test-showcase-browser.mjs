@@ -5,11 +5,15 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { checkSectionStudies } from './spectre/check-interactions.mjs';
 
 // Serve the built showcase at the same path prefix used by GitHub Pages.
 const root = fileURLToPath(new URL('../examples/showcase/dist/', import.meta.url));
 const prefix = '/holotope.js/';
-const contentTypes = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const contentTypes = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg'
+};
 const server = createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -199,6 +203,104 @@ async function checkHandoff(page, hasWebGL) {
   assert.equal(await page.locator('#bad-selection').isVisible(), true);
 }
 
+async function checkRootSelection(page) {
+  await page.setViewportSize({ width: 1280, height: 880 });
+  await open(page, 'e8.html');
+  const pin = page.locator('#rootPin');
+  await page.waitForFunction(() => document.querySelector('#rootPin').options.length === 241);
+  assert.equal(await page.locator('#motion').isChecked(), false);
+  // This root is isolated in both projections of the reduced-motion start
+  // pose. Clear between picks so a miss in the second view cannot pass.
+  const key = '1,-1,-1,1,1,1,-1,-1';
+  for (const [x, y, view] of [[391, 328, 'parallel'], [883, 471, 'perpendicular']]) {
+    await pin.selectOption('');
+    await page.locator('#app canvas').click({ position: { x, y } });
+    assert.equal(await pin.inputValue(), key);
+    assert.match(await read(page, '#rootStatus'), /56 shell contacts at d² = 2/);
+    assert.ok((await read(page, '#rootNearMiss')).includes('in ' + view + ' space'));
+  }
+  await page.keyboard.down('Alt');
+  await page.mouse.move(385, 437);
+  await page.mouse.down();
+  await page.mouse.move(445, 464, { steps: 7 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  assert.equal(await pin.inputValue(), key);
+  await page.locator('#roots').uncheck();
+  assert.match(await read(page, '#rootStatus'), /pin is hidden/);
+  await page.locator('#roots').check();
+  assert.equal(await pin.inputValue(), key);
+  assert.doesNotMatch(await read(page, '#rootStatus'), /hidden/);
+
+  await followLink(page, page.locator('#plumbingLink'), 'e8-plumbing.html');
+  await page.getByText('Outside this basis', { exact: true }).waitFor();
+  assert.equal(await page.locator('[aria-pressed=true]').count(), 0);
+  assert.equal(await read(page, '#coordinates'), key);
+}
+
+async function checkResearchExhibits(page) {
+  await open(page, 'index.html');
+  for (const name of ['e8-plumbing', 'hard-disks']) {
+    const card = page.locator('a.card[href="./' + name + '.html"]');
+    await card.scrollIntoViewIfNeeded();
+    await card.locator('img').evaluate(img => img.decode());
+  }
+  await followLink(page, page.locator('a.card[href="./e8-plumbing.html"]'), 'e8-plumbing.html');
+  await page.locator('#handles [role=button]').first().waitFor();
+  assert.match(await read(page, '#comparison'), /64 entries.*det\(Q\) = 1/);
+  for (let i = 0; i < 8; i++) {
+    await page.getByRole('button', { name: 'Select handle ' + (i + 1), exact: true }).click();
+    assert.equal(await page.locator('#dynkin [aria-pressed=true]').getAttribute('data-row'), String(i));
+    for (const matrix of ['#gram', '#intersection']) {
+      assert.equal(await page.locator(matrix + ' tr[data-selected=true]').getAttribute('data-matrix-row'), String(i));
+    }
+  }
+  for (const [label, row] of [['Select α3', 2], ['Select S6', 5]]) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    assert.equal(await page.locator('#handles [aria-pressed=true]').getAttribute('data-row'), String(row));
+  }
+  await page.getByRole('button', { name: 'Select root 2', exact: true }).press('Enter');
+  const key = '0,0,0,0,0,0,2,-2';
+  await followLink(page, page.locator('#shell-link'), 'e8.html');
+  await page.waitForFunction(k => document.querySelector('#rootPin')?.value === k, key);
+  await followLink(page, page.locator('#plumbingLink'), 'e8-plumbing.html');
+  await page.locator('#handles [aria-pressed=true]').waitFor();
+  assert.equal(await read(page, '#coordinates'), '[' + key.split(',').join(', ') + ']');
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+  await open(page, 'hard-disks.html');
+  await page.locator('#cells button').first().waitFor();
+  const sum = async selector => (await page.locator(selector).allTextContents()).reduce((s, n) => s + Number(n), 0);
+  assert.equal(await sum('#cells button'), 24);
+  assert.equal(await sum('#histogram button span:last-child'), 24);
+  assert.equal(await read(page, '#contributors'), 'Particle IDs · 8, 9');
+  await page.locator('#resolution').selectOption('6');
+  assert.equal(await page.locator('#cells button').count(), 36);
+  assert.equal(await read(page, '#bin-name'), 'Select a bin');
+  await page.locator('#cells button').filter({ hasText: /^0$/ }).first().click();
+  assert.match(await read(page, '#contributors'), /0 contributors/);
+  assert.match(await read(page, '#bin-values'), /ρ = 0/);
+  const bin = page.locator('#histogram button[data-index="5"]');
+  await bin.click();
+  const contributors = await read(page, '#contributors');
+  assert.equal(contributors, 'Particle IDs · 2, 8, 11, 12, 24');
+  await page.locator('#resolution').selectOption('3');
+  assert.equal(await read(page, '#contributors'), contributors);
+  assert.equal(await sum('#cells button'), 24);
+  assert.match(await read(page, '#clock'), /^Frame 0 ·/);
+  await page.locator('#step').click();
+  assert.match(await read(page, '#clock'), /^Frame 1 ·/);
+  await page.locator('#play').click();
+  await page.waitForFunction(() => !document.querySelector('#clock').textContent.startsWith('Frame 1 ·'));
+  await page.locator('#play').click();
+  assert.equal(await bin.getAttribute('aria-pressed'), 'true');
+  await page.locator('#reset').click();
+  assert.match(await read(page, '#clock'), /^Frame 0 ·/);
+  assert.equal(await read(page, '#contributors'), contributors);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
 let browser;
 try {
   const executablePath = process.env.HOLOTOPE_CHROMIUM_PATH;
@@ -212,6 +314,9 @@ try {
   await checkMaps(page);
   await checkLatch(page);
   await checkHandoff(page, true);
+  await checkSectionStudies(page, base);
+  await checkRootSelection(page);
+  await checkResearchExhibits(page);
   assert.deepEqual(errors, []);
   const fallback = await browser.newPage({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' });
   fallback.on('pageerror', error => errors.push(error.message));
@@ -227,6 +332,7 @@ try {
   assert.match(await read(fallback, '#loop-result'), /Winding \+2/);
   await checkHandoff(fallback, false);
   assert.deepEqual(errors, []);
+  console.log('Built showcase passed sections, Spectre walks, E8 picking, framed handles and disk binning.');
   console.log('Built showcase passed winding, source picking, gestures, latch replay and reciprocal↔Hopf navigation with and without WebGL.');
 } finally {
   await browser?.close();
