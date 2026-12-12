@@ -227,8 +227,9 @@ that rounds to the band edge need not reproduce the internal comparison.
 An interior edge crossing can have a stored Float64 parameter of 1. Use
 the emitted point and the two lineage weights; reconstructing either by
 subtracting from 1 can erase the smaller contribution. For a built-in plane
-the CPU slicer uses binary ratios near either endpoint (within 2⁻²⁶ in
-parameter space). This arithmetic guard does not change which vertices snap.
+the CPU slicer evaluates the two weights independently near either endpoint
+(within 2⁻²⁶ in parameter space). Only the most extreme cases need the slower
+binary-ratio path. The arithmetic guard does not change which vertices snap.
 Ordinary crossings still use floating-point interpolation.
 
 Shared-vertex distances are recomputed on every cut, even after an in-place

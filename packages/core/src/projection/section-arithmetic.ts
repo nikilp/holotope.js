@@ -100,14 +100,14 @@ function roundedRatio(numerator: bigint, denominator: bigint): number {
 
 // Ordinary edges need just t. On an extreme edge t can round to an endpoint
 // while the much smaller weight still contributes a whole unit of position.
-export type CrossingBlend = number | {
+export type CrossingBlend = number | { fromWeight: number; t: number } | {
   left: bigint; right: bigint; total: bigint; fromWeight: number; t: number;
 };
 
 // Below sqrt(machine epsilon), subtracting a near-unit parameter from
 // one can lose over half the significand. Interpolating a very long edge
 // with that parameter can also lose whole coordinate units. Switch both
-// orientations to the existing ratio path. This is not a geometric band.
+// orientations to independent weights. This is not a geometric band.
 const smallWeight = 2 ** -26;
 
 export function crossingBlend(
@@ -118,8 +118,14 @@ export function crossingBlend(
   if (b === 0) return 1;
   const delta = a - b;
   const t = Number.isFinite(delta) ? a / delta : (a * 0.5) / (a * 0.5 - b * 0.5);
-  if (t > smallWeight && t < 1 - smallWeight && -a >= 2 ** -1022 && b >= 2 ** -1022)
-    return t;
+  if (t > Number.EPSILON && t < 1 - Number.EPSILON && -a >= 2 ** -1022 && b >= 2 ** -1022) {
+    if (t > smallWeight && t < 1 - smallWeight) return t;
+    // The small weight still fits comfortably in Float64. Divide the two
+    // magnitudes separately, without a near-unit subtraction or a BigInt
+    // conversion per coordinate on every near-tangent face.
+    const fromWeight = Number.isFinite(delta) ? -b / delta : (-b * 0.5) / (a * 0.5 - b * 0.5);
+    return { fromWeight, t };
+  }
   // Use both residuals even when reversing the normal. For custom distance
   // functions use only the caller's returned values.
   let lo: bigint | undefined, hi: bigint | undefined;
@@ -137,6 +143,14 @@ export function crossingBlend(
 }
 
 export function crossingCoordinate(a: number, b: number, blend: CrossingBlend): number {
+  if (typeof blend !== 'number' && !('total' in blend)) {
+    const { fromWeight, t } = blend;
+    // Across zero the two products cannot overflow on addition. For
+    // same-sign coordinates use the nearer end (finite difference, exact
+    // preservation of constant rows even near Number.MAX_VALUE).
+    if ((a < 0) !== (b < 0)) return a * fromWeight + b * t;
+    return t < 0.5 ? a + t * (b - a) : b + fromWeight * (a - b);
+  }
   if (typeof blend !== 'number' && Number.isFinite(a) && Number.isFinite(b)) {
     return roundedRatio(units(a) * blend.left + units(b) * blend.right, blend.total << 1074n);
   }

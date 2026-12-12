@@ -143,3 +143,12 @@ it('preserves the smaller weight even when the parameter is several ulps below o
     expect(lineage.weights[1]).toBe(h / (h + 4));
   }
 });
+
+it('keeps a constant finite coordinate near tangency, with either orientation', () => {
+  const x = Number.MAX_VALUE;
+  for (const sign of [1, -1]) {
+    const cut = both([x,0,0,-1, x,0,0,2e-9, x,1,0,2e-9, x,0,1,2e-9], [0,0,0,sign]);
+    expect(cut).toHaveLength(12);
+    expect([cut[0], cut[4], cut[8]]).toEqual([x,x,x]);
+  }
+});
