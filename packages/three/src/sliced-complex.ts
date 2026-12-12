@@ -61,7 +61,7 @@ export interface SlicedComplex3DOptions {
 /** Exact construction record for one emitted section vertex. */
 export interface SliceCrossingProvenanceN {
   readonly edgeVertices: readonly [number, number];
-  /** `point = from + parameter * (to - from)` in current ambient R4 state. */
+  /** Float64 edge parameter in ambient R4. Interior crossings can round to 0 or 1. */
   readonly parameter: number;
 }
 
@@ -439,7 +439,7 @@ export class SlicedComplex3D {
     };
   }
 
-  /** Source edge and exact interpolation parameter of one rendered corner. */
+  /** Source edge and Float64 interpolation parameter of one rendered corner. */
   sourceCrossingOfFaceVertex(
     faceIndex: number,
     corner: number

@@ -65,6 +65,33 @@ it('preserves crossing fractions when the residuals overflow or underflow', () =
   expect(tiny).toEqual(Float64Array.of(0,1,-1,0, 0,0,1,-1, 0,-1,0,1));
 });
 
+it('distinguishes a rounded parameter from a snapped endpoint under normal reversal', () => {
+  const h = 2 ** 55;
+  const p = [-h,0,0,-h, 1,0,0,1, 1,1,0,1, 1,0,1,1];
+  const complex = new CellComplex(4, Float64Array.from(p), [
+    { dim: 3, verticesPerCell: 4, kind: 'simplex', indices }
+  ]);
+  for (const sign of [1, -1]) {
+    const n = [0, 0, 0, sign];
+    expect(both(p, n)).toEqual(Float64Array.of(0,0,0,0, 0,1,0,0, 0,0,1,0));
+    const { lineage } = sectionSimplexGroupN({
+      complex, group: complex.groups[0]!, slice: new HyperplaneSliceN({ normal: n })
+    });
+    expect(lineage.weights.slice(0, 2)).toEqual(Float64Array.of(2 ** -55, 1));
+  }
+});
+
+it('keeps a representable position even when one weight underflows to zero', () => {
+  const h = 2 ** 1000, tiny = 2 ** -200;
+  // w = 0 at a weight of about 2^-1200 on the first vertex, so x rounds to tiny.
+  const p = [h,0,0,-h, 0,0,0,tiny, 0,1,0,tiny, 0,0,1,tiny];
+  for (const sign of [1, -1]) {
+    expect(both(p, [0, 0, 0, sign], 0)).toEqual(
+      Float64Array.of(tiny,0,0,0, tiny,1,0,0, tiny,0,1,0)
+    );
+  }
+});
+
 it('refreshes distances when the same shared input buffer changes or a cut is scrubbed', () => {
   const p = Float64Array.of(0,0,0,-1, 1,0,0,1, 0,1,0,1, 0,0,1,1);
   const tets = Uint32Array.of(...indices, ...indices);

@@ -1,6 +1,6 @@
 import type { CellComplex, CellGroup } from '../geometry/cell-complex.js';
 import { HyperplaneSliceN } from './slice.js';
-import { crossingCoordinate, crossingFraction, planeValueN } from './section-arithmetic.js';
+import { crossingCoordinate, crossingBlend, planeValueN, type CrossingBlend } from './section-arithmetic.js';
 
 /**
  * Codimension-one sections of simplicial cells in ℝⁿ, with ancestry that
@@ -382,7 +382,7 @@ export function sectionSimplexGroupN(
   // when fixing the orientation class. Private working state, not output.
   const edgeFrom: number[] = [];
   const edgeTo: number[] = [];
-  const edgeParameter: number[] = [];
+  const edgeParameter: CrossingBlend[] = [];
   const cells: number[] = [];
   const parents: number[] = [];
   let crossingsFound = 0;
@@ -402,7 +402,7 @@ export function sectionSimplexGroupN(
     key: string,
     from: number,
     to: number,
-    t: number
+    blend: CrossingBlend
   ): number => {
     crossingsFound++;
     const existing = vertexKeys.get(key);
@@ -411,18 +411,20 @@ export function sectionSimplexGroupN(
     const a = from * ambientDim;
     const b = to * ambientDim;
     for (let c = 0; c < ambientDim; c++) {
-      const value = crossingCoordinate(complex.positions[a + c]!, complex.positions[b + c]!, t);
+      const value = crossingCoordinate(complex.positions[a + c]!, complex.positions[b + c]!, blend);
       point[c] = value;
       ambient.push(value);
     }
     const projected = slice.projectPointToChart(point);
     for (let k = 0; k < chartDim; k++) chart.push(projected.coordinates[k]!);
-    const blended = blendRows(lineage, from, to, 1 - t, t);
+    const blended = typeof blend === 'number'
+      ? blendRows(lineage, from, to, 1 - blend, blend)
+      : blendRows(lineage, from, to, blend.fromWeight, blend.t);
     rowVertices.push(blended.vertices);
     rowWeights.push(blended.weights);
     edgeFrom.push(from);
     edgeTo.push(to);
-    edgeParameter.push(t);
+    edgeParameter.push(blend);
     vertexKeys.set(key, index);
     return index;
   };
@@ -474,13 +476,13 @@ export function sectionSimplexGroupN(
         const to = nonNegative[j]!;
         const sFrom = negativeDistance[i]!;
         const sTo = nonNegativeDistance[j]!;
-        const t = crossingFraction(sFrom, sTo, builtin ? slice : undefined, complex.positions, from, to);
+        const blend = crossingBlend(sFrom, sTo, builtin ? slice : undefined, complex.positions, from, to);
         // An on-plane endpoint is its own crossing, so every negative partner
         // must weld to that one vertex rather than to a per-edge duplicate.
         const key = sTo === 0
           ? `v${to}`
           : `e${Math.min(from, to)},${Math.max(from, to)}`;
-        row.push(intern(key, from, to, t));
+        row.push(intern(key, from, to, blend));
       }
       grid.push(row);
     }
@@ -537,8 +539,8 @@ export function sectionSimplexGroupN(
       for (let corner = 0; corner < cellVertices && expressible; corner++) {
         const vertex = cells[emittedStart + corner]!;
         const row = new Array<number>(perCell).fill(0);
-        const t = edgeParameter[vertex]!;
-        if (t === 1) {
+        const blend = edgeParameter[vertex]!;
+        if (blend === 1) {
           // An on-plane vertex is a parent vertex itself; the edge that first
           // interned it may belong to another parent.
           const local = localOf(edgeTo[vertex]!);
@@ -549,8 +551,8 @@ export function sectionSimplexGroupN(
           const localTo = localOf(edgeTo[vertex]!);
           if (localFrom < 0 || localTo < 0) expressible = false;
           else {
-            row[localFrom] = 1 - t;
-            row[localTo] = t;
+            row[localFrom] = typeof blend === 'number' ? 1 - blend : blend.fromWeight;
+            row[localTo] = typeof blend === 'number' ? blend : blend.t;
           }
         }
         matrix.push(row);

@@ -1,5 +1,5 @@
 import { VecN } from '../math/vecn.js';
-import { crossingCoordinate, crossingFraction, planeValue4, planeValueN } from './section-arithmetic.js';
+import { crossingCoordinate, crossingBlend, planeValue4, planeValueN } from './section-arithmetic.js';
 
 // Storage only: split distances are overwritten even for an unchanged
 // array identity. A persistent renderer reuses its world-space buffer.
@@ -26,7 +26,8 @@ export interface HyperplaneSlice4SetNormalOptions {
 export interface SliceVertexProvenanceBuffers {
   /** Packed source vertex pairs, two entries per emitted vertex. */
   readonly edgeVertices: Uint32Array;
-  /** `p = from + t * (to - from)`, one entry per emitted vertex. */
+  /** Float64 edge parameter per vertex. Interior crossings can round to 0 or 1.
+   * Use the emitted positions for geometry at extreme scales. */
   readonly edgeParameters: Float64Array;
 }
 
@@ -580,17 +581,17 @@ export function sliceTetrahedraAmbient(
   // Interpolates the crossing point on edge (from → to) and writes its
   // ambient 4D coordinates to outPositions.
   const emitCrossing = (from: number, to: number, sFrom: number, sTo: number): void => {
-    const t = crossingFraction(sFrom, sTo, builtin ? slice : undefined, worldPositions, from, to);
+    const blend = crossingBlend(sFrom, sTo, builtin ? slice : undefined, worldPositions, from, to);
     const outputVertex = out / 4;
     if (outVertexProvenance !== undefined) {
       outVertexProvenance.edgeVertices[outputVertex * 2] = from;
       outVertexProvenance.edgeVertices[outputVertex * 2 + 1] = to;
-      outVertexProvenance.edgeParameters[outputVertex] = t;
+      outVertexProvenance.edgeParameters[outputVertex] = typeof blend === 'number' ? blend : blend.t;
     }
     const a = from * 4;
     const b = to * 4;
     for (let c = 0; c < 4; c++) {
-      outPositions[out++] = crossingCoordinate(worldPositions[a + c]!, worldPositions[b + c]!, t);
+      outPositions[out++] = crossingCoordinate(worldPositions[a + c]!, worldPositions[b + c]!, blend);
     }
   };
 

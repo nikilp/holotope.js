@@ -81,40 +81,60 @@ function resolve(n: Float64Array, offset: number, p: ArrayLike<number>, value: n
   return sum < 0n ? -distance : distance;
 }
 
-// Round the positive ratio once, keeping 53 significant bits down to the
-// subnormal limit. The common 2^-2148 scale cancels before any conversion.
-function unitFraction(numerator: bigint, denominator: bigint): number {
-  let shift = BigInt(denominator.toString(2).length - numerator.toString(2).length);
-  if ((numerator << shift) < denominator) shift++;
-  const places = shift > 1022n ? 1074n : shift + 52n;
-  const scaled = numerator << places;
-  let q = scaled / denominator;
-  const twiceRemainder = 2n * (scaled % denominator);
-  if (twiceRemainder > denominator || (twiceRemainder === denominator && (q & 1n))) q++;
-  return Number(q) * 2 ** -Number(places);
+// Round a signed ratio once, including coordinates larger than one.
+// The denominator is positive. Scale the divisor for large results.
+function roundedRatio(numerator: bigint, denominator: bigint): number {
+  if (numerator === 0n) return 0;
+  const abs = numerator < 0n ? -numerator : numerator;
+  let exponent = BigInt(abs.toString(2).length - denominator.toString(2).length);
+  if (exponent >= 0n ? abs < (denominator << exponent) : (abs << -exponent) < denominator)
+    exponent--;
+  const power = exponent < -1022n ? -1074n : exponent - 52n;
+  const scaled = power < 0n ? abs << -power : abs;
+  const divisor = power > 0n ? denominator << power : denominator;
+  let q = scaled / divisor;
+  const twiceRemainder = 2n * (scaled % divisor);
+  if (twiceRemainder > divisor || (twiceRemainder === divisor && (q & 1n))) q++;
+  return Number(numerator < 0n ? -q : q) * 2 ** Number(power);
 }
 
-export function crossingFraction(
+// Ordinary edges need just t. On an extreme edge t can round to an endpoint
+// while the much smaller weight still contributes a whole unit of position.
+export type CrossingBlend = number | {
+  left: bigint; right: bigint; total: bigint; fromWeight: number; t: number;
+};
+
+export function crossingBlend(
   a: number, b: number, plane: { normal: { data: Float64Array }; offset: number } | undefined,
   positions: Float64Array, from: number, to: number
-): number {
+): CrossingBlend {
   // A snapped vertex is the endpoint even if the opposite distance overflowed.
   if (b === 0) return 1;
-  // A finite point can have an infinite residual or a residual smaller than
-  // one subnormal. In either case its rounded distance loses the edge ratio.
-  if (plane && (!Number.isFinite(a) || !Number.isFinite(b) || -a < 2 ** -1022 || b < 2 ** -1022)) {
-    const n = plane.normal.data;
-    const lo = residualUnits(n, plane.offset, positions, from * n.length);
-    const hi = residualUnits(n, plane.offset, positions, to * n.length);
-    if (lo !== undefined && hi !== undefined && lo < 0n && hi > 0n)
-      return unitFraction(-lo, hi - lo);
-  }
   const delta = a - b;
-  // Opposite finite distances can overflow their difference.
-  return Number.isFinite(delta) ? a / delta : (a * 0.5) / (a * 0.5 - b * 0.5);
+  const t = Number.isFinite(delta) ? a / delta : (a * 0.5) / (a * 0.5 - b * 0.5);
+  if (t > Number.EPSILON && t < 1 - Number.EPSILON && -a >= 2 ** -1022 && b >= 2 ** -1022)
+    return t;
+  // Use both residuals even when reversing the normal. For custom distance
+  // functions use only the caller's returned values.
+  let lo: bigint | undefined, hi: bigint | undefined;
+  if (plane) {
+    const n = plane.normal.data;
+    lo = residualUnits(n, plane.offset, positions, from * n.length);
+    hi = residualUnits(n, plane.offset, positions, to * n.length);
+  } else if (Number.isFinite(a) && Number.isFinite(b)) {
+    lo = units(a);
+    hi = units(b);
+  }
+  if (lo === undefined || hi === undefined || lo >= 0n || hi <= 0n) return t;
+  const total = hi - lo;
+  return { left: hi, right: -lo, total, fromWeight: roundedRatio(hi, total), t: roundedRatio(-lo, total) };
 }
 
-export function crossingCoordinate(a: number, b: number, t: number): number {
+export function crossingCoordinate(a: number, b: number, blend: CrossingBlend): number {
+  if (typeof blend !== 'number' && Number.isFinite(a) && Number.isFinite(b)) {
+    return roundedRatio(units(a) * blend.left + units(b) * blend.right, blend.total << 1074n);
+  }
+  const t = typeof blend === 'number' ? blend : blend.t;
   // A welded endpoint must be copied, even if a + (b - a) loses b.
   if (t === 1) return b;
   if (t === 0) return a;
