@@ -33,8 +33,8 @@
     </p>
 
     <pre><code>import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/+esm';
-import { createHypercube, cuboidCellFacetN } from 'https://cdn.jsdelivr.net/npm/@holotope/core@0.0.30/+esm';
-import { SlicedComplex3D } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.0.30/+esm';</code></pre>
+import { createHypercube, cuboidCellFacetN } from 'https://cdn.jsdelivr.net/npm/@holotope/core@0.0.31/+esm';
+import { SlicedComplex3D } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.0.31/+esm';</code></pre>
 
     <p>
       The <code>+esm</code> suffix matters. Without it the adapter packages
@@ -52,7 +52,7 @@ import { SlicedComplex3D } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.
     </p>
 
     <p>
-      The published <code>@holotope/three@0.0.30</code> declares a
+      The published <code>@holotope/three@0.0.31</code> declares a
       <code>three</code> peer range of <code>&gt;=0.184.0 &lt;0.188.0</code>.
       jsDelivr resolves that adapter against <code>0.187.0</code>, which
       this page uses for the five browser checks below. The repository tests
@@ -72,11 +72,11 @@ import { SlicedComplex3D } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.
         cuboidCellFacetN,
         describeRepresentationHitN,
         tetrahedralizeCuboidCells
-      } from 'https://cdn.jsdelivr.net/npm/@holotope/core@0.0.30/+esm';
+      } from 'https://cdn.jsdelivr.net/npm/@holotope/core@0.0.31/+esm';
       import {
         SlicedComplex3D,
         representationHitFromSlicedComplex
-      } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.0.30/+esm';
+      } from 'https://cdn.jsdelivr.net/npm/@holotope/three@0.0.31/+esm';
 
       const results = document.querySelector('#results');
       const verdict = document.querySelector('#verdict');
