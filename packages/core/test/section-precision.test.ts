@@ -49,6 +49,22 @@ it('copies an on-plane vertex and avoids overflowing finite opposite endpoints a
   expect(wide).toEqual(Float64Array.of(0,0,0,0, 0,0.5,0,0, 0,0,0.5,0));
 });
 
+it('preserves crossing fractions when the residuals overflow or underflow', () => {
+  const h = 1e308;
+  const wide = both([
+    -h,-h,-h,-h, h,h,h,h, 1,1,-1,-1, 2,-1,-1,0
+  ], normal);
+  expect(wide).toEqual(Float64Array.of(0,0,0,0, 1,1,-1,-1, 2,-1,-1,0));
+
+  // The first residual is -2^-1075, the others +2^-1074. Rounding the
+  // magnitudes separately would put the crossing halfway along the edge.
+  const m = Number.MIN_VALUE;
+  const tiny = both([
+    -m,0,0,0, 2*m,3,-3,0, 2*m,0,3,-3, 2*m,-3,0,3
+  ], normal, 0);
+  expect(tiny).toEqual(Float64Array.of(0,1,-1,0, 0,0,1,-1, 0,-1,0,1));
+});
+
 it('refreshes distances when the same shared input buffer changes or a cut is scrubbed', () => {
   const p = Float64Array.of(0,0,0,-1, 1,0,0,1, 0,1,0,1, 0,0,1,1);
   const tets = Uint32Array.of(...indices, ...indices);

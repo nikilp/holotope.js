@@ -580,7 +580,7 @@ export function sliceTetrahedraAmbient(
   // Interpolates the crossing point on edge (from → to) and writes its
   // ambient 4D coordinates to outPositions.
   const emitCrossing = (from: number, to: number, sFrom: number, sTo: number): void => {
-    const t = crossingFraction(sFrom, sTo);
+    const t = crossingFraction(sFrom, sTo, builtin ? slice : undefined, worldPositions, from, to);
     const outputVertex = out / 4;
     if (outVertexProvenance !== undefined) {
       outVertexProvenance.edgeVertices[outputVertex * 2] = from;

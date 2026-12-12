@@ -51,16 +51,23 @@ function units(x: number): bigint {
   return x < 0 ? -raw : raw;
 }
 
+function residualUnits(n: Float64Array, offset: number, p: ArrayLike<number>, base: number) {
+  if (!Number.isFinite(offset)) return undefined;
+  let sum = -(units(offset) << 1074n);
+  for (let i = 0; i < n.length; i++) {
+    const a = n[i]!, b = p[base + i]!;
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return undefined;
+    if (a !== 0 && b !== 0) sum += units(a) * units(b);
+  }
+  return sum;
+}
+
 function resolve(n: Float64Array, offset: number, p: ArrayLike<number>, value: number, band?: number) {
   const eps = band ?? 0;
   if (!Number.isFinite(offset) || !Number.isFinite(eps) || eps < 0)
     return Math.abs(value) <= eps ? 0 : value;
-  let sum = -(units(offset) << 1074n);
-  for (let i = 0; i < n.length; i++) {
-    const a = n[i]!, b = p[i]!;
-    if (!Number.isFinite(a) || !Number.isFinite(b)) return value;
-    if (a !== 0 && b !== 0) sum += units(a) * units(b);
-  }
+  const sum = residualUnits(n, offset, p, 0);
+  if (sum === undefined) return value;
   const abs = sum < 0n ? -sum : sum;
   if (abs <= (units(eps) << 1074n)) return 0;
   // Round once to nearest/even, respecting the subnormal spacing. The
@@ -74,7 +81,34 @@ function resolve(n: Float64Array, offset: number, p: ArrayLike<number>, value: n
   return sum < 0n ? -distance : distance;
 }
 
-export function crossingFraction(a: number, b: number): number {
+// Round the positive ratio once, keeping 53 significant bits down to the
+// subnormal limit. The common 2^-2148 scale cancels before any conversion.
+function unitFraction(numerator: bigint, denominator: bigint): number {
+  let shift = BigInt(denominator.toString(2).length - numerator.toString(2).length);
+  if ((numerator << shift) < denominator) shift++;
+  const places = shift > 1022n ? 1074n : shift + 52n;
+  const scaled = numerator << places;
+  let q = scaled / denominator;
+  const twiceRemainder = 2n * (scaled % denominator);
+  if (twiceRemainder > denominator || (twiceRemainder === denominator && (q & 1n))) q++;
+  return Number(q) * 2 ** -Number(places);
+}
+
+export function crossingFraction(
+  a: number, b: number, plane: { normal: { data: Float64Array }; offset: number } | undefined,
+  positions: Float64Array, from: number, to: number
+): number {
+  // A snapped vertex is the endpoint even if the opposite distance overflowed.
+  if (b === 0) return 1;
+  // A finite point can have an infinite residual or a residual smaller than
+  // one subnormal. In either case its rounded distance loses the edge ratio.
+  if (plane && (!Number.isFinite(a) || !Number.isFinite(b) || -a < 2 ** -1022 || b < 2 ** -1022)) {
+    const n = plane.normal.data;
+    const lo = residualUnits(n, plane.offset, positions, from * n.length);
+    const hi = residualUnits(n, plane.offset, positions, to * n.length);
+    if (lo !== undefined && hi !== undefined && lo < 0n && hi > 0n)
+      return unitFraction(-lo, hi - lo);
+  }
   const delta = a - b;
   // Opposite finite distances can overflow their difference.
   return Number.isFinite(delta) ? a / delta : (a * 0.5) / (a * 0.5 - b * 0.5);

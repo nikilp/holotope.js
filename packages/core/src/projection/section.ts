@@ -474,7 +474,7 @@ export function sectionSimplexGroupN(
         const to = nonNegative[j]!;
         const sFrom = negativeDistance[i]!;
         const sTo = nonNegativeDistance[j]!;
-        const t = crossingFraction(sFrom, sTo);
+        const t = crossingFraction(sFrom, sTo, builtin ? slice : undefined, complex.positions, from, to);
         // An on-plane endpoint is its own crossing, so every negative partner
         // must weld to that one vertex rather than to a per-edge duplicate.
         const key = sTo === 0
