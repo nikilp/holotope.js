@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { SpectreTiling } from '../src/tiling/index.js';
-import type { SpectreTile, SpectreBounds } from '../src/tiling/index.js';
+import type { SpectreTile, SpectreBounds, SpectreKind } from '../src/tiling/index.js';
 const key = (t: SpectreTile) => JSON.stringify(t.address);
 describe('finite Spectre addresses', () => {
   it('every internal unit edge returns via the reported edge; all leaves have the same handedness', () => {
@@ -71,6 +71,28 @@ describe('finite Spectre addresses', () => {
     expect(() => one.neighbour(addr, 14)).toThrow();
     expect(() => g.query([1, 0, 0, 1])).toThrow();
     expect(() => new SpectreTiling(11)).toThrow();
+  });
+
+  it('bounds the displayed vertices tightly across all roots and depths', () => {
+    const kinds: SpectreKind[] = ['Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Phi', 'Psi'];
+    for (const kind of kinds) {
+      for (let depth = 0; depth <= 10; depth++) {
+        const atlas = new SpectreTiling(depth, kind);
+        const [left, bottom, right, top] = atlas.bounds;
+        // Scan full small patches, then just the four outer strips of large
+        // patches. Include vertices beyond the reported rectangle in both.
+        const far = 1e6;
+        const windows: SpectreBounds[] = depth <= 3 ? [[-far, -far, far, far]] : [
+          [-far, -far, left + 0.01, far], [right - 0.01, -far, far, far],
+          [-far, -far, far, bottom + 0.01], [-far, top - 0.01, far, far]
+        ];
+        const points = windows.flatMap(window => atlas.query(window).flatMap(tile => tile.vertices));
+        const xs = points.map(v => v[0]), ys = points.map(v => v[1]);
+        expect(atlas.bounds, kind + ' depth ' + depth).toEqual([
+          Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)
+        ]);
+      }
+    }
   });
 
   it('includes a touching viewport and excludes a gap inside the traversal padding', () => {

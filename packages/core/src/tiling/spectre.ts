@@ -183,6 +183,7 @@ function templates(depth: number) {
  */
 export class SpectreTiling {
   private readonly levels: ReturnType<typeof templates>;
+  private displayedBounds?: SpectreBounds;
   /** Create a deterministic finite root.
    * @param depth - Number of substitution steps, from 0 to 10.
    * @param root - Starting metatile; defaults to Delta.
@@ -197,9 +198,32 @@ export class SpectreTiling {
       throw new RangeError('Invalid Spectre root/depth');
     this.levels = templates(depth);
   }
-  /** Full root bounds (minX,minY,maxX,maxY), in unit-edge coordinates. */
+  /** Tight bounds of the displayed root vertices (minX,minY,maxX,maxY), in unit-edge coordinates. */
   get bounds(): SpectreBounds {
-    return bounds(this.levels[this.depth]!.get(this.root)!.h, ident);
+    if (!this.displayedBounds) {
+      // Summing supports through the hierarchy can round differently from
+      // converting a composed lattice point. Use the four support lines to
+      // find the extreme leaves with the same padded traversal as query().
+      const [left, bottom, right, top] = bounds(this.levels[this.depth]!.get(this.root)!.h, ident);
+      const sides: SpectreBounds[] = [
+        [left, bottom, left, top], [right, bottom, right, top],
+        [left, bottom, right, bottom], [left, top, right, top]
+      ];
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const side of sides) {
+        this.visit(side, (_address, _kind, pose) => {
+          for (const point of body) {
+            const [x, y] = xyz(apply(pose, point));
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+          }
+        });
+      }
+      this.displayedBounds = [minX, minY, maxX, maxY];
+    }
+    return [...this.displayedBounds];
   }
   private resolve(a: SpectreAddress) {
     if (
