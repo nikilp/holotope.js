@@ -2,19 +2,27 @@
 
 ## Unreleased
 
-- The E₈ folding viewer pins a source root across both views, highlights its
-  56 outer-shell contacts, and gives the exact E₈ distance to a projected
-  near miss.
-- Follow eight E₈ roots through their framed handles and compare the Gram
-  and intersection matrices. Carry a selection into the 240-root viewer.
-- Trace a density cell or velocity bin to the disks that contributed to it
-  in a periodic gas. Pause and change the grid on the same frame.
-- Trace triangles back through two cuts of a 5-simplex boundary in the topology
-  inspector. Remove a facet and compare measured mod-2 homology at each stage.
-- Walk a finite Spectre substitution by root-relative tile address. The new
-  `@holotope/core/tiling` entry point supports viewport queries, tight bounds
-  on displayed vertices and exact edge neighbours. The showcase also draws
-  interlocking curved outlines.
+## v0.0.31
+
+### Spectre tilings
+
+The new `@holotope/core/tiling` entry point provides stable tile addresses
+within a finite substitution, viewport queries, tight bounds on displayed
+vertices and exact edge neighbours. [Walk the Spectre tiling](https://nikilp.github.io/holotope.js/spectre-walk.html)
+to cross an edge and return to the same tile, even after panning or zooming.
+
+### Interactive studies
+
+- Pin a source facet in the [topology inspector](https://nikilp.github.io/holotope.js/topology-sections.html)
+  and trace its triangles through two cuts of a 5-simplex boundary. Remove a
+  facet and compare mod-2 homology at each stage.
+- Pick the same root in either [E₈ projection](https://nikilp.github.io/holotope.js/e8.html)
+  to see its 56 shell contacts and the exact E₈ distance to a projected near miss.
+- Follow [eight roots through eight framed handles](https://nikilp.github.io/holotope.js/e8-plumbing.html).
+  Compare the Gram and intersection matrices and carry a selection into the 240-root viewer.
+- Trace a [density cell or velocity bin](https://nikilp.github.io/holotope.js/hard-disks.html)
+  to the disks that contributed to it in a periodic gas. Pause and change
+  the grid on the same frame.
 
 ## v0.0.30
 
