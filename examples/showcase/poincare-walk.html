@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Same steps, different loop · Holotope</title>
+    <link rel="stylesheet" href="./src/poincare-walk/style.css" />
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a class="brand" href="./index.html">
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 1 23 9 19 22H5L1 9Z M12 1 12 8 5 13 1 9 M12 8 19 13 23 9 M5 13 8 18 16 18 19 13 M5 22 8 18 M19 22 16 18"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="1.3"
+            />
+          </svg>
+          Holotope
+        </a>
+        <span class="crumb">/ &nbsp;Topology</span>
+        <a class="prev" href="./e8-plumbing.html">Eight roots, eight handles</a>
+        <button id="share">Copy link</button>
+      </nav>
+      <div id="notice" role="status"></div>
+      <header>
+        <div class="eyebrow">Poincaré homology sphere</div>
+        <h1>
+          Same steps,
+          <em>different loop.</em>
+        </h1>
+        <p>
+          Step through a face, reappear on its opposite and walk back to the centre. Can you shrink the
+          loop to a point?
+        </p>
+      </header>
+      <section class="stage" aria-label="Compare loop lifts">
+        <div class="presets">
+          <span class="eyebrow">Try a route</span>
+          <button data-word="ABba">
+            Retrace
+            <b>ABba</b>
+          </button>
+          <button data-word="ABab">
+            Swap the last two
+            <b>ABab</b>
+          </button>
+          <button data-word="AAAAAAAAAA">
+            Ten turns
+            <b>A × 10</b>
+          </button>
+          <button id="status" aria-controls="answer"></button>
+        </div>
+        <div class="panes">
+          <section>
+            <div class="pane-head">
+              <h2>
+                <span>01</span>
+                One room
+              </h2>
+              <button id="flip">Flip over ↻</button>
+            </div>
+            <svg
+              id="room"
+              viewBox="-202 -177 404 354"
+              aria-label="Dodecahedron. Choose a visible face to add a crossing."
+              role="group"
+            ></svg>
+            <div class="under">
+              <p>
+                Choose a face to add a step.
+                <span id="pair"></span>
+              </p>
+              <div id="keys" role="group" aria-label="All twelve faces"></div>
+            </div>
+          </section>
+          <section>
+            <div class="pane-head">
+              <h2>
+                <span>02</span>
+                The lift into S³
+              </h2>
+              <span class="tag">120 cells</span>
+            </div>
+            <svg
+              id="map"
+              viewBox="-212 -182 424 364"
+              role="group"
+              aria-label="Projected centres. Pick a dot to replace the route with a shortest word to that cell."
+            >
+              <g id="web"></g>
+              <g id="trail"></g>
+              <g id="dots"></g>
+              <g id="markers" pointer-events="none"></g>
+            </svg>
+            <div class="under">
+              <p>Pick a dot to load a shortest route to that copy of the room.</p>
+              <div class="legend">
+                <span class="start">Start · 0</span>
+                <span class="end" id="end"></span>
+                <label>
+                  Find cell
+                  <select id="destination" aria-label="Load shortest route to cell"></select>
+                </label>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="ledger">
+          <div id="steps" role="group" aria-label="Inspect a crossing"></div>
+          <div class="actions">
+            <button id="undo">↶ Undo</button>
+            <button id="clear">Clear</button>
+          </div>
+        </div>
+        <div id="answer" tabindex="-1" aria-live="polite">
+          <div>
+            <h2 id="verdict"></h2>
+            <p id="why"></p>
+          </div>
+          <button id="shorter" aria-controls="proof"></button>
+        </div>
+        <section id="proof" hidden>
+          <div class="proofbar">
+            <button id="back" aria-label="Previous move">←</button>
+            <input type="range" id="frame" min="0" value="0" step="1" aria-label="Contraction move" />
+            <button id="next" aria-label="Next move">→</button>
+            <button id="leave">End replay</button>
+          </div>
+          <output id="move"></output>
+        </section>
+      </section>
+      <div class="detail">
+        <section class="source">
+          <div class="eyebrow">Source trace</div>
+          <h2 id="seam-title">Follow a face</h2>
+          <svg
+            id="gluing"
+            viewBox="0 0 400 155"
+            role="img"
+            aria-label="Exit and arrival pentagons with matched corners"
+          ></svg>
+          <p id="seam"></p>
+          <p class="quiet" id="ids"></p>
+        </section>
+        <section class="interpret">
+          <div class="eyebrow">What did the order change?</div>
+          <h2>Counting misses the twist.</h2>
+          <p>
+            Both four-step routes use every chosen face once in each direction. In
+            <button data-word="ABba">ABba</button>
+            the return steps undo the outward ones. In
+            <button data-word="ABab">ABab</button>
+            they do not.
+          </p>
+          <p class="quiet" id="balance"></p>
+          <p>
+            The Poincaré sphere has the same homology as the ordinary 3-sphere. But here, lifting a loop
+            to the covering 3-sphere can take you to a different copy of the centre. That proves the loop
+            cannot shrink to a point.
+          </p>
+          <a id="root-link" href="./e8.html">Inspect the endpoint in E₈ →</a>
+        </section>
+      </div>
+      <details>
+        <summary>How the geometry and the check work</summary>
+        <p>
+          Imagine 120 spherical dodecahedra tiling S³. Identify them by left multiplication by the binary
+          icosahedral group. The quotient has one room with six paired faces. The first picture is a flat
+          chart; the second projects the cell centres onto a Coxeter plane. Crossings of lines on this
+          map do not create new vertices.
+        </p>
+        <p>
+          Each letter crosses a face at its centre. Starting in cell
+          <i>q</i>
+          , crossing local face
+          <i>g</i>
+          arrives in cell
+          <i>qg</i>
+          . These labels are exact unit quaternions. The global pentagon and its corners come from the
+          120-cell. Swapping the last two coordinates aligns the centres with the unit shell of the E₈
+          viewer.
+        </p>
+        <p>
+          When the lift closes, follow the replay to shrink it across triangles of the dual 600-cell. A
+          detour can be necessary. Each move either retracts an edge followed by its reverse or trades
+          one edge of a triangle for its other two, in either direction. “Shortest” counts crossings, not
+          distance.
+        </p>
+        <p>
+          This is a classical 3-manifold, the boundary of the E₈ plumbing up to orientation. The boundary
+          identification comes from the construction, not the determinant.
+          <a href="https://web.math.ucsb.edu/~mgscharl/papers/Poincare.pdf">
+            Kirby &amp; Scharlemann, Eight faces of the Poincaré homology 3-sphere ↗
+          </a>
+        </p>
+        <button id="export">Download route evidence · JSON</button>
+      </details>
+      <footer>
+        <a href="./topology-sections.html">What survives the slice?</a>
+        <a href="./e8-plumbing.html">Eight roots, eight handles</a>
+        <a href="./e8.html">E₈ neighbour inspector</a>
+      </footer>
+    </main>
+    <script type="module" src="./src/poincare-walk/page.ts"></script>
+  </body>
+</html>

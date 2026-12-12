@@ -284,11 +284,10 @@ export class Rotor4 {
       q[1] = src[base + 1]!;
       q[2] = src[base + 2]!;
       q[3] = src[base + 3]!;
-      const rotated = qmul(qmul(this.left, q), this.right);
-      dst[base] = rotated[0]!;
-      dst[base + 1] = rotated[1]!;
-      dst[base + 2] = rotated[2]!;
-      dst[base + 3] = rotated[3]!;
+      // Read both operands before writing. One scratch quaternion per
+      // batch instead of two new typed arrays for each point.
+      qmulInto(this.left, q, q, 0);
+      qmulInto(q, this.right, dst, base);
     }
   }
 
@@ -332,14 +331,18 @@ function quaternionLogVector(quaternion: Float64Array, sign: number): Float64Arr
 
 /** Hamilton product in [i, j, k, real] layout. */
 function qmul(a: ArrayLike<number>, b: ArrayLike<number>): Float64Array {
+  const out = new Float64Array(4);
+  qmulInto(a, b, out, 0);
+  return out;
+}
+
+function qmulInto(a: ArrayLike<number>, b: ArrayLike<number>, out: Float64Array, i: number): void {
   const a0 = a[0]!, a1 = a[1]!, a2 = a[2]!, a3 = a[3]!;
   const b0 = b[0]!, b1 = b[1]!, b2 = b[2]!, b3 = b[3]!;
-  return Float64Array.of(
-    a3 * b0 + a0 * b3 + a1 * b2 - a2 * b1,
-    a3 * b1 + a1 * b3 + a2 * b0 - a0 * b2,
-    a3 * b2 + a2 * b3 + a0 * b1 - a1 * b0,
-    a3 * b3 - a0 * b0 - a1 * b1 - a2 * b2
-  );
+  out[i] = a3 * b0 + a0 * b3 + a1 * b2 - a2 * b1;
+  out[i + 1] = a3 * b1 + a1 * b3 + a2 * b0 - a0 * b2;
+  out[i + 2] = a3 * b2 + a2 * b3 + a0 * b1 - a1 * b0;
+  out[i + 3] = a3 * b3 - a0 * b0 - a1 * b1 - a2 * b2;
 }
 
 function qnormalize(q: Float64Array): void {

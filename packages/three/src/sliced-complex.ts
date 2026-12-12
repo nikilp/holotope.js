@@ -1,10 +1,13 @@
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   DoubleSide,
   DynamicDrawUsage,
   Mesh,
   MeshStandardMaterial,
+  Sphere,
+  Vector3,
   type Material
 } from 'three';
 import {
@@ -24,6 +27,16 @@ import {
   type SourceCellReferenceN,
   type TransformN
 } from '@holotope/core';
+
+// Draw range alone does not constrain Three's uploads. Every active slot
+// has been rewritten, so a second update before rendering supersedes the
+// previous prefix. No version bump for an empty section (zero draw count).
+function markActive(attribute: BufferAttribute, vertexCount: number): void {
+  if (!vertexCount) return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, vertexCount * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
 
 export interface SlicedComplex3DOptions {
   material?: Material;
@@ -81,6 +94,8 @@ export class SlicedComplex3D {
   private readonly tetReferences: readonly SourceCellReferenceN[];
   private readonly worldPositions: Float64Array;
   private readonly positionAttribute: BufferAttribute;
+  private readonly activeBox = new Box3();
+  private readonly activePoint = new Vector3();
   /** Optional second reduction applied after the exact ambient R4 section. */
   readonly projection: Projection | undefined;
   private readonly ambientSection: Float64Array | undefined;
@@ -246,16 +261,19 @@ export class SlicedComplex3D {
       );
     }
     this.geometry.setDrawRange(0, vertexCount);
-    this.positionAttribute.needsUpdate = true;
-    // Turning off frustum culling above keeps the section drawn, but raycasting
-    // rejects against the bounding sphere independently of that flag. A sphere
-    // left at the shape the first cut happened to have makes a section that has
-    // travelled since then unpickable while it stays perfectly visible. The
-    // sphere spans the whole buffer, including slots past the draw range that
-    // still hold earlier cuts, so it is if anything too generous — which costs
-    // nothing here and never rejects a hit that a triangle test would accept.
-    this.geometry.computeBoundingSphere();
+    markActive(this.positionAttribute, vertexCount);
+    // Picking still tests bounds when frustum culling is disabled. Enclose
+    // just the live Float32 positions during the normal pass. The sphere
+    // around the AABB is conservative and ignores stale tail slots.
+    this.activeBox.makeEmpty();
     if (vertexCount > 0) this.computeFlatNormals(vertexCount);
+    this.geometry.boundingBox?.copy(this.activeBox);
+    const sphere = this.geometry.boundingSphere ??= new Sphere();
+    if (vertexCount === 0) sphere.makeEmpty();
+    else {
+      this.activeBox.getBoundingSphere(sphere);
+      sphere.radius *= 1 + 8 * Number.EPSILON;
+    }
 
     if (this.colorAttribute && this.tetColors) {
       this.applyActiveColors(vertexCount);
@@ -293,7 +311,7 @@ export class SlicedComplex3D {
         colors[face * 9 + vertex * 3 + 2] = this.tetColors![color + 2]!;
       }
     }
-    this.colorAttribute!.needsUpdate = true;
+    markActive(this.colorAttribute!, vertexCount);
   }
 
   /** Per-face normals over the active draw range only. */
@@ -319,12 +337,13 @@ export class SlicedComplex3D {
         nz /= len;
       }
       for (let v = 0; v < 3; v++) {
+        this.activeBox.expandByPoint(this.activePoint.fromArray(positions, o + v * 3));
         normals[o + v * 3] = nx;
         normals[o + v * 3 + 1] = ny;
         normals[o + v * 3 + 2] = nz;
       }
     }
-    normalAttribute.needsUpdate = true;
+    markActive(normalAttribute, vertexCount);
   }
 
   /** Number of triangles in the current section. */

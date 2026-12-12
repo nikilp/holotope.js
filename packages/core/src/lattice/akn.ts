@@ -143,7 +143,7 @@ export function aknRotate5(
 }
 
 export interface AKNPatchOptions {
-  /** Inclusive coefficient radius; 2 means 5^6 candidates. Default 2. */
+  /** Inclusive coefficient radius (1–4); 2 means 5^6 candidates. Default 2. */
   coefficientRadius?: number;
   /** Radial crop in the unnormalized golden-axis coordinates. Default 6. */
   physicalRadius?: number;
@@ -181,10 +181,16 @@ export function aknPatch(options: AKNPatchOptions = {}): AKNPatch {
   if (!Number.isFinite(physicalRadius) || physicalRadius <= 0) {
     throw new Error(`aknPatch: invalid physicalRadius ${physicalRadius}`);
   }
+  // Keep the former box sampler's one-million-candidate safety limit.
+  // 9^6 fits; 11^6 does not. Pruning has its own traversal budget.
+  if (coefficientRadius > 4) {
+    throw new RangeError('aknPatch: coefficient box exceeds the 1000000 candidate cap');
+  }
   const sampled = createAKNModelSet({
     ...(phasonOffsetSevenths === undefined ? {} : { phasonOffsetSevenths }),
     ...(boundaryPolicy === undefined ? {} : { boundaryPolicy })
   }).sample({
+    strategy: 'window-pruned',
     coefficientRanges: Array.from({ length: 6 }, () => ({
       min: -coefficientRadius,
       max: coefficientRadius

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MatN,
+  Rotor4,
   TransformN,
   VecN,
   rotationFromPlanes,
@@ -8,6 +9,18 @@ import {
 } from '@holotope/core';
 
 describe('VecN', () => {
+  it('normalizes finite directions even if the squared norm, norm or reciprocal does not fit', () => {
+    for (const scale of [Number.MIN_VALUE, 1e-200, 1e200, Number.MAX_VALUE]) {
+      const v = new VecN([scale, -scale]);
+      const length = Math.hypot(scale, scale);
+      expect(v.length()).toBe(length);
+      expect(v.distanceTo(VecN.zero(2))).toBe(length);
+      v.normalize();
+      expect(v.data[0]).toBeCloseTo(Math.SQRT1_2, 15);
+      expect(v.data[1]).toBeCloseTo(-Math.SQRT1_2, 15);
+    }
+  });
+
   it('performs basic arithmetic', () => {
     const a = new VecN([1, 2, 3, 4]);
     const b = new VecN([4, 3, 2, 1]);
@@ -33,6 +46,21 @@ describe('VecN', () => {
     expect(new VecN([0, 5, 0, 0]).normalize().toArray()).toEqual([0, 1, 0, 0]);
     expect(() => new VecN(4).normalize()).toThrow();
   });
+});
+
+it('retains packed R4 transform ordering, in-place rotor semantics and partial counts', () => {
+  const rotor = Rotor4.fromPlanes([{ i: 0, j: 3, angle: 0.325 }, { i: 1, j: 2, angle: 0.621 }]);
+  const input = Float64Array.of(1e-14, -2, 4, 2 ** 30, 1, 3, -7, 2, 0, 0, -0, 0);
+  for (const rotation of [rotor, rotor.toMatrix()]) {
+    const pose = new TransformN(4, rotation, new VecN([1, 0.2, -3, -5]));
+    const output = rotation === rotor ? input.slice() : new Float64Array(input.length).fill(77);
+    const tail = output.slice(8);
+    pose.applyToPositions(rotation === rotor ? output : input, output, 2);
+    for (let i = 0; i < 8; i += 4) {
+      expect(output.slice(i, i + 4)).toEqual(pose.applyToPoint(new VecN(input.slice(i,i+4))).data);
+    }
+    expect(output.slice(8)).toEqual(tail);
+  }
 });
 
 describe('MatN', () => {

@@ -44,6 +44,39 @@ function evenPermutations(): number[][] {
   return result;
 }
 
+// Shared enumeration for the display coordinates and the exact deck action.
+// Its order is also the source cell order of the dual 120-cell.
+export function cell600Orbit<T>(
+  zero: T, one: T, half: T, phiHalf: T, inversePhiHalf: T, neg: (value: T) => T
+): T[][] {
+  const raw: T[][] = [];
+  for (let a = 0; a < 4; a++) {
+    for (const s of [one, neg(one)]) {
+      const v = [zero, zero, zero, zero];
+      v[a] = s;
+      raw.push(v);
+    }
+  }
+  for (let signs = 0; signs < 16; signs++) {
+    raw.push([0, 1, 2, 3].map((a) => ((signs >> a) & 1 ? half : neg(half))));
+  }
+  for (const perm of evenPermutations()) {
+    for (let signs = 0; signs < 8; signs++) {
+      const signed = [
+        (signs & 1) !== 0 ? neg(phiHalf) : phiHalf,
+        (signs & 2) !== 0 ? neg(half) : half,
+        (signs & 4) !== 0 ? neg(inversePhiHalf) : inversePhiHalf,
+        zero
+      ];
+      const v = [zero, zero, zero, zero];
+      for (let k = 0; k < 4; k++) v[perm[k]!] = signed[k]!;
+      raw.push(v);
+    }
+  }
+  if (raw.length !== 120) throw new Error(`cell600Data: expected 120 vertices, got ${raw.length}`);
+  return raw;
+}
+
 /**
  * The 600-cell's structure at unit circumradius: 120 vertices — the eight
  * ±eᵢ, the sixteen (±½,±½,±½,±½), and the ninety-six even permutations of
@@ -52,34 +85,7 @@ function evenPermutations(): number[][] {
  */
 export function cell600Data(): Cell600Data {
   if (cached) return cached;
-
-  const raw: number[][] = [];
-  for (let a = 0; a < 4; a++) {
-    for (const s of [1, -1]) {
-      const v = [0, 0, 0, 0];
-      v[a] = s;
-      raw.push(v);
-    }
-  }
-  for (let signs = 0; signs < 16; signs++) {
-    raw.push([0, 1, 2, 3].map((a) => ((signs >> a) & 1 ? 0.5 : -0.5)));
-  }
-  const base = [PHI / 2, 0.5, 1 / (2 * PHI), 0];
-  for (const perm of evenPermutations()) {
-    for (let signs = 0; signs < 8; signs++) {
-      const signed = [
-        (signs & 1) !== 0 ? -base[0]! : base[0]!,
-        (signs & 2) !== 0 ? -base[1]! : base[1]!,
-        (signs & 4) !== 0 ? -base[2]! : base[2]!,
-        0
-      ];
-      const v = [0, 0, 0, 0];
-      for (let k = 0; k < 4; k++) v[perm[k]!] = signed[k]!;
-      raw.push(v);
-    }
-  }
-  if (raw.length !== 120) throw new Error(`cell600Data: expected 120 vertices, got ${raw.length}`);
-
+  const raw = cell600Orbit(0, 1, 0.5, PHI / 2, 1 / (2 * PHI), x => -x);
   const vertices = new Float64Array(120 * 4);
   raw.forEach((v, i) => {
     for (let c = 0; c < 4; c++) vertices[i * 4 + c] = v[c]!;

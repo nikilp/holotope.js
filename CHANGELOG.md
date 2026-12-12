@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Packed R4 transforms avoid per-point quaternion allocations and a second
+  translation pass on the dense matrix path. Vector normalization also works
+  at scales where a squared norm or its reciprocal would overflow.
+- CPU simplex cuts reuse shared vertex classifications within one cut and
+  resolve ambiguous tolerance comparisons using the exact binary inputs.
+  The Three.js adapter bounds and updates only the active draw prefix.
+- AKN vertex patches prune impossible coefficient prefixes with exact window
+  constraints. The showcase reuses each of its four cuts when the radius changes.
+
+- `createPoincareCover()` in `@holotope/core` and `@holotope/core/polytope` lifts
+  face crossings in the Poincaré homology sphere to the 120-cell. Inspect each
+  shared pentagon, its five corner correspondences and a shortest crossing word.
+- In the [Poincaré walk](examples/showcase/poincare-walk.html), swap two steps,
+  replay a contraction across 600-cell triangles and follow the endpoint into
+  the E₈ inspector. [Check exported routes and the actual face gluing](scripts/poincare/README.md).
+
 ## v0.0.31
 
 ### Spectre tilings

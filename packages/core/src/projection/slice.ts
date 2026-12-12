@@ -1,4 +1,9 @@
 import { VecN } from '../math/vecn.js';
+import { crossingCoordinate, crossingFraction, planeValue4, planeValueN } from './section-arithmetic.js';
+
+// Storage only: split distances are overwritten even for an unchanged
+// array identity. A persistent renderer reuses its world-space buffer.
+const distanceScratch = new WeakMap<Float64Array, Float64Array>();
 
 export interface HyperplaneSlice4Options {
   /** Hyperplane normal in R^4 (normalized internally). */
@@ -82,8 +87,7 @@ export class HyperplaneSlice4 {
   }
 
   signedDistance(x0: number, x1: number, x2: number, x3: number): number {
-    const n = this.normal.data;
-    return n[0]! * x0 + n[1]! * x1 + n[2]! * x2 + n[3]! * x3 - this.offset;
+    return planeValue4(this.normal.data, this.offset, x0, x1, x2, x3);
   }
 
   /**
@@ -312,10 +316,7 @@ export class HyperplaneSliceN {
         `got ${point.length}D`
       );
     }
-    const n = this.normal.data;
-    let sum = 0;
-    for (let c = 0; c < this.ambientDim; c++) sum += n[c]! * point[c]!;
-    return sum - this.offset;
+    return planeValueN(this.normal.data, this.offset, point);
   }
 
   /**
@@ -547,17 +548,39 @@ export function sliceTetrahedraAmbient(
     throw new Error('sliceTetrahedraAmbient: vertex provenance buffer too small');
   }
 
-  const neg: number[] = [];
-  const negS: number[] = [];
-  const nonneg: number[] = [];
-  const posS: number[] = [];
+  const neg = [0, 0, 0, 0], nonneg = [0, 0, 0, 0];
+  const negS = [0, 0, 0, 0], posS = [0, 0, 0, 0];
+  // Only the built-in plane is defined by the stored coefficients. A custom
+  // distance function keeps its original per-corner call and snap semantics.
+  const builtin = slice.signedDistance === HyperplaneSlice4.prototype.signedDistance;
+  const distance = builtin
+    ? (i: number) => planeValue4(slice.normal.data, slice.offset,
+      worldPositions[i]!, worldPositions[i + 1]!, worldPositions[i + 2]!, worldPositions[i + 3]!, epsilon)
+    : (i: number) => {
+      const d = slice.signedDistance(
+        worldPositions[i]!, worldPositions[i + 1]!, worldPositions[i + 2]!, worldPositions[i + 3]!
+      );
+      return Math.abs(d) <= epsilon ? 0 : d;
+    };
+  // Evaluate shared vertices once per invocation, never across mutable
+  // frames. For disconnected soups or a sparse subset, march directly.
+  const vertexCount = worldPositions.length / 4;
+  let distances: Float64Array | undefined;
+  if (builtin && tets.length >= 2 * vertexCount && vertexCount > 0) {
+    distances = distanceScratch.get(worldPositions);
+    if (!distances || distances.length !== vertexCount) {
+      distances = new Float64Array(vertexCount);
+      distanceScratch.set(worldPositions, distances);
+    }
+    for (let v = 0; v < vertexCount; v++) distances[v] = distance(4 * v);
+  }
   let out = 0;
   let triangleCount = 0;
 
   // Interpolates the crossing point on edge (from → to) and writes its
   // ambient 4D coordinates to outPositions.
   const emitCrossing = (from: number, to: number, sFrom: number, sTo: number): void => {
-    const t = sFrom / (sFrom - sTo);
+    const t = crossingFraction(sFrom, sTo);
     const outputVertex = out / 4;
     if (outVertexProvenance !== undefined) {
       outVertexProvenance.edgeVertices[outputVertex * 2] = from;
@@ -567,8 +590,7 @@ export function sliceTetrahedraAmbient(
     const a = from * 4;
     const b = to * 4;
     for (let c = 0; c < 4; c++) {
-      outPositions[out++] =
-        worldPositions[a + c]! + t * (worldPositions[b + c]! - worldPositions[a + c]!);
+      outPositions[out++] = crossingCoordinate(worldPositions[a + c]!, worldPositions[b + c]!, t);
     }
   };
 
@@ -595,36 +617,26 @@ export function sliceTetrahedraAmbient(
   };
 
   for (let tet = 0; tet < tetCount; tet++) {
-    neg.length = 0;
-    negS.length = 0;
-    nonneg.length = 0;
-    posS.length = 0;
+    let below = 0, above = 0;
     for (let v = 0; v < 4; v++) {
       const idx = tets[tet * 4 + v]!;
-      const base = idx * 4;
-      let d = slice.signedDistance(
-        worldPositions[base]!,
-        worldPositions[base + 1]!,
-        worldPositions[base + 2]!,
-        worldPositions[base + 3]!
-      );
-      if (Math.abs(d) <= epsilon) d = 0;
+      const d = distances ? distances[idx]! : distance(idx * 4);
       if (d < 0) {
-        neg.push(idx);
-        negS.push(d);
+        neg[below] = idx;
+        negS[below++] = d;
       } else {
-        nonneg.push(idx);
-        posS.push(d);
+        nonneg[above] = idx;
+        posS[above++] = d;
       }
     }
 
-    if (neg.length === 0 || neg.length === 4) continue;
+    if (below === 0 || below === 4) continue;
 
-    if (neg.length === 1) {
+    if (below === 1) {
       // One vertex below: triangle from its three crossing edges.
       for (let k = 0; k < 3; k++) emitCrossing(neg[0]!, nonneg[k]!, negS[0]!, posS[k]!);
       recordTriangles(tet, 1);
-    } else if (neg.length === 3) {
+    } else if (below === 3) {
       // One vertex above: symmetric triangle.
       for (let k = 0; k < 3; k++) emitCrossing(neg[k]!, nonneg[0]!, negS[k]!, posS[0]!);
       recordTriangles(tet, 1);

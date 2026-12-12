@@ -5,6 +5,7 @@
  * verifier reads a process status rather than parsing prose.
  */
 import { SpectreTiling } from '@holotope/core/tiling';
+import { createPoincareCover } from '@holotope/core/polytope';
 import {
   authoredDimensionBridge,
   featurePairContact,
@@ -32,6 +33,13 @@ import {
 } from './checks.js';
 
 const checks: readonly [name: string, run: () => void | Promise<void>][] = [
+  ['poincareCover', () => {
+    const cover = createPoincareCover();
+    const step = cover.cross(0, 0);
+    if (cover.cross(step.to, step.entry).to !== 0 || cover.lift([0, 1, 6, 7])[4] === 0) {
+      throw new Error('Packed cover lost a face gluing or the nontrivial commutator');
+    }
+  }],
   ['spectreSubpath', () => {
     const atlas = new SpectreTiling(0, 'Gamma');
     const leaves = atlas.query(atlas.bounds);

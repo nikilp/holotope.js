@@ -84,3 +84,9 @@ MIT © Nikolay Petrov
 The `@holotope/core/tiling` entry point provides finite, addressable Spectre
 patches. See the [tile walk and API recipe](https://nikilp.github.io/holotope.js/docs/learn/cookbook.html#walk-a-finite-spectre-hierarchy).
 The substitution data are credited in SPECTRE-LICENSE.txt.
+
+Use `createPoincareCover()` from `@holotope/core/polytope` to lift paths in
+the Poincaré homology 3-sphere. With `const c = createPoincareCover()`,
+`c.lift([0, 1, 7, 6])` returns to 0; `c.lift([0, 1, 6, 7])` ends at 36.
+`c.cross(cell, face)` retains the source 120-cell pentagon and five corner IDs.
+`c.shortestWord(36)` gives a route with the fewest face crossings.

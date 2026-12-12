@@ -83,4 +83,10 @@ pnpm verify
 pnpm --filter @holotope/showcase dev
 ```
 
+To try the [Poincaré walk](scripts/poincare/README.md) offline, run
+`pnpm --filter @holotope/showcase build:section-studies` after building the
+packages, then open `examples/showcase/dist-section-studies/index.html`.
+Compare the two loops, inspect a source pentagon and test the exported
+contraction against the 600-cell.
+
 Holotope.js is pre-1.0 and the API is evolving. Licensed under [MIT](LICENSE).

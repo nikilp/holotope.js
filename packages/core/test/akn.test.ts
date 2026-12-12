@@ -11,6 +11,19 @@ import {
 } from '@holotope/core';
 
 describe('Ammann–Kramer–Neri model set', () => {
+  it('keeps the exhaustive point order, singular policy and original box budget', () => {
+    for (const boundaryPolicy of ['include', 'exclude'] as const) {
+      const full = createAKNModelSet(boundaryPolicy).sample({
+        coefficientRanges: Array(6).fill({ min: -1, max: 1 }), strategy: 'box'
+      });
+      const patch = aknPatch({ coefficientRadius: 1, physicalRadius: 100, boundaryPolicy });
+      expect(patch.points).toEqual(full.points);
+      expect(patch.boundaryCount).toBe(full.boundaryCount);
+      expect(patch.candidateCount).toBe(full.candidateCount);
+    }
+    expect(() => aknPatch({ coefficientRadius: 5 })).toThrow(/cap/);
+    expect(() => aknPatch({ coefficientRadius: 1, boundaryPolicy: 'error' })).toThrow(/singular/);
+  });
   it('derives the rhombic triacontahedron as 30 exact zonotope facets', () => {
     const halfspaces = aknWindowHalfspaces();
     expect(halfspaces).toHaveLength(30);

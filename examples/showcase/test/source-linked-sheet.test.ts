@@ -224,7 +224,7 @@ describe('source-linked sheet — withheld from the built gallery', () => {
       'dimension-bridge.html', 'duoprisms.html', 'e8-plumbing.html', 'e8.html', 'elser-sloane.html', 'facet-neighbours.html',
       'flatland.html', 'gpu.html', 'graded-phason.html', 'hard-disks.html', 'hopf.html', 'index.html', 'knots.html',
       'mechanics-workbench.html', 'moving-latch.html', 'nd-contact.html', 'penrose.html',
-      'physics-browser.html', 'platonic-brots.html', 'playground.html',
+      'physics-browser.html', 'platonic-brots.html', 'playground.html', 'poincare-walk.html',
       'polychora.html', 'polytope-browser.html', 'product-browser.html',
       'provenance-browser.html', 'quaternion-julia.html', 'rigid-body4.html',
       'scene.html', 'slicer-study.html', 'spatial-4d-contact-classic.html', 'spatial-4d-contact.html',
@@ -248,7 +248,8 @@ describe('source-linked sheet — withheld from the built gallery', () => {
     const linked = [...new Set(
       [...gallery.matchAll(/href="\.\/([a-z0-9-]+\.html)(?:[?#][^"]*)?"/g)].map((match) => match[1]!)
     )].sort();
-    expect(linked.length).toBe(36);
+    expect(linked.length).toBe(37);
+    expect(linked).toContain('poincare-walk.html');
     expect(linked).toContain('e8-plumbing.html');
     expect(linked).toContain('hard-disks.html');
     expect(linked).toContain('spectre-walk.html');

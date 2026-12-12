@@ -6,6 +6,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { checkSectionStudies } from './spectre/check-interactions.mjs';
+import { checkWalk } from './poincare/check-interactions.mjs';
 
 // Serve the built showcase at the same path prefix used by GitHub Pages.
 const root = fileURLToPath(new URL('../examples/showcase/dist/', import.meta.url));
@@ -317,6 +318,7 @@ try {
   await checkSectionStudies(page, base);
   await checkRootSelection(page);
   await checkResearchExhibits(page);
+  await checkWalk(page, base);
   assert.deepEqual(errors, []);
   const fallback = await browser.newPage({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' });
   fallback.on('pageerror', error => errors.push(error.message));

@@ -1,3 +1,25 @@
+// Squaring a finite coordinate need not fit in binary64, even if the norm
+// itself does. Keep the common path unchanged and scale only at the extremes.
+const MIN_NORMAL = 2 ** -1022;
+
+function scaledNorm(a: Float64Array, b?: Float64Array): number {
+  let scale = 0;
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) {
+    const x = Math.abs(b ? a[i]! - b[i]! : a[i]!);
+    if (!Number.isFinite(x)) return x;
+    if (x > scale) {
+      const r = scale / x;
+      sum = 1 + sum * r * r;
+      scale = x;
+    } else if (x > 0) {
+      const r = x / scale;
+      sum += r * r;
+    }
+  }
+  return scale * Math.sqrt(sum);
+}
+
 /**
  * A dense N-dimensional vector backed by a Float64Array.
  *
@@ -83,7 +105,8 @@ export class VecN {
   }
 
   length(): number {
-    return Math.sqrt(this.lengthSq());
+    const sq = this.lengthSq();
+    return sq < MIN_NORMAL || sq === Infinity ? scaledNorm(this.data) : Math.sqrt(sq);
   }
 
   distanceTo(v: VecN): number {
@@ -93,13 +116,21 @@ export class VecN {
       const d = this.data[i]! - v.data[i]!;
       acc += d * d;
     }
-    return Math.sqrt(acc);
+    return acc < MIN_NORMAL || acc === Infinity ? scaledNorm(this.data, v.data) : Math.sqrt(acc);
   }
 
   normalize(): this {
-    const len = this.length();
-    if (len === 0) throw new Error('VecN: cannot normalize a zero vector');
-    return this.multiplyScalar(1 / len);
+    const sq = this.lengthSq();
+    if (sq >= MIN_NORMAL && sq < Infinity) return this.multiplyScalar(1 / Math.sqrt(sq));
+    // A usable direction can have an unrepresentable norm or reciprocal.
+    // Divide by the largest component first; multiplying by its inverse
+    // would overflow for subnormals.
+    let scale = 0;
+    for (let i = 0; i < this.dim; i++) scale = Math.max(scale, Math.abs(this.data[i]!));
+    if (scale === 0) throw new Error('VecN: cannot normalize a zero vector');
+    if (!Number.isFinite(scale)) return this.multiplyScalar(1 / Math.sqrt(sq));
+    for (let i = 0; i < this.dim; i++) this.data[i]! /= scale;
+    return this.multiplyScalar(1 / Math.sqrt(this.lengthSq()));
   }
 
   equalsApprox(v: VecN, epsilon = 1e-12): boolean {

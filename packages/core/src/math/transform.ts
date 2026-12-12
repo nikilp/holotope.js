@@ -69,6 +69,22 @@ export class TransformN {
    */
   applyToPositions(src: Float64Array, dst: Float64Array, count: number): void {
     const n = this.dim;
+    // Common R4 matrix path. Fuse the two passes, but keep the exact
+    // accumulation order (including the initial +0) and add translation last.
+    if (n === 4 && this.rotation instanceof MatN &&
+        this.rotation.applyToPositions === MatN.prototype.applyToPositions) {
+      const m = this.rotation.data;
+      const t = this.position.data;
+      for (let p = 0; p < count; p++) {
+        const i = 4 * p;
+        const x = src[i]!, y = src[i + 1]!, z = src[i + 2]!, w = src[i + 3]!;
+        dst[i]     = 0 + m[0]! * x + m[1]! * y + m[2]! * z + m[3]! * w + t[0]!;
+        dst[i + 1] = 0 + m[4]! * x + m[5]! * y + m[6]! * z + m[7]! * w + t[1]!;
+        dst[i + 2] = 0 + m[8]! * x + m[9]! * y + m[10]! * z + m[11]! * w + t[2]!;
+        dst[i + 3] = 0 + m[12]! * x + m[13]! * y + m[14]! * z + m[15]! * w + t[3]!;
+      }
+      return;
+    }
     this.rotation.applyToPositions(src, dst, count);
     for (let p = 0; p < count; p++) {
       const base = p * n;

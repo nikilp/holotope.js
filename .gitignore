@@ -17,5 +17,5 @@ docs/.doc-examples/
 # Scratch output of the tested-Three-compatibility guard.
 .packed-three-compat/
 
-# Optional standalone showcase pair
+# Optional standalone showcase studies
 /examples/showcase/dist-section-studies/

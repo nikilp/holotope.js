@@ -1,5 +1,6 @@
 import type { CellComplex, CellGroup } from '../geometry/cell-complex.js';
-import type { HyperplaneSliceN } from './slice.js';
+import { HyperplaneSliceN } from './slice.js';
+import { crossingCoordinate, crossingFraction, planeValueN } from './section-arithmetic.js';
 
 /**
  * Codimension-one sections of simplicial cells in ℝⁿ, with ancestry that
@@ -390,7 +391,10 @@ export function sectionSimplexGroupN(
   let cellsBelow = 0;
   let collapsedSectionCells = 0;
 
-  const distances = new Float64Array(perCell);
+  // Unreferenced vertices may belong to another group. Fill on first use.
+  const builtin = slice.signedDistance === HyperplaneSliceN.prototype.signedDistance;
+  const distances = builtin && group.indices.length >= 2 * complex.vertexCount
+    ? new Float64Array(complex.vertexCount).fill(NaN) : undefined;
   const point = new Float64Array(ambientDim);
 
   /** Interns one crossing, returning its welded output vertex index. */
@@ -407,8 +411,7 @@ export function sectionSimplexGroupN(
     const a = from * ambientDim;
     const b = to * ambientDim;
     for (let c = 0; c < ambientDim; c++) {
-      const value = complex.positions[a + c]! +
-        t * (complex.positions[b + c]! - complex.positions[a + c]!);
+      const value = crossingCoordinate(complex.positions[a + c]!, complex.positions[b + c]!, t);
       point[c] = value;
       ambient.push(value);
     }
@@ -431,11 +434,17 @@ export function sectionSimplexGroupN(
     const nonNegativeDistance: number[] = [];
     for (let v = 0; v < perCell; v++) {
       const vertex = group.indices[cell * perCell + v]!;
-      const base = vertex * ambientDim;
-      for (let c = 0; c < ambientDim; c++) point[c] = complex.positions[base + c]!;
-      let d = slice.signedDistance(point);
-      if (Math.abs(d) <= epsilon) d = 0;
-      distances[v] = d;
+      let d = distances ? distances[vertex]! : NaN;
+      if (Number.isNaN(d)) {
+        const base = vertex * ambientDim;
+        for (let c = 0; c < ambientDim; c++) point[c] = complex.positions[base + c]!;
+        if (builtin) d = planeValueN(slice.normal.data, slice.offset, point, epsilon);
+        else {
+          d = slice.signedDistance(point);
+          if (Math.abs(d) <= epsilon) d = 0;
+        }
+        if (distances) distances[vertex] = d;
+      }
       if (d < 0) {
         negative.push(vertex);
         negativeDistance.push(d);
@@ -465,7 +474,7 @@ export function sectionSimplexGroupN(
         const to = nonNegative[j]!;
         const sFrom = negativeDistance[i]!;
         const sTo = nonNegativeDistance[j]!;
-        const t = sFrom / (sFrom - sTo);
+        const t = crossingFraction(sFrom, sTo);
         // An on-plane endpoint is its own crossing, so every negative partner
         // must weld to that one vertex rather than to a per-edge duplicate.
         const key = sTo === 0

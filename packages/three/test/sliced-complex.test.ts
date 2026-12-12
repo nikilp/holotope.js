@@ -8,6 +8,7 @@ import {
   tetrahedralizeCuboidCells
 } from '@holotope/core';
 import { SlicedComplex3D } from '@holotope/three';
+import { Raycaster, Vector3, type BufferAttribute } from 'three';
 
 function makeTesseract() {
   return tetrahedralizeCuboidCells(createHypercube({ dim: 4, size: 2 }));
@@ -32,6 +33,32 @@ function drawnArea(sliced: SlicedComplex3D): number {
 }
 
 describe('SlicedComplex3D', () => {
+  it('bounds and dirties only the current cut, including an empty frame then a translated pick', () => {
+    const plane = HyperplaneSlice4.axisAligned();
+    const product = new SlicedComplex3D(makeTesseract(), plane, { colorForTet: () => 0x224466 });
+    const g = product.geometry;
+    g.computeBoundingBox(); // a consumer may cache this before a later update
+    const attrs = ['position','normal','color'].map(k => g.getAttribute(k) as BufferAttribute);
+    for (const x of attrs) x.clearUpdateRanges();
+    const versions = attrs.map(x => x.version);
+    plane.offset = 2;
+    product.update();
+    expect(g.drawRange.count).toBe(0);
+    expect(attrs.map(x => x.version)).toEqual(versions);
+    expect(g.boundingBox!.isEmpty()).toBe(true);
+    plane.offset = 0.25;
+    const pose = new TransformN(4);
+    pose.position.data[0] = 55;
+    product.update(pose);
+    product.update(pose);
+    for (const x of attrs) expect(x.updateRanges).toEqual([{ start: 0, count: 3 * g.drawRange.count }]);
+    expect(g.boundingBox!.min.x).toBeGreaterThan(50);
+    const ray = new Raycaster(new Vector3(55.1, 0.17, 3), new Vector3(0, 0, -1));
+    const hits = ray.intersectObject(product.object);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(product.sourceTetOfFace(hits[0]!.faceIndex!)).toBeGreaterThanOrEqual(0);
+    product.dispose();
+  });
   it('renders the w=0 tesseract section as a cube surface (area 24)', () => {
     const sliced = new SlicedComplex3D(makeTesseract(), HyperplaneSlice4.axisAligned(3, 0));
     expect(sliced.geometry.drawRange.count).toBeGreaterThan(0);

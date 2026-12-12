@@ -215,6 +215,26 @@ evaluation, but they do not replace the source-space CPU contract. Use a GPU
 product when it exists for your operation; retain the CPU path for validation,
 picking policy, or scientific evidence.
 
+For CPU hyperplane cuts, `epsilon` is a geometric band in the units of the
+input. The fast test compares a Float64 signed distance with that band. If
+roundoff could change the comparison, the slicer evaluates the dot product,
+offset and band as binary rationals before choosing a side. This is exact
+for the **stored** normal and coordinates. It cannot recover precision lost
+before the call, for example by packing coordinates into a Float32Array.
+Crossing parameters and constructed positions are still Float64. An output
+that rounds to the band edge need not reproduce the internal comparison.
+
+Shared-vertex distances are recomputed on every cut, even after an in-place
+edit. `SlicedComplex3D` keeps capacity for the worst case; after initial upload
+the active prefix controls position, normal and colour updates. Use the draw
+range when inspecting these arrays. Inactive slots can contain older cuts.
+
+For AKN patches, coefficient radius controls the finite source box; physical
+radius only crops its accepted vertices. The showcase indexes one patch per
+phason preset at the slider maximum and filters those exact addresses on
+smaller crops. Changing the source box, phason or boundary policy requires a
+new index. The reported boundary count still concerns the full source box.
+
 ## Before writing an application
 
 Decide these four things explicitly:

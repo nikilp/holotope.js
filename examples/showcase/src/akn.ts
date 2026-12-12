@@ -26,6 +26,7 @@ import {
   type AKNPatch
 } from '@holotope/core';
 import { setupShowcaseUI } from './ui';
+import { indexAKNRadii } from './akn-crop.js';
 
 const container = document.getElementById('app')!;
 const scene = new Scene();
@@ -113,13 +114,20 @@ function windowVertices(): Vector3[] {
   });
 }
 
+// Four named presets, fixed coefficient box and fixed slider range.
+const crops = new Map<string, ReturnType<typeof indexAKNRadii>>();
 function rebuild(): void {
-  const phasonOffset = PHASON_PRESETS[phason];
-  patch = aknPatch({
-    coefficientRadius: 2,
-    physicalRadius: patchRadius,
-    ...(phasonOffset === undefined ? {} : { phasonOffsetSevenths: phasonOffset })
-  });
+  let crop = crops.get(phason);
+  if (!crop) {
+    const phasonOffset = PHASON_PRESETS[phason];
+    crop = indexAKNRadii(aknPatch({
+      coefficientRadius: 2,
+      physicalRadius: Number(radiusInput.max),
+      ...(phasonOffset === undefined ? {} : { phasonOffsetSevenths: phasonOffset })
+    }));
+    crops.set(phason, crop);
+  }
+  patch = crop(patchRadius);
   disposeGroup(physicalGroup);
   disposeGroup(internalGroup);
   const colors = colorsForPatch();

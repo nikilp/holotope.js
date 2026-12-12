@@ -91,6 +91,7 @@ there is improved here.
 | [`createFacetIncidenceN`](/api/core/geometry/functions/createFacetIncidenceN) | [open](https://nikilp.github.io/holotope.js/playground.html#createFacetIncidenceN) |
 | [`createHypercube`](/api/core/polytope/functions/createHypercube) | [open](https://nikilp.github.io/holotope.js/playground.html#createHypercube) |
 | [`createHyperrectangle`](/api/core/polytope/functions/createHyperrectangle) | [open](https://nikilp.github.io/holotope.js/playground.html#createHyperrectangle) |
+| [`createPoincareCover`](/api/core/polytope/functions/createPoincareCover) | [open](https://nikilp.github.io/holotope.js/playground.html#createPoincareCover) |
 | [`createSimplex`](/api/core/polytope/functions/createSimplex) | [open](https://nikilp.github.io/holotope.js/playground.html#createSimplex) |
 | [`createSourceCellLookupN`](/api/core/representation/functions/createSourceCellLookupN) | [open](https://nikilp.github.io/holotope.js/playground.html#createSourceCellLookupN) |
 | [`createSurfaceBoundary`](/api/core/geometry/functions/createSurfaceBoundary) | [open](https://nikilp.github.io/holotope.js/playground.html#createSurfaceBoundary) |

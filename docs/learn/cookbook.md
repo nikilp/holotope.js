@@ -2094,3 +2094,23 @@ Queries descend the original nine-metatile substitution, prune branches outside 
 [What survives the slice?](https://nikilp.github.io/holotope.js/topology-sections.html) takes two successive sections of the boundary of a 5-simplex, represented by its six 4-facets. The second cut contains triangles in a 3D chart. For triangle i, use the second result's parentCells[i] to find its first-cut tetrahedron, then the first result's parentCells[tetrahedron] to find the input 4-simplex. If a facet was removed, map this last ordinal back to the original facet numbering. Pass the first result's lineage into the second section call to obtain weights on the original six vertices.
 
 The small showcase oracle constructs the simplicial closure of the emitted cells and reduces its boundary matrices over the field of two elements. Unreferenced welded points at grazing cuts are excluded. These counts are measurements of this finite complex. The intact source is known to be a sphere because it is a simplex boundary; its Betti numbers alone do not establish that. Deleting one source facet leaves a ball and exposes five codimension-one faces. An individual cut can miss that opening.
+
+## Lift a loop in the Poincaré sphere
+
+In the Poincaré homology 3-sphere, leaving the centre of a dodecahedron through a face, reappearing on its opposite and walking to the centre makes a loop. There are 120 copies of that centre in the universal cover. Follow the copies to tell if a loop can shrink. Face IDs 0–5 are labelled A–F in the showcase; 6–11 are their inverses a–f.
+
+```ts
+import { createPoincareCover } from '@holotope/core';
+
+const cover = createPoincareCover();
+const retraced = cover.lift([0, 1, 7, 6]); // ABba: 0, 24, 52, 24, 0
+const swapped = cover.lift([0, 1, 6, 7]);  // ABab: 0, 24, 52, 42, 36
+const short = cover.shortestWord(36);     // [3] = D
+const step = cover.cross(42, 7);
+const reverse = cover.cross(step.to, step.entry);
+// step.vertices[i] === reverse.vertices[step.permutation[i]]
+```
+
+The two routes have identical signed counts. Only the first lift returns, so only that loop contracts. This test works because the covering space is the simply connected 3-sphere. Graph distance counts crossings. It does not measure geodesic length. The exact doubled quaternions in `cover.centres` use the real coordinate first. Each index names both a 600-cell vertex and the dual 120-cell dodecahedron. Use `step.pentagon` and `step.vertices` with the face lattice from `create120CellCompiled()`.
+
+Open `poincare-walk.html` in the showcase and try ten A crossings. Replay the triangle moves to see why an intermediate detour can help a loop shrink. The route download contains the actual lifted path and moves. This example concerns a particular 3-manifold, not a recognition algorithm for arbitrary manifolds.
