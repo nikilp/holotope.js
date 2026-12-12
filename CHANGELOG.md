@@ -1,22 +1,36 @@
 # Changelog
 
-## Unreleased
+## v0.0.32
 
-- Packed R4 transforms avoid per-point quaternion allocations and a second
-  translation pass on the dense matrix path. Vector normalization also works
-  at scales where a squared norm or its reciprocal would overflow.
-- CPU simplex cuts reuse shared vertex classifications within one cut and
-  resolve ambiguous tolerance comparisons using the exact binary inputs.
-  The Three.js adapter bounds and updates only the active draw prefix.
-- AKN vertex patches prune impossible coefficient prefixes with exact window
-  constraints. The showcase reuses each of its four cuts when the radius changes.
+### Poincaré walk
 
-- `createPoincareCover()` in `@holotope/core` and `@holotope/core/polytope` lifts
-  face crossings in the Poincaré homology sphere to the 120-cell. Inspect each
-  shared pentagon, its five corner correspondences and a shortest crossing word.
-- In the [Poincaré walk](examples/showcase/poincare-walk.html), swap two steps,
-  replay a contraction across 600-cell triangles and follow the endpoint into
-  the E₈ inspector. [Check exported routes and the actual face gluing](scripts/poincare/README.md).
+In the [Poincaré walk](https://nikilp.github.io/holotope.js/poincare-walk.html),
+swap two steps to see why one loop shrinks to a point and the other cannot.
+Replay the contraction, export the route or follow the endpoint into the
+[E₈ inspector](https://nikilp.github.io/holotope.js/e8.html).
+
+`createPoincareCover()` in `@holotope/core` and `@holotope/core/polytope`
+lifts face crossings to the 120-cell. Inspect each shared pentagon, its five
+corner correspondences and a shortest route to each cell.
+[Verify exported routes and the face gluing](https://github.com/nikilp/holotope.js/blob/v0.0.32/scripts/poincare/README.md).
+
+### Geometry and rendering
+
+- CPU simplex cuts reuse classifications within a cut. Ambiguous comparisons
+  with the tolerance band use the exact binary values of the stored inputs.
+- At extreme scales an interior crossing can have a Float64 parameter that
+  rounds to 0 or 1. The slicers preserve the crossing position and compute
+  its two source weights independently in these cases. Use the emitted
+  positions for geometry when a single rounded parameter loses information.
+- Packed 4D rotations reuse quaternion storage. Dense 4D matrix transforms
+  apply translation in the same pass. Vector normalization handles scales
+  where a squared norm or its reciprocal would overflow.
+- `SlicedComplex3D` computes bounds over active vertices and limits WebGL
+  updates to the active range after the initial upload. The E₈ inspector
+  skips unchanged and hidden projections.
+- Exact window constraints prune the AKN lattice search. The
+  [AKN explorer](https://nikilp.github.io/holotope.js/akn.html) reuses the
+  selected phason preset’s accepted points when you change the radius.
 
 ## v0.0.31
 
