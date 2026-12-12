@@ -104,6 +104,12 @@ export type CrossingBlend = number | {
   left: bigint; right: bigint; total: bigint; fromWeight: number; t: number;
 };
 
+// Below sqrt(machine epsilon), subtracting a near-unit parameter from
+// one can lose over half the significand. Interpolating a very long edge
+// with that parameter can also lose whole coordinate units. Switch both
+// orientations to the existing ratio path. This is not a geometric band.
+const smallWeight = 2 ** -26;
+
 export function crossingBlend(
   a: number, b: number, plane: { normal: { data: Float64Array }; offset: number } | undefined,
   positions: Float64Array, from: number, to: number
@@ -112,7 +118,7 @@ export function crossingBlend(
   if (b === 0) return 1;
   const delta = a - b;
   const t = Number.isFinite(delta) ? a / delta : (a * 0.5) / (a * 0.5 - b * 0.5);
-  if (t > Number.EPSILON && t < 1 - Number.EPSILON && -a >= 2 ** -1022 && b >= 2 ** -1022)
+  if (t > smallWeight && t < 1 - smallWeight && -a >= 2 ** -1022 && b >= 2 ** -1022)
     return t;
   // Use both residuals even when reversing the normal. For custom distance
   // functions use only the caller's returned values.

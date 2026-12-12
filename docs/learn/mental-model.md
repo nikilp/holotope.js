@@ -224,6 +224,13 @@ before the call, for example by packing coordinates into a Float32Array.
 Crossing parameters and constructed positions are still Float64. An output
 that rounds to the band edge need not reproduce the internal comparison.
 
+An interior edge crossing can have a stored Float64 parameter of 1. Use
+the emitted point and the two lineage weights; reconstructing either by
+subtracting from 1 can erase the smaller contribution. For a built-in plane
+the CPU slicer uses binary ratios near either endpoint (within 2⁻²⁶ in
+parameter space). This arithmetic guard does not change which vertices snap.
+Ordinary crossings still use floating-point interpolation.
+
 Shared-vertex distances are recomputed on every cut, even after an in-place
 edit. `SlicedComplex3D` keeps capacity for the worst case; after initial upload
 the active prefix controls position, normal and colour updates. Use the draw

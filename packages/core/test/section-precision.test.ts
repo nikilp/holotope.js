@@ -124,3 +124,22 @@ it('honours overridden signed distances and still snaps within the caller’s ba
     expect(cut.ambientPositions).toEqual(out.slice(0, count * 4));
   }
 });
+
+it('preserves the smaller weight even when the parameter is several ulps below one', () => {
+  const h = 2 ** 53;
+  const p = [-h,0,0,-h, 1,0,0,4, 1,1,0,4, 1,0,1,4];
+  const complex = new CellComplex(4, Float64Array.from(p), [
+    { dim: 3, verticesPerCell: 4, kind: 'simplex', indices }
+  ]);
+  // Exact x = -3h/(h+4). Direct a + t*(b-a) would instead produce -4.
+  for (const sign of [1, -1]) {
+    const n = [0, 0, 0, sign];
+    const raw = both(p, n);
+    expect(raw[0]).toBe(-3 * h / (h + 4));
+    const { lineage } = sectionSimplexGroupN({
+      complex, group: complex.groups[0]!, slice: new HyperplaneSliceN({ normal: n })
+    });
+    expect(lineage.weights[0]).toBe(4 / (h + 4));
+    expect(lineage.weights[1]).toBe(h / (h + 4));
+  }
+});
