@@ -50,7 +50,7 @@ const cell120 = create120Cell({ radius: 1.5 });
 const slice = HyperplaneSlice4.axisAligned(3, 0);
 
 // GPU compute path (left): the marching-tetrahedra kernel runs on the
-// GPU each frame; only uniforms cross the bus.
+// GPU when the cut changes. Only uniforms cross the bus.
 const gpu = isWebGPU ? new SlicedComplexGPU(cell120, slice) : null;
 if (gpu) scene.add(gpu.object);
 
@@ -89,7 +89,17 @@ bindRange('sliceOffset', (v) => (slice.offset = v));
 bindRange('xwSpeed', (v) => (xwSpeed = v));
 bindRange('yzSpeed', (v) => (yzSpeed = v));
 const cpuToggle = document.getElementById('showCpu') as HTMLInputElement;
-cpuToggle.addEventListener('change', () => (cpu.object.visible = cpuToggle.checked));
+cpuToggle.disabled = !isWebGPU;
+cpuToggle.checked = true;
+const paused = document.getElementById('paused') as HTMLInputElement;
+let current: TransformN | undefined;
+let lastDrag = drag4d.rotor;
+let lastOffset = NaN;
+let cpuCurrent = false;
+cpuToggle.addEventListener('change', () => {
+  cpu.object.visible = cpuToggle.checked;
+  cpuCurrent = false;
+});
 
 // Scrubbing the normal showcase never reads a GPU buffer. Differential
 // verification and timing have their own explicit entry point.
@@ -113,22 +123,32 @@ let lastTime = 0;
 renderer.setAnimationLoop((timeMs) => {
   const dt = Math.min((timeMs - lastTime) / 1000, 0.1);
   lastTime = timeMs;
-  xwAngle += dt * xwSpeed;
-  yzAngle += dt * yzSpeed;
+  const dx = paused.checked ? 0 : dt * xwSpeed;
+  const dy = paused.checked ? 0 : dt * yzSpeed;
+  xwAngle += dx;
+  yzAngle += dy;
 
   controls.enabled = !drag4d.active && drag4d.modifier !== 'none';
 
-  const transform = new TransformN(
-    4,
-    drag4d.rotor.multiply(
-      Rotor4.fromPlanes([
+  // This page owns one immutable source and a fixed normal. DragRotation4D
+  // replaces its rotor on every drag or reset. Orbit only changes the camera.
+  const moved = !current || dx !== 0 || dy !== 0 || lastDrag !== drag4d.rotor;
+  if (moved || slice.offset !== lastOffset) {
+    if (!current || moved) {
+      current = new TransformN(4, drag4d.rotor.multiply(Rotor4.fromPlanes([
         { i: 0, j: 3, angle: xwAngle },
         { i: 1, j: 2, angle: yzAngle }
-      ])
-    )
-  );
-  gpu?.update(transform, renderer); // uniforms + one compute dispatch
-  if (cpu.object.visible) cpu.update(transform); // full CPU remarch
+      ])));
+      lastDrag = drag4d.rotor;
+    }
+    gpu?.update(current, renderer);
+    lastOffset = slice.offset;
+    cpuCurrent = false;
+  }
+  if (cpu.object.visible && !cpuCurrent) {
+    cpu.update(current);
+    cpuCurrent = true;
+  }
   controls.update();
   renderer.render(scene, camera);
 });

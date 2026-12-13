@@ -53,6 +53,7 @@ export default defineConfig({
         ndContact: local('./nd-contact.html'),
         movingLatch: local('./moving-latch.html'),
         playground: local('./playground.html'),
+        parallelSections: local('./parallel-sections.html'),
         dimensionBridge: local('./dimension-bridge.html'),
         mechanicsWorkbench: local('./mechanics-workbench.html'),
         topologySections: local('./topology-sections.html'),

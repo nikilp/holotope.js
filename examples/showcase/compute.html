@@ -70,7 +70,7 @@
     <div id="app"></div>
     <div id="hud">
       <strong>Holotope.js</strong> — the 120-cell, sliced <strong>in a compute shader</strong>.<br />
-      <span class="detail">4320 tetrahedra marched per frame on the GPU; the section never touches the CPU.<br />
+      <span class="detail">The GPU recomputes 4,320 tetrahedra when the pose or plane changes.<br />
       Left: GPU compute · right: the CPU golden path of the same cut.<br /></span>
       Backend: <span id="backend">initializing…</span><br />
       <span id="stats"></span><br />
@@ -81,6 +81,7 @@
       <label>slice w <input id="sliceOffset" type="range" min="-1.6" max="1.6" step="0.01" value="0" /> <span class="value" id="sliceOffsetValue">0.00</span></label>
       <label>xw speed <input id="xwSpeed" type="range" min="0" max="1" step="0.01" value="0.25" /> <span class="value" id="xwSpeedValue">0.25</span></label>
       <label>yz speed <input id="yzSpeed" type="range" min="0" max="1" step="0.01" value="0.15" /> <span class="value" id="yzSpeedValue">0.15</span></label>
+      <label>Pause rotation <input id="paused" type="checkbox" /></label>
       <label>CPU golden path <input id="showCpu" type="checkbox" checked /></label>
     </div>
     <template id="explainer">
@@ -89,12 +90,13 @@
       <p>Cross-sections are computed by testing every tetrahedron of the shape against the
       cutting hyperplane (marching tetrahedra). Here that entire computation runs
       <strong>on the GPU</strong>: the 120-cell's 4,320 tetrahedra are classified in parallel
-      each frame and the section triangles are written straight into the buffer the renderer
+      when the cut changes and the section triangles are written straight into the buffer the renderer
       draws — the geometry never touches the CPU.</p>
       <h3>Try this</h3>
       <p>The left and right shapes are the GPU and CPU computing <strong>the same cut</strong>;
       use the comparison study to check counts, owners, positions and area with explicit readback. Drag the slice through the whole
-      shape and watch 720 dodecahedra stream past.</p>
+      shape to see sections through the 120 dodecahedra. Pause rotation and orbit to
+      reuse the cut, or <a href="./parallel-sections.html">compare eight parallel sections</a>.</p>
     </template>
     <script type="module" src="/src/compute.ts"></script>
   </body>

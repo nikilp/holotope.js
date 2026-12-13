@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 264">
+<defs>
+  <g id="section" stroke="#94d8dc" stroke-width=".8" stroke-linejoin="round">
+    <path fill="#397698" d="M0-68 56-37 65 20 27 63-36 57-66 7-50-48Z"/>
+    <path fill="#9ae2d4" d="M0-68-50-48-18-17 32-33Z"/>
+    <path fill="#57b5bb" d="M0-68 32-33 56-37Z M-50-48-66 7-18-17Z"/>
+    <path fill="#3388a1" d="M32-33-18-17 9 24 45 12Z"/>
+    <path fill="#1a455d" d="M-36 57 9 24 27 63Z M45 12 27 63 65 20Z"/>
+    <path fill="#215d78" d="M-66 7-36 57-18-17Z M56-37 32-33 45 12 65 20Z"/>
+    <path fill="#286884" d="M9 24 27 63 45 12Z"/>
+  </g>
+</defs>
+<path fill="#102330" d="M0 0H480V264H0Z"/>
+<path stroke="#375362" d="M18 41H462M160 65V244M320 65V244"/>
+<path stroke="#ffbd71" stroke-width="3" d="M66 41H286"/>
+<g fill="#ffbd71"><circle cx="80" cy="41" r="5"/><circle cx="240" cy="41" r="5"/></g>
+<circle fill="#8ee4d9" cx="400" cy="41" r="5"/>
+<g transform="translate(80 149) scale(.74)"><use href="#section"/><path fill="#ffb047" d="M-18-17 9 24-36 57Z"/></g>
+<g transform="translate(240 149)"><use href="#section"/><path fill="#ffb047" d="M-18-17 9 24-36 57Z"/></g>
+<use href="#section" transform="translate(400 149) scale(.84) rotate(27)"/>
+</svg>

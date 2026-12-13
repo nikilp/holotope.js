@@ -6,6 +6,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { checkSectionStudies } from './spectre/check-interactions.mjs';
+import { checkParallelSections } from './bridge/parallel-sections.mjs';
 import { checkBridge } from './bridge/check-interactions.mjs';
 import { checkWalk } from './poincare/check-interactions.mjs';
 
@@ -328,6 +329,7 @@ try {
   await checkRootSelection(page);
   await checkResearchExhibits(page);
   await checkWalk(page, base);
+  await checkParallelSections(page, base);
   assert.deepEqual(errors, []);
   const fallback = await browser.newPage({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' });
   fallback.on('pageerror', error => errors.push(error.message));

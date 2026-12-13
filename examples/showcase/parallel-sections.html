@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Parallel sections · Holotope.js</title>
+    <link rel="stylesheet" href="./src/parallel-sections/style.css" />
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a href="./index.html" aria-label="Holotope.js examples">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 28 28"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path d="m14 2 12 6-12 6L2 8Zm-12 12 12 6 12-6M2 20l12 6 12-6" />
+          </svg>
+          Holotope.js
+        </a>
+        <a href="./topology-sections.html">Section inspector ↗</a>
+      </nav>
+      <header>
+        <div>
+          <h1>Parallel sections</h1>
+          <p>One 4D body, cut at different heights. Pick a face to trace its source across the cuts.</p>
+        </div>
+        <div class="tools">
+          <select id="body" aria-label="4D body">
+            <option value="600">600-cell</option>
+            <option value="120">120-cell</option>
+            <option value="16">16-cell</option>
+          </select>
+          <div class="modes" role="group" aria-label="Number of cuts">
+            <button data-count="1" aria-pressed="false">1</button
+            ><button data-count="4" aria-pressed="false">4</button
+            ><button data-count="8" aria-pressed="true">8</button>
+          </div>
+          <button id="reset">Reset</button>
+        </div>
+      </header>
+      <section class="sheet" aria-label="Linked cross-sections">
+        <div class="ruler">
+          <span>−1</span>
+          <div id="axis" aria-hidden="true">
+            <div id="band"></div>
+            <div id="markers"></div>
+          </div>
+          <span>+1</span>
+        </div>
+        <div id="grid" data-views="8"></div>
+        <div class="legend">
+          <div class="pin">
+            <label for="owner"><i></i> Tetrahedron</label>
+            <input id="owner" type="number" min="0" step="1" value="0" />
+            <span id="hits"></span>
+            <button id="focus">Centre on pin</button>
+          </div>
+          <span id="range"></span>
+        </div>
+      </section>
+      <section class="controls" aria-label="Slice controls">
+        <button id="play" aria-pressed="false">▶ Sweep</button>
+        <label
+          >Centre <output id="centerValue" for="center"></output>
+          <input id="center" type="range" min="-1.05" max="1.05" step="0.001" value="0"
+        /></label>
+        <label
+          >Spacing <output id="stepValue" for="step"></output>
+          <input id="step" type="range" min="0.025" max="0.28" step="0.005" value="0.225"
+        /></label>
+        <label
+          >4D rotation <output id="turnValue" for="turn"></output>
+          <input id="turn" type="range" min="-180" max="180" step="1" value="22"
+        /></label>
+      </section>
+      <footer>
+        <p>Drag any view to orbit all cuts. Dashed amber marks the far side.</p>
+        <span id="work"></span>
+      </footer>
+      <details>
+        <summary>How do the cuts share work?</summary>
+        <p>
+          The ruler tracks the fourth coordinate <em>w</em>. Each dot represents a cut. The amber band
+          spans the lowest and highest vertices of the pinned tetrahedron. Its number is the zero-based
+          index in this body's tetrahedron group. The 120-cell uses a subdivision of its dodecahedra.
+        </p>
+        <p>
+          All cuts share one rotation and one set of height ranges. We skip cells safely outside each
+          plane and let the Float64 slicer handle boundary cases. An exact touch can yield a triangle of
+          zero area, counted here even when it cannot be drawn. Orbiting only redraws the views.
+        </p>
+        <p>
+          Try the <a href="./compute.html">GPU comparison</a> or the
+          <a href="./dimension-bridge.html">Dimension Bridge</a>.
+        </p>
+      </details>
+    </main>
+    <script type="module" src="./src/parallel-sections/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,382 @@
+:root {
+  color-scheme: dark;
+  --paper: #edf6f9;
+  --muted: #a1b6c4;
+  --line: #2a404e;
+  --cyan: #8ce0d6;
+  --gold: #ffbf68;
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  background: #0b141d;
+  color: var(--paper);
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+p {
+  margin: 0;
+}
+main {
+  width: min(94%, 1440px);
+  margin: 0 auto 3rem;
+}
+nav,
+header,
+footer,
+.legend,
+.pin,
+.tools,
+nav a,
+.modes,
+.ruler {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+nav,
+header,
+footer,
+.legend {
+  justify-content: space-between;
+}
+nav {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+a {
+  color: var(--cyan);
+  text-decoration: none;
+}
+nav a:first-child {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--paper);
+}
+nav svg {
+  color: var(--cyan);
+}
+a:hover,
+summary:hover {
+  text-decoration: underline;
+}
+header {
+  margin: clamp(14px, 2.3vh, 30px) 0;
+  flex-wrap: wrap;
+}
+h1 {
+  font-size: clamp(32px, 3vw, 46px);
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+  margin-bottom: 6px;
+  font-weight: 560;
+}
+p,
+footer,
+.ruler {
+  color: var(--muted);
+}
+button,
+input,
+select {
+  font: inherit;
+  cursor: pointer;
+  accent-color: var(--cyan);
+}
+button,
+select,
+#owner,
+.modes {
+  border: 1px solid #3b5666;
+  background: #132532;
+  color: inherit;
+  border-radius: 7px;
+  padding: 8px 14px;
+}
+button:hover,
+select:hover {
+  background: #1d3949;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+.modes {
+  padding: 3px;
+  gap: 2px;
+}
+.modes button {
+  width: 39px;
+  padding: 5px;
+  border: 0;
+  border-radius: 4px;
+}
+.modes [aria-pressed='true'],
+#play {
+  background: var(--cyan);
+  color: #0b2428;
+  font-weight: 650;
+}
+#play:hover {
+  background: #b3fff4;
+}
+.sheet {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background: #0f1e2a;
+}
+.ruler {
+  padding: 10px 20px;
+  font:
+    12px ui-monospace,
+    monospace;
+}
+#axis {
+  flex: auto;
+  height: 24px;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(var(--line), var(--line)) center/100% 1px no-repeat;
+}
+#axis:before {
+  content: '';
+  position: absolute;
+  inset: 9px 0;
+  background: repeating-linear-gradient(90deg, #57727e 0 1px, transparent 1px 2.5%);
+}
+#band {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  background: #f2b55735;
+  border-inline: 1px solid var(--gold);
+}
+#markers b,
+.pin i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 100%;
+  background: var(--cyan);
+}
+#markers b {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 3px #0d1b25;
+}
+#markers b.active,
+.pin i {
+  background: var(--gold);
+}
+#grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--line);
+  gap: 1px;
+  border-block: 1px solid var(--line);
+}
+.tile {
+  height: clamp(196px, 26vh, 324px);
+  position: relative;
+  background: radial-gradient(ellipse at 50% 60%, #1a3745 0, #102532 50%, #0d1d29 86%);
+  overflow: hidden;
+}
+#grid[data-views='4'] .tile {
+  height: clamp(320px, 48vh, 550px);
+}
+#grid[data-views='1'] {
+  grid-template-columns: 1fr;
+}
+#grid[data-views='1'] .tile {
+  height: clamp(350px, 52vh, 660px);
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+canvas:active {
+  cursor: grabbing;
+}
+.tile span,
+.tile small,
+.tile strong {
+  position: absolute;
+  pointer-events: none;
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.tile span {
+  top: 10px;
+  left: 14px;
+  color: #cedee6;
+}
+.tile small {
+  bottom: 10px;
+  right: 14px;
+  color: #93adbd;
+}
+.tile strong {
+  bottom: 10px;
+  left: 14px;
+  color: var(--gold);
+}
+.tile.empty:after {
+  content: 'No section';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  color: #89a4b3;
+  pointer-events: none;
+}
+.legend {
+  padding: 11px 18px;
+  flex-wrap: wrap;
+}
+.pin {
+  flex-wrap: wrap;
+}
+.pin label,
+.pin button,
+#hits {
+  color: var(--gold);
+}
+.pin i {
+  margin-right: 4px;
+}
+#owner {
+  width: 80px;
+  cursor: text;
+  font:
+    15px ui-monospace,
+    monospace;
+}
+#range,
+#work,
+output {
+  font:
+    13px ui-monospace,
+    monospace;
+}
+#range {
+  color: #e5c496;
+}
+.controls {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 4vw;
+  padding: 20px 0;
+}
+#play {
+  min-width: 114px;
+}
+.controls label {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px;
+  align-items: center;
+}
+output {
+  text-align: right;
+  color: var(--cyan);
+}
+input[type='range'] {
+  width: 100%;
+  margin: 3px 0;
+  grid-column: 1/-1;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+details {
+  margin: 14px 0;
+  max-width: 75ch;
+}
+summary {
+  color: var(--cyan);
+  cursor: pointer;
+}
+details p {
+  margin: 10px 0;
+}
+@media (max-width: 850px) {
+  #grid:not([data-views='1']) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tile,
+  #grid[data-views='4'] .tile {
+    height: clamp(158px, 45vw, 260px);
+  }
+  .controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 22px;
+  }
+  .tools,
+  .pin {
+    gap: 8px;
+  }
+  .legend,
+  .ruler {
+    padding: 10px;
+  }
+}
+@media (max-width: 550px) {
+  :root {
+    font-size: 13px;
+  }
+  .modes button {
+    width: 32px;
+  }
+  button,
+  select,
+  #owner {
+    padding: 7px 10px;
+  }
+  .tile span,
+  .tile small,
+  .tile strong {
+    font-size: 10px;
+  }
+  .tile span {
+    top: 6px;
+    left: 8px;
+  }
+  .tile small {
+    right: 8px;
+    bottom: 6px;
+  }
+  .tile strong {
+    left: 8px;
+    bottom: 6px;
+  }
+  #range,
+  #work,
+  output {
+    font-size: 11px;
+  }
+  nav {
+    padding: 10px 0;
+  }
+  #grid[data-views='8'] .tile {
+    height: clamp(142px, 40vw, 205px);
+  }
+  #owner {
+    width: 65px;
+  }
+}
