@@ -1,10 +1,33 @@
 # Changelog
 
-## Unreleased
+## v0.0.33
 
-- Dimension Bridge reuses world coordinates across views, skips unchanged updates and refreshes the cut before picking. The cookbook shows how to pick a current section and recover its source.
-- Slicing preserves small crossing weights near endpoints, reducing coordinate error when an interior crossing rounds to an endpoint.
-- The WebGPU study compares CPU and GPU slicing, edges and surfaces. [Run the comparison](scripts/slicer-study/README.md) to verify geometry and export per-frame timings on your hardware. Renderer defaults are unchanged.
+### Parallel sections
+
+[Slice one 4D body at up to eight heights](https://nikilp.github.io/holotope.js/parallel-sections.html).
+Pick a face of the 16-cell, 600-cell or subdivided 120-cell to pin its
+source tetrahedron. Sweep the planes, change their spacing or rotate the
+body in 4D to follow that tetrahedron across the cuts.
+
+The views share a single transform and a height range for each tetrahedron.
+They skip cells safely beyond a plane and use the existing Float64 slicer
+at the boundary. Orbiting the camera reuses the current sections.
+
+### Geometry and rendering
+
+- [Dimension Bridge](https://nikilp.github.io/holotope.js/dimension-bridge.html)
+  shares world coordinates across views and refreshes the current cut before
+  picking. The [cookbook](https://nikilp.github.io/holotope.js/docs/learn/cookbook.html#pick-a-moving-section-before-the-next-frame)
+  shows how to recover a source point from a section.
+- CPU slicing preserves small interior weights near edge endpoints, reducing
+  coordinate error when a crossing parameter rounds to an endpoint.
+- [Compare CPU and GPU geometry](https://nikilp.github.io/holotope.js/slicer-study.html)
+  with matched cuts, projected edges and surfaces. Check geometry and
+  download frame timings. Fixed slots remain the default GPU path and
+  indirect drawing remains experimental.
+- In the [compute example](https://nikilp.github.io/holotope.js/compute.html),
+  pause rotation to orbit without recomputing either section. Turning the CPU
+  reference back on refreshes it even when paused.
 
 ## v0.0.32
 
