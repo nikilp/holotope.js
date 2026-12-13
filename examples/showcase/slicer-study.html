@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Slice draw comparison · Holotope</title>
+    <title>CPU and GPU geometry comparison · Holotope</title>
     <style>
       :root {
         color-scheme: dark;
@@ -41,15 +41,27 @@
         font: inherit;
         padding: 0.35em 0.65em;
       }
-      pre {
+      #report {
         overflow: auto;
       }
+      table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+      th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid #354056; white-space: nowrap; }
+      thead, #adapter, .pass { color: #9ddfd7; }
+      #caution { color: #ffce8b; }
+      button, select { border-radius: .4rem; border: 1px solid #607693; background: #202e44; }
+      button { cursor: pointer; }
+      #measure:enabled { background: #9ddfd7; color: #102329; border-color: #9ddfd7; }
+      input { accent-color: #9ddfd7; vertical-align: middle; }
+      #status { min-height: 1.6em; color: #bfcce0; }
+      h1, h2 { margin: .4em 0; }
+      canvas { display: block; }
+      canvas[hidden] { display: none; }
     </style>
   </head>
   <body>
     <main>
       <small>HOLOTOPE / WEBGPU EXPERIMENT</small>
-      <h1>Draw only the cut</h1>
+      <h1>Compare CPU and GPU geometry</h1>
       <p>
         Scrub a 4D 120-cell through a plane. Fixed slots draw six vertices for every tetrahedron. The
         indirect mode draws only the emitted vertices. The visible section should agree.
@@ -75,16 +87,34 @@
       </section>
       <section>
         <button id="check">Verify geometry</button><button id="measure">Run full comparison</button
-        ><a id="download" download="slice-study.json" hidden>Download measurements</a>
+        ><label><input type="checkbox" id="reverse" /> Reverse order</label>
+        <a id="download" download="slice-study.json" hidden>Download measurements</a>
       </section>
       <p id="status" role="status">Initializing…</p>
+      <h2>When does GPU geometry save time?</h2>
+      <p id="adapter"></p>
       <p>
-        Benchmarks use the same 480 × 320 offscreen target in both modes. Keep the tab in the foreground.
+        Compare CPU slicing with fixed and indirect GPU draws, then CPU projection with vertex
+        shaders for edges and surfaces. Each path renders to the same 480 × 320 WebGPU target.
+        Save the results. Then reopen the page, select Reverse order and repeat.
+        Keep the tab in the foreground for both runs.
         For headless/software adapters with no working canvas presentation, use the
-        <a href="?offscreen=1">offscreen comparison</a>. The benchmark and verification readbacks are
-        separate from interactive rendering.
+        <a href="?offscreen=1">offscreen comparison</a>.
       </p>
-      <pre id="result"></pre>
+      <p id="caution">Use CPU geometry for picking, topology and export. Float32 can change which
+        triangles appear near a boundary.</p>
+      <p id="result"></p>
+      <div id="report" hidden>
+        <p>Median / p95 in milliseconds, including rendering and queue completion.
+          A win requires a 15% lower median in a paired block. A pass requires that gain
+          overall and in at least five of six blocks, with p95 at most 5% slower.
+          This measures one device and never changes the renderer.</p>
+        <table>
+          <thead><tr><th>Fixture</th><th>Work</th><th>GPU path</th><th>CPU ms</th>
+            <th>GPU ms</th><th>Wins</th><th>Timing</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
     </main>
     <script type="module" src="./src/slicer-study/main.mjs"></script>
   </body>

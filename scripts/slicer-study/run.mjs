@@ -1,5 +1,6 @@
 // Run from any directory after building the showcase.
 import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
@@ -109,7 +110,9 @@ try {
         const download = ui.getByRole('link', { name: 'Download measurements' });
         await download.waitFor({ state: 'visible', timeout: 90_000 });
         result.verifiedCuts = await ui.evaluate(() => window.lastSliceStudy.verification.cases.length);
-        if (result.verifiedCuts === 0 || errors.length) throw Error('UI verification failed');
+        result.projectionImages = await ui.evaluate(() => window.lastSliceStudy.verification.projections.length);
+        if (result.verifiedCuts === 0 || result.projectionImages !== 16 || errors.length)
+          throw Error('UI verification failed');
       }
       out.push(result);
       await ui.close();
@@ -121,17 +124,30 @@ try {
     await page.waitForFunction(() => window.sliceStudy !== undefined);
     const opts = JSON.parse(process.env.STUDY_OPTIONS || '{}');
     if (process.argv.includes('--verify')) opts.verifyOnly = true;
+    if (process.argv.includes('--reverse')) opts.reverse = true;
     const result = await page.evaluate((opts) => window.sliceStudy.run(opts), opts);
-    result.runner = { browser: browser.version(), softwareRequested: sw, options: opts };
+    let revision = null;
+    try {
+      const cwd = fileURLToPath(new URL('../../', import.meta.url));
+      const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      revision = { head: git('rev-parse', 'HEAD'), dirty: !!git('status', '--porcelain') };
+    } catch { /* A standalone build has no checkout metadata. */ }
+    result.runner = { browser: browser.version(), softwareRequested: sw, options: opts, revision };
     await writeFile(process.env.RESULT || 'slice-results.json', JSON.stringify(result, null, 2) + '\n');
     console.log(
       'Verified',
       result.verification.cases.length,
       'cuts;',
-      result.measurement?.runs.length ?? 0,
+      (result.measurement?.runs.length ?? 0) + (result.measurement?.projectionRuns.length ?? 0),
       'timing blocks;',
       result.verification.facts.adapter,
     );
+    if (result.measurement) console.table(result.measurement.summary.map(r => ({
+      fixture: r.name, work: r.regime, mode: r.mode,
+      'CPU ms': r.cpu.median.toFixed(3), 'GPU ms': r.gpu.median.toFixed(3),
+      'CPU p95': r.cpu.p95.toFixed(3), 'GPU p95': r.gpu.p95.toFixed(3),
+      wins: r.wins + '/' + r.blocks, timing: r.misses.join(', ') || 'pass on this device',
+    })));
   }
 } finally {
   await browser?.close();

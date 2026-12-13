@@ -1,5 +1,8 @@
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, RenderTarget, Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
+import { SlicedComplex3D } from '@holotope/three';
+import { checkProjections, model, pair, pose } from './projections.mjs';
+import { order, stats, summarize } from './readiness.ts';
 import { SlicedComplexGPU } from '@holotope/three/webgpu';
 import { Rotor4, TransformN, VecN } from '@holotope/core';
 import { IndirectSlicer } from './indirect.ts';
@@ -9,14 +12,6 @@ const requireIt = (ok, msg) => {
   if (!ok) throw Error(msg);
 };
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const stats = (a) => {
-  const s = [...a].sort((x, y) => x - y),
-    n = s.length;
-  return {
-    median: (s[Math.floor((n - 1) / 2)] + s[Math.floor(n / 2)]) / 2,
-    p95: s[Math.ceil(0.95 * n) - 1],
-  };
-};
 function cameraFor(w, h) {
   const c = new PerspectiveCamera(45, w / h, 0.1, 30);
   c.position.set(0.25, 0.4, 5);
@@ -128,7 +123,7 @@ export async function environment(canvas) {
   const camera = cameraFor(w, h);
   const info = adapter.info || {};
   const facts = {
-    baselineRevision: 'fc6ad738eccdd068b4d995e024235e7984cec4c4',
+    study: 'cpu-webgpu-v1',
     three: '0.187.0',
     seed,
     viewport: [w, h],
@@ -166,13 +161,14 @@ export async function environment(canvas) {
 
 // Instrument in the harness only. Never derive drawRange from the counter.
 function watch(g) {
-  const counts = { maps: 0, reads: 0, indirect: 0, direct: 0, dispatches: 0 },
+  const counts = { maps: 0, reads: 0, indirect: 0, direct: 0, indexed: 0, dispatches: 0 },
     restore = [];
   for (const [obj, k, c] of [
     [GPUBuffer.prototype, 'mapAsync', 'maps'],
     [g, 'getArrayBufferAsync', 'reads'],
     [GPURenderPassEncoder.prototype, 'drawIndirect', 'indirect'],
     [GPURenderPassEncoder.prototype, 'draw', 'direct'],
+    [GPURenderPassEncoder.prototype, 'drawIndexed', 'indexed'],
     [GPUComputePassEncoder.prototype, 'dispatchWorkgroups', 'dispatches'],
   ]) {
     const own = Object.hasOwn(obj, k),
@@ -430,11 +426,13 @@ export async function verify(env) {
         'coverage mismatch',
       );
     imageChecks.forEach((x) => delete x.mask);
+    const projections = await checkProjections(env, scene);
     return {
       facts: env.facts,
       cases,
       disposals,
       imageChecks,
+      projections,
       ordinaryReadbacks: 0,
       instrumentation: { ...obs.counts },
     };
@@ -445,123 +443,151 @@ export async function verify(env) {
 
 export async function bench(env, opts = {}, notify = () => {}) {
   const { g, camera, device, target } = env;
-  const frames = opts.frames ?? 32,
-    blocks = opts.blocks ?? 4,
-    warm = opts.warm ?? 8,
-    profile = opts.profile ?? 8;
+  const { frames = 32, blocks = 6, warm = 8, profile = 8, reverse = false } = opts;
+  requireIt([frames, blocks, warm, profile].every(Number.isSafeInteger) &&
+    frames > 0 && blocks > 0 && warm >= 0 && profile >= 0, 'Invalid study options');
   const names = opts.names ?? ['120-cell', '8192', '32768'];
-  const scene = stage(),
-    runs = [];
+  const scene = stage(), runs = [], projectionRuns = [], sweepChecks = [];
   g.setRenderTarget(target);
   g.backend.trackTimestamp = false;
+
+  async function measure(products, info, update, output) {
+    const { name, regime } = info;
+    for (let block = 0; block < blocks; block++) {
+      const sequence = order(Object.keys(products), block);
+      if (reverse) sequence.reverse();
+      for (const mode of sequence) {
+        notify([name, regime, mode, (block + 1) + '/' + blocks].join(' · '));
+        const p = products[mode];
+        scene.add(p.object);
+        const frame = async (i) => {
+          update(p, mode, i % frames);
+          g.render(scene, camera);
+          await device.queue.onSubmittedWorkDone();
+        };
+        for (let i = 0; i < warm; i++) await frame(i);
+        const wall = [], guard = watch(g);
+        try {
+          for (let i = 0; i < frames; i++) {
+            const start = performance.now();
+            await frame(i);
+            wall.push(performance.now() - start);
+          }
+        } finally {
+          guard.stop();
+        }
+        const { maps, reads, dispatches, direct, indexed, indirect } = guard.counts;
+        const computePerFrame = mode === 'indirect' ? 3 : mode === 'fixed' ? 1 : 0;
+        // Three can omit a zero-count CPU draw. The GPU still dispatches all
+        // tetrahedra and issues one draw, even when the section is empty.
+        const emptyCPU = mode === 'cpu' && regime === 'empty';
+        requireIt(!maps && !reads && dispatches === computePerFrame * frames &&
+          (mode === 'indirect' ? indirect === frames :
+           regime === 'edges' ? indexed === frames :
+           emptyCPU ? (direct === 0 || direct === frames) : direct === frames),
+          'Unexpected commands ' + mode + '/' + regime + ' ' + JSON.stringify(guard.counts));
+        const compute = [], render = [];
+        if (env.facts.timestampQuery && profile) {
+          g.backend.trackTimestamp = true;
+          try {
+            for (let i = 0; i < profile; i++) {
+              await frame(Math.floor((i * frames) / profile));
+              if (computePerFrame) compute.push(await g.resolveTimestampsAsync('compute'));
+              render.push(await g.resolveTimestampsAsync('render'));
+            }
+          } finally {
+            g.backend.trackTimestamp = false;
+          }
+          requireIt([...compute, ...render].every((x) => Number.isFinite(x) && x >= 0),
+            'Timestamp not available');
+        }
+        output.push({
+          ...info, mode, block, sequence, wall, wallStats: stats(wall), compute, render,
+          submitted: mode === 'fixed' ? info.tets * 6 : 'emitted', guard: guard.counts,
+        });
+        scene.remove(p.object);
+      }
+    }
+  }
+
+  function dispose(products) {
+    for (const p of Object.values(products)) {
+      scene.remove(p.object);
+      p.dispose();
+    }
+  }
+
   for (const name of names) {
-    const c = fixture(name),
-      t = combinedTets(c),
-      s = axis(0),
-      objects = { fixed: product('fixed', c, s), indirect: product('indirect', c, s) };
+    const c = fixture(name), t = combinedTets(c), s = axis(0);
+    const products = {
+      cpu: new SlicedComplex3D(c, s),
+      fixed: product('fixed', c, s),
+      indirect: product('indirect', c, s),
+    };
     try {
       for (const regime of ['empty', 'sparse', 'dense']) {
-        const offsets = sweep(name, regime, frames);
-        // Untimed attribution: same source oracle, later checked against actual GPU args.
-        const emitted = offsets.map((offset) => {
+        const offsets = sweep(name, regime, frames), emitted = [];
+        for (const [i, offset] of offsets.entries()) {
           s.offset = offset;
-          return oracle(c, t, s, 1e-6).length / 4;
-        });
-        for (let j = 0; j < frames; j++) {
-          s.offset = offsets[j];
-          objects.indirect.update(undefined, g);
-          const args = new Uint32Array(
-            await g.getArrayBufferAsync(objects.indirect.verificationBuffers.args),
-          );
-          requireIt(
-            args[0] === emitted[j] && args[1] === 1 && args[2] === 0 && args[3] === 0,
-            'sweep draw count ' + name + ' ' + regime + ' ' + j,
-          );
-        }
-        for (let b = 0; b < blocks; b++)
-          for (const mode of b % 2 ? ['indirect', 'fixed'] : ['fixed', 'indirect']) {
-            notify(name + ' · ' + regime + ' · ' + mode + ' · ' + (b + 1) + '/' + blocks);
-            const p = objects[mode];
-            scene.add(p.object);
-            const frame = async (i) => {
-              s.offset = offsets[i % frames];
-              p.update(undefined, g);
-              g.render(scene, camera);
-              await device.queue.onSubmittedWorkDone();
-            };
-            for (let i = 0; i < warm; i++) await frame(i);
-            const wall = [];
-            const guard = watch(g);
-            try {
-              for (let i = 0; i < frames; i++) {
-                const start = performance.now();
-                await frame(i);
-                wall.push(performance.now() - start);
-              }
-            } finally {
-              guard.stop();
-            }
-            requireIt(
-              !guard.counts.maps &&
-                !guard.counts.reads &&
-                guard.counts[mode === 'fixed' ? 'direct' : 'indirect'] === frames,
-              'timed path incorrect',
-            );
-            const compute = [],
-              render = [];
-            if (env.facts.timestampQuery && profile) {
-              g.backend.trackTimestamp = true;
-              try {
-                for (let i = 0; i < profile; i++) {
-                  await frame(Math.floor((i * frames) / profile));
-                  compute.push(await g.resolveTimestampsAsync('compute'));
-                  render.push(await g.resolveTimestampsAsync('render'));
-                }
-              } finally {
-                g.backend.trackTimestamp = false;
-              }
-              requireIt(
-                [...compute, ...render].every((x) => Number.isFinite(x) && x >= 0),
-                'timestamp not available',
-              );
-            }
-            runs.push({
-              name,
-              regime,
-              mode,
-              block: b,
-              tets: p.tetCount,
-              offsets,
-              emitted,
-              submitted: mode === 'fixed' ? p.tetCount * 6 : 'emitted',
-              wall,
-              wallStats: stats(wall),
-              compute,
-              render,
-              guard: guard.counts,
-            });
-            scene.remove(p.object);
+          const reference = oracle(c, t, s, 1e-6);
+          products.cpu.update();
+          products.indirect.update(undefined, g);
+          const buffers = products.indirect.verificationBuffers;
+          const args = new Uint32Array(await g.getArrayBufferAsync(buffers.args));
+          // The two products have different default snap tolerances. Do not
+          // count faster frames that actually draw a different workload.
+          requireIt(args[0] === reference.length / 4 && args[0] === products.cpu.triangleCount * 3 &&
+            args[1] === 1 && args[2] === 0 && args[3] === 0,
+            'Sweep draw count ' + name + ' ' + regime + ' ' + i);
+          emitted.push(args[0]);
+          if (i === 0 || i === Math.floor(frames / 2)) {
+            products.fixed.update(undefined, g);
+            const f = triangles(await products.fixed.readSection(g), true, t.length / 4);
+            const k = args[0] ? triangles(new Float32Array(
+              await g.getArrayBufferAsync(buffers.vertices, null, 0, args[0] * 16)), false, t.length / 4) : new Map();
+            const cpu = triangles(oracle(c, t, s, 1e-9));
+            const fixed = compare(cpu, f), indirect = compare(cpu, k);
+            requireIt(pass(fixed) && pass(indirect), 'Sweep geometry ' + name + '/' + regime + ' ' +
+              JSON.stringify({fixed, indirect}));
+            sweepChecks.push({ name, regime, offset, fixed, indirect });
           }
+        }
+        await measure(products, { name, regime, tets: t.length / 4, offsets, emitted }, (p, mode, i) => {
+          s.offset = offsets[i];
+          if (mode === 'cpu') p.update();
+          else p.update(undefined, g);
+        }, runs);
       }
     } finally {
-      for (const p of Object.values(objects)) {
-        scene.remove(p.object);
-        p.dispose();
+      dispose(products);
+    }
+  }
+
+  // CPU and vertex-shader projections see the same precomputed transforms.
+  const angles = Array.from({ length: frames }, (_, i) => 0.5 * Math.sin(2 * Math.PI * i / frames));
+  const poses = angles.map(pose);
+  for (const size of [16, 32768]) {
+    const source = model(size);
+    for (const regime of ['edges', 'surface']) {
+      const products = pair(source, regime);
+      try {
+        const info = { name: size + ' vertices', regime, offsets: angles };
+        await measure(products, info, (p, mode, i) => p.update(poses[i]), projectionRuns);
+      } finally {
+        dispose(products);
       }
     }
   }
   return {
     facts: env.facts,
     method: {
-      frames,
-      blocks,
-      warm,
-      profile,
-      unit: 'ms',
+      frames, blocks, warm, profile, reverse, unit: 'ms',
       wall: 'unpaced queue-complete frame, offscreen target, 1 frame in flight',
       gpu: 'separate instrumented frames',
+      projectionOffsets: 'radians, perspective distance 5.4, clamp 1e-4',
     },
-    runs,
+    sweepChecks, runs, projectionRuns,
+    summary: summarize([...runs, ...projectionRuns], env.facts.adapter, warm),
   };
 }
 export { cameraFor, stage, product };

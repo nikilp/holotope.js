@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Dimension Bridge reuses world coordinates across views, skips unchanged updates and refreshes the cut before picking. The cookbook shows how to pick a current section and recover its source.
+- Slicing preserves small crossing weights near endpoints, reducing coordinate error when an interior crossing rounds to an endpoint.
+- The WebGPU study compares CPU and GPU slicing, edges and surfaces. [Run the comparison](scripts/slicer-study/README.md) to verify geometry and export per-frame timings on your hardware. Renderer defaults are unchanged.
+
 ## v0.0.32
 
 ### Poincaré walk

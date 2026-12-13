@@ -1,5 +1,6 @@
 import { environment, verify, bench, product, cameraFor, stage } from './harness.mjs';
 import { axis, fixture } from './fixtures.mjs';
+import { hardwareReported } from './readiness.ts';
 import { WebGLRenderer } from 'three';
 import { SlicedComplex3D } from '@holotope/three';
 const $ = (id) => document.getElementById(id),
@@ -80,11 +81,17 @@ window.sliceStudy = {
   },
 };
 if (!audit) {
+  const adapter = env?.facts.adapter;
+  $('adapter').textContent = adapter
+    ? [adapter.vendor, adapter.architecture, adapter.description,
+      hardwareReported(adapter) ? '' : 'Software or unknown adapter'].filter(Boolean).join(' · ')
+    : 'WebGPU unavailable. CPU preview only.';
   $('mode').value = mode;
   if (cpuOnly) {
     $('mode').disabled = true;
     $('check').disabled = true;
     $('measure').disabled = true;
+    $('reverse').disabled = true;
   } else status.textContent = '120-cell · 4,320 tetrahedra · no statistics readback while scrubbing';
   let validated = false,
     validating = false;
@@ -128,19 +135,26 @@ if (!audit) {
   $('offset').oninput = show;
   await show();
   const run = async (verifyOnly) => {
+    $('report').hidden = $('download').hidden = true;
+    $('result').textContent = '';
+    window.lastSliceStudy = null;
     const controls = [...document.querySelectorAll('input,select,button')];
     controls.forEach((el) => (el.disabled = true));
     status.textContent = 'Checking GPU output…';
     try {
-      const result = await window.sliceStudy.run({ verifyOnly });
+      const reverse = $('reverse').checked;
+      const result = await window.sliceStudy.run({ verifyOnly, reverse });
       window.lastSliceStudy = result;
-      $('result').textContent = verifyOnly
-        ? `Checked ${result.verification.cases.length} cuts, including oblique slices, Float32 boundary cases and empty frames. Download JSON for the comparisons.`
-        : brief(result.measurement.runs);
+      const { cases, projections } = result.verification;
+      const boundary = cases.find(c => c.name === 'Float32 boundary');
+      $('result').textContent = `Verified ${cases.length} cuts and ${projections.length} projection images. ` +
+        `At the deliberate rounding boundary, CPU emitted ${boundary.fixedVsCPU.trianglesA} triangles and GPU emitted ${boundary.fixedVsCPU.trianglesB} at the same tolerance.`;
+      if (result.measurement) renderSummary(result.measurement.summary);
       if (window.studyURL) URL.revokeObjectURL(window.studyURL);
       const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
       window.studyURL = URL.createObjectURL(blob);
       $('download').href = window.studyURL;
+      $('download').download = verifyOnly ? 'geometry.json' : reverse ? 'gpu-reverse.json' : 'gpu-normal.json';
       $('download').hidden = false;
       status.textContent = 'Finished.';
     } catch (e) {
@@ -153,23 +167,18 @@ if (!audit) {
   $('check').onclick = () => run(true);
   $('measure').onclick = () => run(false);
 }
-function brief(runs) {
-  return [
-    'Fixture · cut · mode  |  pooled median / p95 ms',
-    ...Array.from(new Set(runs.map((r) => [r.name, r.regime, r.mode].join(' · ')))).map((k) => {
-      const a = runs
-        .filter((r) => [r.name, r.regime, r.mode].join(' · ') === k)
-        .flatMap((r) => r.wall)
-        .sort((a, b) => a - b);
-      return (
-        k +
-        '  |  ' +
-        ((a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2).toFixed(2) +
-        ' / ' +
-        a[Math.ceil(0.95 * a.length) - 1].toFixed(2)
-      );
-    }),
-  ].join('\n');
+function renderSummary(rows) {
+  const format = s => s.median.toFixed(3) + ' / ' + s.p95.toFixed(3);
+  $('rows').replaceChildren();
+  for (const r of rows) {
+    const row = $('rows').insertRow();
+    const fixture = /^\d+$/.test(r.name) ? r.name + ' tets' : r.name;
+    for (const value of [fixture, r.regime, r.mode, format(r.cpu), format(r.gpu),
+      r.wins + '/' + r.blocks, r.misses.length ? 'Hold · ' + r.misses.join(', ') : 'Pass here'])
+      row.insertCell().textContent = value;
+    if (!r.misses.length) row.lastChild.className = 'pass';
+  }
+  $('report').hidden = false;
 }
 window.addEventListener('pagehide', (event) => {
   if (event.persisted) return;
