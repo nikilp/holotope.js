@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { checkSectionStudies } from './spectre/check-interactions.mjs';
 import { checkParallelSections } from './bridge/parallel-sections.mjs';
+import { checkConvexDuality } from './bridge/convex-duality.mjs';
 import { checkE8States } from './bridge/e8-states.mjs';
 import { checkBridge } from './bridge/check-interactions.mjs';
 import { checkWalk } from './poincare/check-interactions.mjs';
@@ -335,6 +336,7 @@ try {
   await checkRootSelection(page);
   await checkE8States(page, base);
   await page.setViewportSize({ width: 1280, height: 880 });
+  await checkConvexDuality(page, base);
   await checkResearchExhibits(page);
   await checkWalk(page, base);
   await checkParallelSections(page, base);

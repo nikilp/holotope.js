@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450">
+<title>One facet, one polar vertex</title>
+<style>
+path {fill:none;stroke:currentColor;stroke-width:2.6;stroke-opacity:.78}
+polygon {fill:#f1dfae;opacity:.085}
+circle {fill:currentColor;stroke:#080d16;stroke-width:1.5}
+.active,.selected circle {stroke:#f1dfae;stroke-width:4;stroke-opacity:1}
+.selected circle {fill:#fff}
+</style>
+<rect width="800" height="450" fill="#080d16"/>
+<g transform="translate(-8 62)" color="#62dfcd">
+<polygon points="101.2,149.8 269.4,246.0 251.0,103.5 124.8,30.7"></polygon>
+<polygon points="101.2,149.8 269.4,246.0 361.5,195.7 233.6,122.1"></polygon>
+<polygon points="101.2,149.8 124.8,30.7 225.8,31.1 233.6,122.1"></polygon>
+<polygon points="269.4,246.0 251.0,103.5 327.9,90.2 361.5,195.7"></polygon>
+<polygon points="124.8,30.7 251.0,103.5 327.9,90.2 225.8,31.1"></polygon>
+<polygon points="233.6,122.1 361.5,195.7 327.9,90.2 225.8,31.1"></polygon><path d="M101.2,149.8L80.0,243.0M269.4,246.0L192.6,307M124.8,30.7L101.1,139.4M80.0,243.0L192.6,307M233.6,122.1L179.5,207.0M251.0,103.5L193.1,192.1M80.0,243.0L101.1,139.4M80.0,243.0L179.5,207.0M361.5,195.7L272.5,260.1M192.6,307L193.1,192.1M192.6,307L272.5,260.1M225.8,31.1L182.0,124.0M101.1,139.4L193.1,192.1M101.1,139.4L182.0,124.0M327.9,90.2L260.5,169.1M179.5,207.0L272.5,260.1M179.5,207.0L182.0,124.0M193.1,192.1L260.5,169.1M272.5,260.1L260.5,169.1M182.0,124.0L260.5,169.1"></path>
+<path class="active" d="M101.2,149.8L269.4,246.0M101.2,149.8L124.8,30.7M101.2,149.8L233.6,122.1M269.4,246.0L251.0,103.5M269.4,246.0L361.5,195.7M124.8,30.7L251.0,103.5M124.8,30.7L225.8,31.1M233.6,122.1L361.5,195.7M233.6,122.1L225.8,31.1M251.0,103.5L327.9,90.2M361.5,195.7L327.9,90.2M225.8,31.1L327.9,90.2"></path>
+<circle class="corner" cx="101.2" cy="149.8" r="2.6"></circle><circle class="corner" cx="269.4" cy="246.0" r="2.6"></circle><circle class="corner" cx="124.8" cy="30.7" r="2.6"></circle><circle class="corner" cx="233.6" cy="122.1" r="2.6"></circle><circle class="corner" cx="251.0" cy="103.5" r="2.6"></circle><circle class="corner" cx="80.0" cy="243.0" r="2.6"></circle><circle class="corner" cx="361.5" cy="195.7" r="2.6"></circle><circle class="corner" cx="192.6" cy="307" r="2.6"></circle><circle class="corner" cx="225.8" cy="31.1" r="2.6"></circle><circle class="corner" cx="101.1" cy="139.4" r="2.6"></circle><circle class="corner" cx="327.9" cy="90.2" r="2.6"></circle><circle class="corner" cx="179.5" cy="207.0" r="2.6"></circle><circle class="corner" cx="193.1" cy="192.1" r="2.6"></circle><circle class="corner" cx="272.5" cy="260.1" r="2.6"></circle><circle class="corner" cx="182.0" cy="124.0" r="2.6"></circle><circle class="corner" cx="260.5" cy="169.1" r="2.6"></circle><g transform="translate(160.7 177.2)"><circle r="5"></circle></g>
+<g transform="translate(211.7 220.9)"><circle r="5"></circle></g>
+<g transform="translate(156.3 132.2)"><circle r="5"></circle></g>
+<g transform="translate(263.4 193.6)"><circle r="5"></circle></g>
+<g transform="translate(208.6 116.1)"><circle r="5"></circle></g>
+<g transform="translate(250.3 151.3)"><circle r="5"></circle></g>
+<g transform="translate(186.4 199.5)"><circle r="5"></circle></g>
+<g class="selected" transform="translate(242.4 112.7)"><circle r="5"></circle></g>
+</g>
+<g transform="translate(375 62)" color="#96b8ff">
+<path d="M89.0,197.9L214.2,307M89.0,197.9L92.2,95.4M214.2,307L92.2,95.4M89.0,197.9L326.7,229.9M214.2,307L326.7,229.9M89.0,197.9L207.2,69.4M92.2,95.4L207.2,69.4M214.2,307L291.1,139.5M89.0,197.9L164.6,233.3M92.2,95.4L291.1,139.5M326.7,229.9L207.2,69.4M214.2,307L164.6,233.3M92.2,95.4L164.6,233.3M326.7,229.9L291.1,139.5M326.7,229.9L164.6,233.3M207.2,69.4L291.1,139.5M207.2,69.4L164.6,233.3M291.1,139.5L164.6,233.3"></path>
+<path class="active" d="M297.4,27.5L89.0,197.9M297.4,27.5L214.2,307M297.4,27.5L92.2,95.4M297.4,27.5L326.7,229.9M297.4,27.5L207.2,69.4M297.4,27.5L291.1,139.5"></path>
+<g transform="translate(89.0 197.9)"><circle r="5"></circle></g>
+<g transform="translate(214.2 307)"><circle r="5"></circle></g>
+<g transform="translate(92.2 95.4)"><circle r="5"></circle></g>
+<g transform="translate(326.7 229.9)"><circle r="5"></circle></g>
+<g transform="translate(207.2 69.4)"><circle r="5"></circle></g>
+<g transform="translate(291.1 139.5)"><circle r="5"></circle></g>
+<g transform="translate(164.6 233.3)"><circle r="5"></circle></g>
+<g class="selected" transform="translate(297.4 27.5)"><circle r="5"></circle></g>
+</g>
+</svg>

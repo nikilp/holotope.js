@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" class="hz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Duality and volume · Holotope.js</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/site/site.css" />
+    <link rel="stylesheet" href="./src/convex-duality/style.css" />
+  </head>
+  <body>
+    <header class="hz-bar">
+      <a href="./index.html" class="hz-mark">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect
+            x="4"
+            y="4"
+            width="16"
+            height="16"
+            rx="2"
+            fill="none"
+            stroke="#ece8df"
+            stroke-width="1.5"
+          />
+          <path d="M1 13 23 11" stroke="#f1dfae" stroke-width="2" />
+        </svg>
+        <b>Holotope</b>
+      </a>
+      <nav>
+        <a href="./index.html#polytopes">Atlas</a><a href="./wythoff.html">Wythoff explorer ↗</a>
+      </nav>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <h1 class="hz-display">Duality and volume</h1>
+          <p>
+            Stretch a four-dimensional solid. Its polar shrinks just enough to keep the product fixed.
+          </p>
+        </div>
+        <div id="presets" role="group" aria-label="Source polytope">
+          <button data-shape="cube">Tesseract</button>
+          <button data-shape="cross">16-cell</button>
+          <button data-shape="simplex">5-cell</button>
+          <button data-shape="cell24">24-cell</button>
+        </div>
+      </div>
+      <div class="layout">
+        <section class="hz-glass stage" aria-label="Linked projections">
+          <div class="views">
+            <figure>
+              <figcaption>
+                <span class="hz-kicker">Source · K</span>
+                <h2 class="hz-display" id="sourceName"></h2>
+              </figcaption>
+              <svg
+                viewBox="0 0 420 326"
+                id="primal"
+                aria-label="Source geometry with selectable facet centers"
+              ></svg>
+              <div class="caption" id="sourceMark"></div>
+            </figure>
+            <figure>
+              <figcaption>
+                <span class="hz-kicker">Polar · K°</span>
+                <h2 class="hz-display" id="polarName"></h2>
+              </figcaption>
+              <svg
+                viewBox="0 0 420 326"
+                id="polar"
+                aria-label="Polar geometry with selectable vertices"
+              ></svg>
+              <div class="caption" id="polarMark"></div>
+            </figure>
+          </div>
+          <div class="pick">
+            <div class="stepper">
+              <button id="prev" aria-label="Previous facet">−</button>
+              <label for="facet">Facet</label>
+              <select id="facet" aria-label="Source facet"></select>
+              <button id="next" aria-label="Next facet">+</button>
+            </div>
+            <p>Select a facet center or its matching vertex in either view.</p>
+          </div>
+          <div class="volumes" aria-live="polite">
+            <div><span>Source 4-volume</span><strong id="vK"></strong></div>
+            <b>×</b>
+            <div><span>Polar 4-volume</span><strong id="vP"></strong></div>
+            <b>=</b>
+            <div><span>Volume product</span><strong id="product"></strong></div>
+          </div>
+        </section>
+        <aside class="hz-glass">
+          <div class="controls">
+            <h2 class="hz-display">Change the solid</h2>
+            <label for="stretch">Stretch x <output id="stretchValue"></output></label>
+            <input id="stretch" type="range" min="0.5" max="2" step="0.01" value="1" />
+            <label for="shear">Shear x along w <output id="shearValue"></output></label>
+            <input id="shear" type="range" min="-1.25" max="1.25" step="0.01" value="0" />
+            <p id="rule" class="hz-num"></p>
+            <label for="turn">Rotate both views <output id="turnValue"></output></label>
+            <input id="turn" type="range" min="-180" max="180" step="1" value="0" />
+            <button class="hz-btn" id="reset">Reset shape and view</button>
+          </div>
+          <section class="stats">
+            <h3 class="hz-kicker">Source measurements · ℝ⁴</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>Source</th>
+                  <th>Polar</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>Isotropic L</th>
+                  <td id="lk"></td>
+                  <td id="lp"></td>
+                </tr>
+                <tr>
+                  <th>Condition κ</th>
+                  <td id="ck"></td>
+                  <td id="cp"></td>
+                </tr>
+              </tbody>
+            </table>
+            <p>
+              Shear the solid to change how unevenly it spreads along its axes. Watch κ change while L
+              stays fixed.
+            </p>
+          </section>
+        </aside>
+      </div>
+      <p role="alert" id="error" hidden></p>
+      <p class="scope">
+        Both pictures fit their own frames. The measurements integrate the two solids in ℝ⁴. These four
+        examples illustrate the identities for the selected shapes and their affine images.
+      </p>
+      <details>
+        <summary>Inspect the supporting plane and normalized covariance</summary>
+        <p id="witness"></p>
+        <p>
+          Every vertex x of the highlighted facet satisfies x · y = 1 for the selected polar vertex y.
+          Every other source vertex satisfies x · y &lt; 1. Keeping the origin inside the solid makes
+          this a bounded polar.
+        </p>
+        <div class="matrices">
+          <div>
+            <h3 class="hz-kicker">Source covariance</h3>
+            <pre id="covK"></pre>
+          </div>
+          <div>
+            <h3 class="hz-kicker">Polar covariance</h3>
+            <pre id="covP"></pre>
+          </div>
+        </div>
+        <p>
+          For a linear map T, the polar follows the inverse transpose of T. The two volumes scale by
+          |det T| and its reciprocal. The covariance Σ is the centered second moment divided by mass. It
+          transforms to TΣTᵀ, so L = (det Σ / volume²)¹⁄⁸ stays fixed too. The condition number κ
+          divides the largest covariance eigenvalue by the smallest.
+        </p>
+        <p>
+          The origin is the symmetry center for the tesseract, 16-cell and 24-cell, and the centroid for
+          this simplex. All readouts use floating-point arithmetic. The pictures link to the original
+          facets before tetrahedralization.
+        </p>
+      </details>
+    </main>
+    <script type="module" src="./src/convex-duality/page.ts"></script>
+  </body>
+</html>

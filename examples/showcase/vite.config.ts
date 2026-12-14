@@ -46,6 +46,7 @@ export default defineConfig({
         // your space. The atlas links it as the way in before The Hidden
         // Direction; the route keeps its earlier name, and its earlier hashes.
         flatland: local('./flatland.html'),
+        convexDuality: local('./convex-duality.html'),
         polytopeBrowser: local('./polytope-browser.html'),
         productBrowser: local('./product-browser.html'),
         provenanceBrowser: local('./provenance-browser.html'),
