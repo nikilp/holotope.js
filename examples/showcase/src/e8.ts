@@ -316,6 +316,8 @@ function updateInspector() {
   const row = neighbourhood.rows.get(pinnedKey);
   rootSelect.value = pinnedKey;
   const coverLink = document.getElementById('coverLink') as HTMLAnchorElement;
+  (document.getElementById('statesLink') as HTMLAnchorElement).href = './e8-states.html' +
+    (row === undefined ? '' : '?root=' + encodeURIComponent(pinnedKey));
   coverLink.hidden = row === undefined || data.shells[row] !== 'unit';
   if (!coverLink.hidden) coverLink.href = './poincare-walk.html?root=' + encodeURIComponent(pinnedKey);
   (document.getElementById('plumbingLink') as HTMLAnchorElement).href = './e8-plumbing.html' +

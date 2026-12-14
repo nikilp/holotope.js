@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" class="hz">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Five states of E₈ · Holotope.js</title>
+    <link rel="stylesheet" href="./src/site/site.css" />
+    <link rel="stylesheet" href="./src/e8-states/style.css" />
+  </head>
+  <body>
+    <header class="hz-bar">
+      <a href="./index.html" class="hz-mark">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect
+            x="4"
+            y="4"
+            width="16"
+            height="16"
+            rx="2"
+            fill="none"
+            stroke="#ece8df"
+            stroke-width="1.5"
+          />
+          <path d="M1 13 23 11" stroke="#f1dfae" stroke-width="2" />
+        </svg>
+        <b>Holotope</b>
+      </a>
+      <nav>
+        <a href="./index.html#model-sets">Atlas</a><a href="./e8.html" id="fold">E₈ inspector ↗</a>
+      </nav>
+    </header>
+    <main>
+      <div class="intro">
+        <div>
+          <h1 class="hz-display">Five states of E₈</h1>
+          <p>Pin a root. Its inner product with every root in E₈ takes just five values.</p>
+        </div>
+        <div class="modes" role="group" aria-label="Representation">
+          <button data-mode="space" aria-pressed="true">Projections</button>
+          <button data-mode="matrix" aria-pressed="false">Matrix</button>
+          <button data-mode="packed" aria-pressed="false">Bytes</button>
+        </div>
+      </div>
+      <div class="layout">
+        <section id="stage" class="hz-glass" aria-label="Linked views">
+          <div id="space">
+            <div class="bar">
+              <span>Pick a root to pin it. Drag to rotate both folds in 4D.</span>
+              <button id="reset">Reset view</button>
+            </div>
+            <div class="folds">
+              <figure>
+                <canvas id="parallel" aria-label="Parallel projection"></canvas>
+                <figcaption>Parallel <span>φ</span></figcaption>
+              </figure>
+              <figure>
+                <canvas id="perpendicular" aria-label="Perpendicular projection"></canvas>
+                <figcaption>Perpendicular <span>1 − φ</span></figcaption>
+              </figure>
+            </div>
+            <p class="hint">
+              Gold marks the pin. The white ring marks its partner. Each view fits its outer shell to
+              the frame.
+            </p>
+          </div>
+          <div id="matrix" hidden>
+            <div class="bar">
+              <strong>240 × 240 Gram matrix</strong><span>57,600 inner products</span>
+            </div>
+            <div id="square">
+              <canvas
+                id="gram"
+                width="240"
+                height="240"
+                tabindex="0"
+                aria-label="Gram matrix. Arrow keys move the pinned row and comparison column."
+              ></canvas>
+              <i id="crossX"></i><i id="crossY"></i>
+            </div>
+            <p class="hint">
+              Pick a cell or use the arrow keys. The row pins a root and the column selects its partner.
+            </p>
+          </div>
+          <div id="packed" hidden>
+            <div class="bar"><strong id="byteTitle"></strong><span>80 bytes per row</span></div>
+            <div id="byteGrid" role="group" aria-label="Row bytes in hexadecimal"></div>
+            <div class="decoder">
+              <div id="lanes" role="group" aria-label="Three columns in this byte"></div>
+              <output id="equation"></output>
+              <p>
+                Shift each inner product up by 2. Three base-5 digits give 125 possible codes, all
+                within one byte.
+              </p>
+            </div>
+            <p class="hint">
+              The full table takes 19,200 bytes, down from 57,600 at one signed byte per entry.
+            </p>
+          </div>
+          <div class="strip">
+            <div class="bar">
+              <strong id="rowTitle"></strong><span>Choose a column to compare</span>
+            </div>
+            <div id="ruler">
+              <canvas
+                width="240"
+                height="1"
+                id="row"
+                aria-label="Inner products with the pinned root"
+              ></canvas>
+              <i id="cursor"></i>
+            </div>
+          </div>
+        </section>
+        <aside class="hz-glass">
+          <section>
+            <div class="bar">
+              <label class="hz-kicker" for="pin">Pinned root</label>
+              <div class="stepper">
+                <button id="prev" aria-label="Previous root">−</button>
+                <input type="number" min="1" max="240" step="1" id="pin" value="1" />
+                <button id="next" aria-label="Next root">+</button>
+              </div>
+            </div>
+            <div id="coords" class="coords"></div>
+            <div class="bar">
+              <span>Doubled coordinates</span><button id="opposite">Pin antipode ↗</button>
+            </div>
+          </section>
+          <section>
+            <div class="bar">
+              <h2 class="hz-kicker">Inner product</h2>
+              <span>Roots</span>
+            </div>
+            <div id="legend"></div>
+            <p id="legendHint">Select a value to cycle through its roots.</p>
+          </section>
+          <section>
+            <div class="bar">
+              <label class="hz-kicker" for="partner">Compare with</label>
+              <input type="number" min="1" max="240" step="1" id="partner" />
+            </div>
+            <div id="other" class="coords"></div>
+            <div class="bar" aria-live="polite">
+              <strong id="pair"></strong><strong id="distance"></strong>
+            </div>
+            <button class="hz-btn" id="swap">Swap the two roots ⇄</button>
+          </section>
+        </aside>
+      </div>
+      <details>
+        <summary>Why do these five values appear?</summary>
+        <p>
+          All 240 roots have squared length 2. Their inner products are integers between −2 and +2. Only
+          a root and its negative reach the two extremes. The 56 contacts have inner product +1. Their
+          opposites give −1, leaving 126 perpendicular roots.
+        </p>
+        <p>
+          For roots a and b, the squared distance is 4 − 2⟨a,b⟩. The two folds can make distant roots
+          look close. Select a pair in the matrix and return to the projections to see it. The table
+          uses the same root order in both directions, numbered from 1.
+        </p>
+        <p>
+          Each byte contains three exact entries from one row. Divide by 5 and keep the remainder to
+          recover the first digit. Repeat with the quotient for the other two. Subtract 2 from each
+          digit to restore its inner product. This encoding leaves the root coordinates unchanged.
+        </p>
+      </details>
+    </main>
+    <script type="module" src="./src/e8-states/page.ts"></script>
+  </body>
+</html>

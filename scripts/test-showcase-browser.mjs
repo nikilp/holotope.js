@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { checkSectionStudies } from './spectre/check-interactions.mjs';
 import { checkParallelSections } from './bridge/parallel-sections.mjs';
+import { checkE8States } from './bridge/e8-states.mjs';
 import { checkBridge } from './bridge/check-interactions.mjs';
 import { checkWalk } from './poincare/check-interactions.mjs';
 
@@ -242,6 +243,11 @@ async function checkRootSelection(page) {
   assert.equal(await pin.inputValue(), key);
   assert.doesNotMatch(await read(page, '#rootStatus'), /hidden/);
 
+  await followLink(page, page.locator('#statesLink'), 'e8-states.html');
+  await page.locator('#legend button').first().waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('root'), key);
+  await followLink(page, page.locator('#fold'), 'e8.html');
+  await page.waitForFunction(k => document.querySelector('#rootPin')?.value === k, key);
   await followLink(page, page.locator('#plumbingLink'), 'e8-plumbing.html');
   await page.getByText('Outside this basis', { exact: true }).waitFor();
   assert.equal(await page.locator('[aria-pressed=true]').count(), 0);
@@ -250,7 +256,7 @@ async function checkRootSelection(page) {
 
 async function checkResearchExhibits(page) {
   await open(page, 'index.html');
-  for (const name of ['e8-plumbing', 'hard-disks']) {
+  for (const name of ['e8-states', 'e8-plumbing', 'hard-disks']) {
     const card = page.locator('a.card[href="./' + name + '.html"]');
     await card.scrollIntoViewIfNeeded();
     await card.locator('img').evaluate(img => img.decode());
@@ -327,6 +333,8 @@ try {
   await checkHandoff(page, true);
   await checkSectionStudies(page, base);
   await checkRootSelection(page);
+  await checkE8States(page, base);
+  await page.setViewportSize({ width: 1280, height: 880 });
   await checkResearchExhibits(page);
   await checkWalk(page, base);
   await checkParallelSections(page, base);

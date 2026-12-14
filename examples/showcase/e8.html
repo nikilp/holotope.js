@@ -24,6 +24,8 @@
       #rootInspector label { align-items: stretch; flex-direction: column; }
       #rootInspector select { width: 100%; }
       #rootInspector p { margin: 0.5rem 0; overflow-wrap: anywhere; }
+      #rootInspector a:not([hidden]) { display: block; margin-top: 6px; color: #9de5cc; }
+      #controls { max-height: calc(100dvh - 60px); overflow-y: auto; }
       #rootNearMiss { color: #ffad7a; }
       @media (max-width: 760px) { .detail { display: none; } .view-label { bottom: 12px; font-size: 10px; } #controls { top: auto; bottom: 54px; width: 190px; } }
     </style>
@@ -56,6 +58,7 @@
         <label>Doubled E8 coordinates <select id="rootPin"><option value="">Choose a root</option></select></label>
         <p id="rootStatus" aria-live="polite"></p>
         <p id="rootNearMiss"></p>
+        <a id="statesLink" href="./e8-states.html">Five states of E₈ →</a>
         <a id="plumbingLink" style="color:#9de5cc" href="./e8-plumbing.html">Eight roots, eight handles →</a>
         <a id="coverLink" hidden style="color:#9de5cc" href="./poincare-walk.html">Find a loop to this unit root →</a>
       </section>
