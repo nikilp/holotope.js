@@ -404,10 +404,6 @@ function phiDot(left: DoubledIcosian, right: DoubledIcosian): ExactValue {
   return sum;
 }
 
-function sameValue(left: ExactValue, right: ExactValue): boolean {
-  return left.a === right.a && left.b === right.b;
-}
-
 /** Exact sign after either real embedding, via integer comparison with sqrt(5). */
 function embeddedSign(value: ExactValue, embedding: PhiEmbedding): number {
   const rational = 2n * value.a + value.b;
@@ -424,26 +420,41 @@ function compareEmbedded(left: ExactValue, right: ExactValue, embedding: PhiEmbe
   return embeddedSign(phiRing.sub(left, right), embedding);
 }
 
-function metricSkeletons(
-  roots: readonly DoubledIcosian[],
-  embedding: PhiEmbedding
-): Uint32Array {
-  const edges: number[] = [];
-  for (const start of [0, 120]) {
-    let nearestDot: ExactValue | null = null;
-    for (let i = start; i < start + 120; i++) {
-      for (let j = i + 1; j < start + 120; j++) {
-        const dot = phiDot(roots[i]!, roots[j]!);
-        if (!nearestDot || compareEmbedded(dot, nearestDot, embedding) > 0) nearestDot = dot;
+// Each shell has constant radius. The second one is (1 − φ) times
+// the first in source order. In either embedding its dot products
+// scale by a positive square, preserving every maximum and tie.
+function metricSkeletons(units: readonly DoubledIcosian[]): [Uint32Array, Uint32Array] {
+  function search(embedding: PhiEmbedding) {
+    let best: ExactValue | null = null;
+    const edges: number[] = [];
+    return {
+      visit(dot: ExactValue, i: number, j: number) {
+        const order = best === null ? 1 : compareEmbedded(dot, best, embedding);
+        if (order > 0) {
+          best = dot;
+          edges.length = 0;
+        }
+        if (order >= 0) edges.push(i, j);
+      },
+      bothShells() {
+        const out = new Uint32Array(2 * edges.length);
+        out.set(edges);
+        for (let i = 0; i < edges.length; i++) out[edges.length + i] = edges[i]! + units.length;
+        return out;
       }
-    }
-    for (let i = start; i < start + 120; i++) {
-      for (let j = i + 1; j < start + 120; j++) {
-        if (sameValue(phiDot(roots[i]!, roots[j]!), nearestDot!)) edges.push(i, j);
-      }
+    };
+  }
+
+  const parallel = search('parallel');
+  const perpendicular = search('perpendicular');
+  for (let i = 0; i < units.length; i++) {
+    for (let j = i + 1; j < units.length; j++) {
+      const dot = phiDot(units[i]!, units[j]!);
+      parallel.visit(dot, i, j);
+      perpendicular.visit(dot, i, j);
     }
   }
-  return Uint32Array.from(edges);
+  return [parallel.bothShells(), perpendicular.bothShells()];
 }
 
 function positions(roots: readonly DoubledIcosian[], embedding: PhiEmbedding): Float64Array {
@@ -483,8 +494,7 @@ export function icosianE8Data(): IcosianE8Data {
     }
   }
   const shells: E8RootShell[] = roots.map((_, i) => (i < 120 ? 'unit' : 'conjugate'));
-  const parallelMetricSkeletonEdges = metricSkeletons(roots, 'parallel');
-  const perpendicularMetricSkeletonEdges = metricSkeletons(roots, 'perpendicular');
+  const [parallelMetricSkeletonEdges, perpendicularMetricSkeletonEdges] = metricSkeletons(units);
   const parallelMetric = new Set<string>();
   const perpendicularMetric = new Set<string>();
   for (let i = 0; i < parallelMetricSkeletonEdges.length; i += 2) {

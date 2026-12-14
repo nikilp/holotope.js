@@ -10,7 +10,10 @@ import {
   e8QuadraticNorm,
   e8RootOrbit,
   icosianE8Data,
-  icosianToE8Integer
+  icosianToE8Integer,
+  phiConjugate,
+  phiRing,
+  type ExactValue
 } from '@holotope/core';
 
 const PHI = (1 + Math.sqrt(5)) / 2;
@@ -55,6 +58,39 @@ describe('E8 root system', () => {
       expect(e8QuadraticNorm(data.roots[i]!)).toBe(2n);
       const norm = doubledIcosianNorm(data.roots[i]!);
       expect(norm).toEqual(i < 120 ? { a: 4n, b: 0n } : { a: 8n, b: -4n });
+    }
+  });
+
+  it('matches independent exact distance minima for both shells in both embeddings', () => {
+    const { roots, parallelMetricSkeletonEdges, perpendicularMetricSkeletonEdges } = icosianE8Data();
+    const factor = { a: 1n, b: -1n };
+    for (let i = 0; i < 120; i++) {
+      expect(roots[i + 120]).toEqual(roots[i]!.map(x => phiRing.mul(factor, x)));
+    }
+    for (const [edges, embed] of [
+      [parallelMetricSkeletonEdges, (x: ExactValue) => x],
+      [perpendicularMetricSkeletonEdges, phiConjugate]
+    ] as const) {
+      const expected: number[] = [];
+      for (const start of [0, 120]) {
+        const pairs = [];
+        let min: ExactValue | undefined;
+        for (let i = start; i < start + 120; i++) {
+          for (let j = i + 1; j < start + 120; j++) {
+            let distance = phiRing.zero;
+            for (let k = 0; k < 4; k++) {
+              const d = embed(phiRing.sub(roots[i]![k]!, roots[j]![k]!));
+              distance = phiRing.add(distance, phiRing.mul(d, d));
+            }
+            pairs.push({ i, j, distance });
+            if (!min || phiRing.compare(distance, min) < 0) min = distance;
+          }
+        }
+        for (const { i, j, distance } of pairs) {
+          if (distance.a === min!.a && distance.b === min!.b) expected.push(i, j);
+        }
+      }
+      expect(edges).toEqual(Uint32Array.from(expected));
     }
   });
 
