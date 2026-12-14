@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
-    <title>Five states of E₈ · Holotope.js</title>
+    <title>Nine relations of E₈ · Holotope.js</title>
     <link rel="stylesheet" href="./src/site/site.css" />
     <link rel="stylesheet" href="./src/e8-states/style.css" />
   </head>
@@ -33,11 +33,12 @@
     <main>
       <div class="intro">
         <div>
-          <h1 class="hz-display">Five states of E₈</h1>
-          <p>Pin a root. Its inner product with every root in E₈ takes just five values.</p>
+          <h1 class="hz-display">Nine relations of E₈</h1>
+          <p>Pin a root. Five inner products split into nine relations across the two folds.</p>
         </div>
         <div class="modes" role="group" aria-label="Representation">
           <button data-mode="space" aria-pressed="true">Projections</button>
+          <button data-mode="relations" aria-pressed="false">Relations</button>
           <button data-mode="matrix" aria-pressed="false">Matrix</button>
           <button data-mode="packed" aria-pressed="false">Bytes</button>
         </div>
@@ -62,6 +63,48 @@
             <p class="hint">
               Gold marks the pin. The white ring marks its partner. Each view fits its outer shell to
               the frame.
+            </p>
+          </div>
+          <div id="relations" hidden>
+            <div class="bar"><strong>Folded distances</strong><span id="whichPair"></span></div>
+            <div class="experiment">
+              <div>
+                <div class="keys"><span>Inner</span><span>Product</span><span>Roots</span></div>
+                <div id="groups" role="group" aria-label="Nine relations"></div>
+                <p class="hint">Choose a row again to cycle through its roots.</p>
+              </div>
+              <div class="plotArea">
+                <h2 class="hz-display">Golden-ratio inflation</h2>
+                <p>Each step multiplies lengths by φ in one fold and by 1/φ in the other.</p>
+                <div class="plotFrame">
+                  <svg
+                    id="plot"
+                    viewBox="0 0 400 214"
+                    role="img"
+                    aria-label="Squared distances on a log scale across seven powers of phi"
+                  ></svg>
+                  <p id="zero" hidden>
+                    Both distances stay zero for the same root. Pick another relation to see the curves.
+                  </p>
+                </div>
+                <div id="steps" role="group" aria-label="Power of the golden ratio"></div>
+                <div class="bar"><span>Power of φ</span><span>Squared distance · log scale</span></div>
+                <div id="result" aria-live="polite">
+                  <span id="stepCaption"></span>
+                  <div class="parallel">
+                    Parallel d² <b id="parallelExact"></b><span id="parallelApprox"></span>
+                  </div>
+                  <div class="perpendicular">
+                    Perpendicular d² <b id="perpendicularExact"></b
+                    ><span id="perpendicularApprox"></span>
+                  </div>
+                  <div>Exact product <b id="invariant"></b></div>
+                </div>
+              </div>
+            </div>
+            <p class="hint">
+              Try the two rows with product 1. Only one gives contacts. The original pair stays pinned
+              while you scale a copy.
             </p>
           </div>
           <div id="matrix" hidden>
@@ -149,7 +192,7 @@
         </aside>
       </div>
       <details>
-        <summary>Why do these five values appear?</summary>
+        <summary>How do five inner products become nine relations?</summary>
         <p>
           All 240 roots have squared length 2. Their inner products are integers between −2 and +2. Only
           a root and its negative reach the two extremes. The 56 contacts have inner product +1. Their
@@ -159,6 +202,18 @@
           For roots a and b, the squared distance is 4 − 2⟨a,b⟩. The two folds can make distant roots
           look close. Select a pair in the matrix and return to the projections to see it. The table
           uses the same root order in both directions, numbered from 1.
+        </p>
+        <p>
+          In the two four-dimensional folds, before fitting either view to the screen, the squared
+          distances have the form a + bφ and a + b(1 − φ) with integers a and b. Their product is a² +
+          ab − b². Group the roots by both inner product and this integer. The perpendicular and 120°
+          groups each split into three, giving nine groups in all.
+        </p>
+        <p>
+          Multiplying by the golden ratio φ = (1 + √5)/2 scales the conjugate coordinates by 1 − φ =
+          −1/φ. The sign reverses direction and drops out on squaring. The two squared distances change
+          by reciprocal factors, so their product stays fixed. The scaled points can leave the set of
+          240 roots. The matrix always describes the original pair.
         </p>
         <p>
           Each byte contains three exact entries from one row. Divide by 5 and keep the remainder to

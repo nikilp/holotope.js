@@ -1,6 +1,7 @@
 import { icosianE8Data } from '@holotope/core';
 import { indexE8Neighbourhood } from '../e8-neighbourhood.js';
 import { gramTable, digit, size, stride } from './model.js';
+import { experiment } from './experiment.js';
 import { folds } from './folds.js';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -22,6 +23,7 @@ const modes = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mod
 let mode = modes.find((b) => b.dataset.mode === params.get('view'))?.dataset.mode ?? 'space';
 const draw = folds(data, (i) => choose(i, column), colours);
 const products = new Int8Array(size);
+const relations = experiment(data.roots, get, colours, (j) => choose(row, j));
 
 function button(parent: string, onClick: () => void) {
   const b = document.createElement('button');
@@ -133,6 +135,7 @@ function choose(i: number, j: number) {
     el(b.dataset.mode!).hidden = !visible;
   }
   if (mode === 'space') draw(row, column, products);
+  if (mode === 'relations') relations.render(row, column);
   if (mode === 'packed') renderBytes();
   if (mode === 'matrix') {
     if (!matrixReady) renderMatrix();
@@ -143,6 +146,7 @@ function choose(i: number, j: number) {
   const root = index.keys[row]!;
   el<HTMLAnchorElement>('fold').href = './e8.html?root=' + encodeURIComponent(root);
   const query = new URLSearchParams({ root, other: index.keys[column]!, view: mode });
+  if (relations.power) query.set('power', String(relations.power));
   if (location.protocol !== 'file:' && location.search !== '?' + query)
     history.replaceState(null, '', '?' + query);
 }

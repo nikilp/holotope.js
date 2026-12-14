@@ -422,3 +422,157 @@ details p {
     font-size: 18px;
   }
 }
+
+#relations {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+.experiment {
+  display: grid;
+  grid-template-columns: minmax(204px, 30%) minmax(0, 1fr);
+  gap: clamp(16px, 3vw, 42px);
+  align-items: center;
+}
+.keys,
+#groups button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  text-align: center;
+  padding: 0;
+}
+.keys,
+#stepCaption {
+  font-size: 13px;
+  color: #abb5c5;
+}
+#groups {
+  margin: 10px 0;
+  display: grid;
+  gap: 4px;
+}
+#groups button {
+  height: 38px;
+  background: #121a2b;
+  border-color: transparent;
+  border-left: 3px solid var(--dot);
+  font: 15px var(--mono);
+}
+#groups b {
+  color: var(--dot);
+}
+#groups button:hover,
+#groups button[aria-pressed='true'] {
+  border-color: var(--dot);
+  background: #212d45;
+}
+.plotArea {
+  width: 100%;
+  max-width: 475px;
+  margin: auto;
+}
+.plotArea p {
+  font-size: 14px;
+  margin-top: 6px;
+}
+.plotFrame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 400/214;
+}
+#plot {
+  width: 100%;
+}
+#plot path {
+  stroke: var(--hair-strong);
+}
+#plot line {
+  stroke: var(--slice);
+  stroke-dasharray: 3 4;
+}
+#plot text {
+  fill: #abb5c5;
+  font: 12px var(--mono);
+  text-anchor: end;
+}
+.parallel {
+  color: #50e1cc;
+}
+.perpendicular {
+  color: #c19bff;
+}
+#plot polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+#plot .perpendicular polyline {
+  stroke-dasharray: 6 3;
+}
+#plot circle {
+  fill: currentColor;
+  stroke: var(--ink-1);
+}
+#steps {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 0 4.75% 8px 7.75%;
+}
+#steps button {
+  padding: 8px 0;
+  margin: 0 2px;
+  font: 14px var(--mono);
+}
+#steps button[aria-pressed='true'] {
+  background: var(--slice);
+  color: var(--ink-0);
+}
+#result {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hair-strong);
+}
+#result div {
+  display: grid;
+  grid-template-columns: 1fr auto 78px;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 2.1;
+}
+#result b {
+  font: 18px var(--serif);
+}
+#result div span {
+  font: 14px var(--mono);
+  text-align: right;
+}
+#result div:last-child {
+  color: var(--slice);
+}
+@media (max-width: 700px) {
+  .experiment {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plotArea {
+    grid-row: 1;
+  }
+  #result div {
+    font-size: 12px;
+    grid-template-columns: 1fr auto 64px;
+  }
+  #result div span {
+    font-size: 12px;
+  }
+  #result b {
+    font-size: 16px;
+  }
+  .modes button {
+    padding: 5px 4px;
+    font-size: 13px;
+  }
+}

@@ -57,6 +57,47 @@ export async function checkE8States(page, base) {
     await page.locator('#legend button').nth(i).click();
     assert.equal(await page.locator('#distance').textContent(), 'd² = ' + (8 - 2 * i));
   }
+  await mode('relations');
+  const groups = page.locator('#groups button');
+  const step = (i) =>
+    page
+      .locator('#steps button')
+      .nth(i + 3)
+      .click();
+  const product = () => page.locator('#invariant').textContent();
+  const exact = () => page.locator('#result b').allTextContents();
+  assert.equal(await groups.count(), 9);
+  assert.ok(await page.locator('#zero').isVisible());
+  assert.ok(await page.locator('#plot').isHidden());
+  await groups.nth(1).click();
+  assert.deepEqual(await pair(), ['1', '9']);
+  assert.deepEqual(await exact(), ['1', '1', '1']);
+  assert.ok(await page.locator('#plot').isVisible());
+  await step(1);
+  assert.deepEqual(await exact(), ['1 + φ', '2 − φ', '1']);
+  await step(0);
+  await groups.nth(2).click();
+  assert.deepEqual(await pair(), ['1', '59']);
+  assert.deepEqual(await exact(), ['1 + φ', '2 − φ', '1']);
+  assert.equal(await page.locator('#distance').textContent(), 'd² = 4');
+  await groups.nth(2).click();
+  assert.notEqual(await partner.inputValue(), '59');
+  for (const [i, norm] of [0, 1, 1, 4, 5, 5, 9, 11, 16].entries()) {
+    await groups.nth(i).click();
+    assert.equal(await product(), String(norm));
+  }
+  await groups.nth(7).click();
+  const original = await pair();
+  for (let i = -3; i <= 3; i++) {
+    await step(i);
+    assert.equal(await product(), '11');
+    assert.deepEqual(await pair(), original);
+  }
+  const scaled = await exact();
+  await page.reload();
+  await page.locator('#groups button[aria-pressed=true]').waitFor();
+  assert.deepEqual(await pair(), original);
+  assert.deepEqual(await exact(), scaled);
   await mode('matrix');
   const gram = page.locator('#gram');
   await gram.click({ position: { x: 241, y: 61 } });
@@ -80,10 +121,12 @@ export async function checkE8States(page, base) {
   await selected.waitFor();
   assert.deepEqual(await pair(), ['238', '32']);
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const view of ['packed', 'matrix', 'space']) {
+  for (const view of ['packed', 'matrix', 'relations', 'space']) {
     await mode(view);
     assert.deepEqual(await pair(), ['238', '32']);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
-  console.log('Five E8 states passed both projected picks, 4D drag, matrix, packing and phone layout.');
+  console.log(
+    'Nine E8 relations passed both picks, drag, inflation, matrix, packing and phone layout.'
+  );
 }
