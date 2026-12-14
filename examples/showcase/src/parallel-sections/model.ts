@@ -62,6 +62,10 @@ export class ParallelSections {
   readonly size: number;
   private readonly indices: Uint32Array;
   private readonly original: Uint32Array;
+  // One bit per (cut, source cell), grouped by cut so we can skip 32
+  // empty cells at a time and visit the set bits in source order.
+  private readonly words: number;
+  private readonly membership: Uint32Array;
   private readonly plane = HyperplaneSlice4.axisAligned(3);
   private readonly pool: Cut[] = [];
   private overlapMin = 0;
@@ -69,6 +73,7 @@ export class ParallelSections {
   private angle = NaN;
   generation = 0;
   marches = 0;
+  sharedPasses = 0;
 
   constructor(private readonly source: CellComplex) {
     const groups = source.cellsOfDim(3);
@@ -86,6 +91,8 @@ export class ParallelSections {
     this.ranges = new Float64Array(this.size * 2);
     this.indices = new Uint32Array(this.tets.length);
     this.original = new Uint32Array(this.size);
+    this.words = Math.ceil(this.size / 32);
+    this.membership = new Uint32Array(8 * this.words);
   }
 
   private prepare(angle: number) {
@@ -113,28 +120,77 @@ export class ParallelSections {
     this.generation++;
   }
 
-  private candidates(offset: number) {
-    // Every interval covers this offset. Bypass compaction and owner remapping.
-    if (offset >= this.overlapMin && offset <= this.overlapMax) return this.tets;
+  private classify(levels: readonly number[]) {
+    this.sharedPasses++;
+    this.membership.fill(0, 0, this.words * levels.length);
+    for (let i = 0; i < this.size; i++) {
+      const min = this.ranges[2 * i]!,
+        max = this.ranges[2 * i + 1]!;
+      // Intersecting cuts are contiguous. Subtract the level before
+      // comparing to match the marcher's rounding at both snap boundaries.
+      let j = 0;
+      while (j < levels.length && min - levels[j]! > epsilon) j++;
+      for (; j < levels.length && max - levels[j]! >= -epsilon; j++) {
+        this.membership[j * this.words + (i >>> 5)]! |= 1 << (31 - (i & 31));
+      }
+    }
+  }
+
+  private gather(i: number, kept: number) {
+    this.original[kept] = i;
+    for (let k = 0; k < 4; k++) this.indices[kept * 4 + k] = this.tets[4 * i + k]!;
+  }
+
+  private candidates(offset: number, column: number) {
     let kept = 0;
+    if (column >= 0) {
+      for (let w = 0; w < this.words; w++) {
+        let bits = this.membership[column * this.words + w]!;
+        while (bits) {
+          const index = Math.clz32(bits);
+          this.gather(32 * w + index, kept++);
+          bits ^= 1 << (31 - index);
+        }
+      }
+      return this.indices.subarray(0, 4 * kept);
+    }
     for (let i = 0; i < this.size; i++) {
       // No dot product approximation here. Preserve the entire snap band,
       // including exact endpoints, for the built-in Float64 predicate.
       if (this.ranges[2 * i]! - offset > epsilon || this.ranges[2 * i + 1]! - offset < -epsilon)
         continue;
-      this.original[kept] = i;
-      for (let k = 0; k < 4; k++) this.indices[kept * 4 + k] = this.tets[4 * i + k]!;
-      kept++;
+      this.gather(i, kept++);
     }
     return this.indices.subarray(0, 4 * kept);
   }
 
   update(angle: number, levels: readonly number[]): Cut[] {
     this.prepare(angle);
-    return levels.map((level, i) => {
-      const out = (this.pool[i] ??= buffers(this.size));
-      if (out.generation === this.generation && out.offset === level) return out;
-      const cells = this.candidates(level);
+    // Only compact cuts that need fresh geometry and can reject cells.
+    const selective: number[] = [];
+    const cuts = levels.map((level, i) => {
+      const cut = (this.pool[i] ??= buffers(this.size));
+      if (
+        (cut.generation !== this.generation || cut.offset !== level) &&
+        (level < this.overlapMin || level > this.overlapMax)
+      )
+        selective.push(level);
+      return cut;
+    });
+    const shared =
+      selective.length >= 2 &&
+      selective.length <= 8 &&
+      selective.every((v, i) => i === 0 || v >= selective[i - 1]!);
+    if (shared) this.classify(selective);
+    let column = 0;
+    for (let i = 0; i < cuts.length; i++) {
+      const out = cuts[i]!;
+      const level = levels[i]!;
+      if (out.generation === this.generation && out.offset === level) continue;
+      const cells =
+        level >= this.overlapMin && level <= this.overlapMax
+          ? this.tets
+          : this.candidates(level, shared ? column++ : -1);
       this.plane.offset = level;
       const written = sliceTetrahedraAmbient(
         this.world,
@@ -153,7 +209,7 @@ export class ParallelSections {
       out.marched = cells.length / 4;
       out.generation = this.generation;
       this.marches++;
-      return out;
-    });
+    }
+    return cuts;
   }
 }

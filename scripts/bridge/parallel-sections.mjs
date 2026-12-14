@@ -11,6 +11,7 @@ export async function checkParallelSections(page, base) {
   await page.waitForSelector('.tile canvas');
   assert.equal(await canvas.count(), 8);
   assert.deepEqual(await stats(), [1, 8]);
+  assert.equal(await grid.getAttribute('data-shared-passes'), '1');
   const first = await pin();
   // A real hit in a section outside the original pin's height range.
   await canvas.first().click();
@@ -28,6 +29,7 @@ export async function checkParallelSections(page, base) {
   assert.deepEqual(await stats(), [1, 8]);
   assert.equal(await pin(), id);
   await count(1);
+  assert.equal(await grid.getAttribute('data-shared-passes'), '1');
   await page.locator('#center').fill('1.05');
   assert.equal(await page.locator('.tile.empty').count(), 1);
   assert.equal(await pin(), id);
@@ -37,6 +39,7 @@ export async function checkParallelSections(page, base) {
   await count(4);
   await page.locator('#turn').fill('-57');
   assert.equal((await stats())[0], 2);
+  assert.ok(Number(await grid.getAttribute('data-shared-passes')) > 1);
   await count(8);
   assert.equal(await pin(), id);
   await page.click('#play');

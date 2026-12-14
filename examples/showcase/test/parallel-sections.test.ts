@@ -22,7 +22,15 @@ function compare(source: CellComplex, angles: number[]) {
   for (const angle of angles) {
     pose(angle).applyToPositions(source.positions, world, source.vertexCount);
     const w = world[3]!;
-    for (const levels of [offsets(8, 0, 0.225), [w, w - 1e-9, w + 1e-9, 1.1], [0], [0, 0, 0.1, -0.75]]) {
+    for (const levels of [
+      offsets(8, 0, 0.225),
+      [w, w - 1e-9, w + 1e-9, 1.1],
+      [0],
+      [0, 0, 0.1, -0.75],
+      [w - 1e-9, w, w, w + 1e-9],
+      offsets(9, 0.15, 0.27),
+      [-2, -1, 1, 2]
+    ]) {
       const cuts = model.update(angle, levels);
       expect(cuts).toHaveLength(levels.length);
       for (const [i, cut] of cuts.entries()) {
@@ -64,6 +72,44 @@ describe('parallel sections', () => {
       ]),
       [0, 0.82]
     );
+  });
+
+  it('shares changed levels only, including duplicates around a cached cut', () => {
+    const m = new ParallelSections(solid('120'));
+    const first = [-0.7, -0.3, 0, 0.3, 0.7];
+    m.update(0.4, first);
+    m.update(0.4, first);
+    expect([m.sharedPasses, m.marches]).toEqual([1, 5]);
+    const levels = [-0.7, -0.25, 0, 0.4, 0.4];
+    const cuts = m.update(0.4, levels);
+    expect([m.sharedPasses, m.marches]).toEqual([2, 8]);
+    for (const [i, level] of levels.entries()) {
+      const cut = cuts[i]!;
+      const ref = new ParallelSections(solid('120')).update(0.4, [level])[0]!;
+      expect(cut.marched).toBe(ref.marched);
+      expect(cut.triangles).toBe(ref.triangles);
+      equalBytes(cut.owners, ref.owners, ref.triangles);
+      equalBytes(cut.points, ref.points, ref.triangles * 12);
+    }
+    m.update(0.4, [-0.9, ...levels.slice(1)]);
+    expect([m.sharedPasses, m.marches]).toEqual([2, 9]);
+  });
+
+  it('handles word boundaries, fully overlapping cuts and clearing stale membership', () => {
+    const source = solid('600');
+    const group = source.cellsOfDim(3)[0]!;
+    const indices = group.indices.slice(0, 4 * 65);
+    compare(new CellComplex(4, source.positions, [{ ...group, indices }]), [0, 1.3]);
+    const band = new CellComplex(
+      4,
+      new Float64Array([0, 0, 0, -1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -2, 0, 0, 0, 2]),
+      [{ dim: 3, kind: 'simplex', verticesPerCell: 4, indices: Uint32Array.of(0, 1, 2, 3, 4, 5, 2, 3) }]
+    );
+    const m = new ParallelSections(band);
+    const cuts = m.update(0, [-1.5, 0, 0.25, 1.5]);
+    expect(cuts.map((c) => c.marched)).toEqual([1, 2, 2, 1]);
+    expect(m.sharedPasses).toBe(1);
+    expect(m.update(0, [-3, 0, 0.25, 3]).map((c) => c.marched)).toEqual([0, 2, 2, 0]);
   });
 
   it('prepares once per pose, keeps view buffers separate and refreshes restored views', () => {

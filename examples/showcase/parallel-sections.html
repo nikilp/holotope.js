@@ -91,8 +91,9 @@
           index in this body's tetrahedron group. The 120-cell uses a subdivision of its dodecahedra.
         </p>
         <p>
-          All cuts share one rotation and one set of height ranges. We skip cells safely outside each
-          plane and let the Float64 slicer handle boundary cases. An exact touch can yield a triangle of
+          All cuts share one rotation. A single pass over the height ranges marks which cuts could
+          meet each tetrahedron. Eight cuts need just one bit each per tetrahedron. A mark is a
+          candidate. The Float64 slicer decides what survives. An exact touch can yield a triangle of
           zero area, counted here even when it cannot be drawn. Orbiting only redraws the views.
         </p>
         <p>

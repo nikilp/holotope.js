@@ -110,6 +110,7 @@ function display() {
   byId('work').textContent = num(work) + ' / ' + num(model.size * count) + ' cell tests kept';
   grid.dataset.transforms = String(model.generation);
   grid.dataset.marches = String(model.marches);
+  grid.dataset.sharedPasses = String(model.sharedPasses);
 }
 
 function redraw() {
