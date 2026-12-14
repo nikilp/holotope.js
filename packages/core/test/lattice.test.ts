@@ -92,6 +92,17 @@ describe('E8 root system', () => {
     expect(determinant(gram)).toBe(1n);
   });
 
+  it('matches the exact icosian form for every edge and non-edge in source order', () => {
+    const { roots, edges } = icosianE8Data();
+    const expected: number[] = [];
+    for (let i = 0; i < roots.length; i++) {
+      for (let j = i + 1; j < roots.length; j++) {
+        if (e8InnerProduct(roots[i]!, roots[j]!) === 1n) expected.push(i, j);
+      }
+    }
+    expect(edges).toEqual(Uint32Array.from(expected));
+  });
+
   it('maps bijectively to the standard integer-coordinate roots', () => {
     const icosians = icosianE8Data().roots;
     const standard = e8IntegerRoots();

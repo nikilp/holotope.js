@@ -469,6 +469,19 @@ export function icosianE8Data(): IcosianE8Data {
     (root) => root.map((coordinate) => phiRing.mul(PHI_CONJUGATE, coordinate)) as unknown as DoubledIcosian
   );
   const roots = [...units, ...conjugates];
+  // Only the norm-2 shell has this bound. In doubled integer coordinates
+  // each component is in [-2, 2] and each partial dot product has magnitude
+  // at most 32. Convert once, outside the pair loop. The general bilinear
+  // form on arbitrary icosians still uses exact ring arithmetic.
+  const coordinates = new Int8Array(8 * roots.length);
+  for (let i = 0; i < roots.length; i++) {
+    const row = icosianToE8Integer(roots[i]!);
+    for (let k = 0; k < 8; k++) {
+      const value = row[k]!;
+      if (value < -2n || value > 2n) throw Error('E8 root outside doubled coordinate bounds');
+      coordinates[8 * i + k] = Number(value);
+    }
+  }
   const shells: E8RootShell[] = roots.map((_, i) => (i < 120 ? 'unit' : 'conjugate'));
   const parallelMetricSkeletonEdges = metricSkeletons(roots, 'parallel');
   const perpendicularMetricSkeletonEdges = metricSkeletons(roots, 'perpendicular');
@@ -488,7 +501,9 @@ export function icosianE8Data(): IcosianE8Data {
 
   for (let i = 0; i < roots.length; i++) {
     for (let j = i + 1; j < roots.length; j++) {
-      if (e8InnerProduct(roots[i]!, roots[j]!) !== 1n) continue;
+      let dot = 0;
+      for (let k = 0; k < 8; k++) dot += coordinates[8 * i + k]! * coordinates[8 * j + k]!;
+      if (dot !== 4) continue; // Both vectors are doubled.
       edges.push(i, j);
       if (shells[i] !== shells[j]) {
         struts.push(i, j);
