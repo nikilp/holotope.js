@@ -1,5 +1,42 @@
 # Changelog
 
+## v0.0.34
+
+### Nine relations of E₈
+
+[Pin a root and compare its partners](https://nikilp.github.io/holotope.js/e8-states.html?view=relations).
+The five possible inner products split into nine groups when you also
+consider the product of the squared distances in the two folds. Try roots
+9 and 59 against root 1. Both pairs give a product of 1, but only the first
+pair touches. Step through powers of the golden ratio to see why the
+product stays fixed as the distances change.
+
+Follow the same pair through the projections, the exact Gram matrix and
+the byte that stores its inner product. The matrix packs all 57,600 entries
+into 19,200 bytes.
+
+### Duality and volume
+
+[Choose a facet and find its polar vertex](https://nikilp.github.io/holotope.js/convex-duality.html)
+on the tesseract, 16-cell, 5-cell or 24-cell. Stretch or shear the solid
+and inspect both four-dimensional volumes, their product and the
+mass-normalized covariance. The measurements come from the source solids
+before projection.
+
+### Geometry performance
+
+- `icosianE8Data()` computes adjacency with bounded integer coordinates
+  and shares one exact search across the two folds and their scaled shells.
+  In two local runs on an Apple M4 Pro with Node 22, uncached construction
+  fell from 12.6–13.0 ms in v0.0.33 to 1.85–1.89 ms. Every returned field
+  matched, including edge order. Cached calls reuse the result as before.
+- [Parallel sections](https://nikilp.github.io/holotope.js/parallel-sections.html)
+  can now classify tetrahedra for up to eight ordered cuts in one pass.
+  Each cut visits its candidate cells in source order and uses the existing
+  Float64 slicer.
+
+The public API and GPU defaults are unchanged.
+
 ## v0.0.33
 
 ### Parallel sections
