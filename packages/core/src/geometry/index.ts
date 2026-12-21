@@ -1,6 +1,12 @@
 export { convexSectionProfile4 } from './section-profile.js';
 export { dualFaceLattice4, polarVertices4 } from './polarity.js';
 export { convexSectionVolume3 } from './section-volume.js';
+export {
+  linkRoundSphereN,
+  type RoundSphereN,
+  type RoundSphereLinkN,
+  type RoundSphereCrossingN
+} from './round-sphere-link.js';
 export { CellComplex, type CellGroup, type CellKind } from './cell-complex.js';
 export {
   cellComplexBoundsAlongAxisN,

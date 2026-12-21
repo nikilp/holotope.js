@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Bellweaver lets you weave closed paths through a four-dimensional reef.
+  `linkRoundSphereN` in `@holotope/core` computes the oriented link of a
+  polygonal loop with a round codimension-two sphere. It detects contact
+  and reports the contributing source edges.
+
 - `AxisPrismCastN` in `@holotope/physics` sweeps a union of indexed simplices
   along one axis against an obstacle bounded in two coordinates. A first
   contact retains the source simplex, edge and interpolation parameter.

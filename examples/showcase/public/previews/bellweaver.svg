@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320">
+<defs>
+<radialGradient id="water" cx=".45" cy="0" r="1"><stop stop-color="#155c68"/><stop offset="1" stop-color="#001323"/></radialGradient>
+<radialGradient id="b"><stop stop-color="#72fff2" stop-opacity=".2"/><stop offset=".6" stop-color="#72fff2" stop-opacity="0"/><stop offset="1" stop-color="#72fff2" stop-opacity=".5"/></radialGradient>
+<g id="orb" fill="none">
+<circle r="100" fill="url(#b)" stroke-width="2"/><ellipse rx="42" ry="100" transform="rotate(30)"/><ellipse rx="65" ry="100" transform="rotate(-30)"/>
+<ellipse rx="100" ry="43"/><ellipse rx="100" ry="66" transform="rotate(20)"/>
+</g>
+</defs>
+<path d="M0 0h640v320H0z" fill="url(#water)"/>
+<use href="#orb" transform="translate(212 132)" stroke="#83ffef"/>
+<use href="#orb" transform="translate(414 193) scale(.8)" stroke="#ffa186"/>
+<path d="M70 227 221 130 390 205 561 95 510 266z" stroke="#ffda95" fill="none" stroke-width="4"/>
+<g fill="#fff5d8"><circle cx="70" cy="227" r="6"/><circle cx="221" cy="130" r="7"/><circle cx="390" cy="205" r="7"/></g></svg>

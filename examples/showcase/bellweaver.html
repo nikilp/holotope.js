@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#031822">
+<title>Bellweaver · Foldwater</title>
+<link rel="stylesheet" href="./src/bellweaver/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="logo" viewBox="0 0 48 48">
+<g fill="none" stroke="currentColor" stroke-width="1.65">
+<ellipse cx="24" cy="24" rx="9" ry="21" transform="rotate(-43 24 24)"/>
+<ellipse cx="24" cy="24" rx="9" ry="21" transform="rotate(43 24 24)"/>
+<circle cx="24" cy="24" r="16.5"/></g><circle cx="24" cy="24" r="3.3" fill="currentColor"/></symbol>
+<symbol id="undoI" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h10q8 0 8 9"/></symbol>
+<symbol id="resetI" viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/></symbol>
+<symbol id="lookI" viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+<symbol id="audioI" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+<symbol id="muteI" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="ringI" viewBox="0 0 24 24"><path d="M9 4a8 8 0 1 0 6 0"/><circle cx="12" cy="4" r="2"/></symbol>
+<symbol id="nextI" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+</defs></svg>
+<canvas id="ocean" aria-hidden="true"></canvas>
+<header>
+<div class="mark"><svg><use href="#logo"/></svg>Foldwater <span>Bellweaver</span></div>
+<nav><button id="sound" class="icon" aria-label="Turn sound on" title="Turn sound on"><svg><use id="audioIcon" href="#muteI"/></svg></button>
+<button id="help">How to play</button></nav>
+</header>
+<main>
+<section class="world">
+<div id="chapter"><button id="menu"><span id="chapterNo"></span><span class="v">⌄</span></button><h1 id="title"></h1><p id="brief"></p></div>
+<div id="field"><canvas id="reef" aria-label="Reef map. Tap to place an XY point, or use WASD and Enter." tabindex="0"></canvas>
+<span id="fieldName" class="label">Reef <i> / </i> X · Y</span>
+<div id="lens" hidden><button id="xyz" aria-pressed="true">XYZ</button><button id="xyw" aria-pressed="false">XYW</button><button id="front">Reset view</button></div>
+</div>
+<div class="tools">
+<div id="hint" aria-live="polite"></div>
+<div class="row">
+<button class="icon" id="restart" title="Restart (R)" aria-label="Restart"><svg><use href="#resetI"/></svg></button>
+<button id="undo" title="Undo (Backspace)"><svg><use href="#undoI"/></svg><span>Undo</span></button>
+<button id="inspect" aria-pressed="false" title="Rotate your loop (V)"><svg><use href="#lookI"/></svg><span id="inspectTxt">Inspect</span></button>
+<button id="pull" title="Pull the loop toward the anchor">Tug</button>
+<button id="action" class="primary"><svg><use href="#ringI" id="goIcon"/></svg><span id="goTxt">Close loop</span></button>
+</div>
+</div>
+</section>
+<aside>
+<div id="tideBox"><div class="sub"><span class="label">Tide <i> / </i> Z · W</span><span class="coords" id="coords"></span></div>
+<canvas id="tide" aria-label="Tide map. Tap to place a ZW point, or use arrow keys and Enter." tabindex="0"></canvas></div>
+<div id="score"><div class="sub"><span class="label">Bells</span><span class="label small">Loop <i>/</i> Goal</span></div>
+<div id="counts"></div>
+<div class="sub" id="meta"><span id="moves"></span><button id="flatten" aria-pressed="false" title="Compare your loop with a copy at the anchor's W">Flatten W</button></div></div>
+</aside>
+</main>
+<dialog id="popup"><form method="dialog"><button id="close" aria-label="Close">×</button></form><article id="dialogText"></article></dialog>
+<script type="module" src="./src/bellweaver/main.js"></script>
+</body></html>
