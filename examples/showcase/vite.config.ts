@@ -48,6 +48,7 @@ export default defineConfig({
         flatland: local('./flatland.html'),
         convexDuality: local('./convex-duality.html'),
         measure4d: local('./measure-4d.html'),
+        polarLab: local('./polar-lab.html'),
         polytopeBrowser: local('./polytope-browser.html'),
         productBrowser: local('./product-browser.html'),
         provenanceBrowser: local('./provenance-browser.html'),

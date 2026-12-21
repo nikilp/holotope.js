@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const url = new URL('../dist/polar-lab-offline.html', import.meta.url);
+const browser = await chromium.launch({ executablePath: process.env.HOLOTOPE_CHROMIUM_PATH });
+try {
+  for (const width of [1150, 390]) {
+    const p = await browser.newPage({ viewport: { width, height: 820 }, offline: true });
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.message));
+    p.on('request', (req) => {
+      if (req.url().startsWith('http')) errors.push(req.url());
+    });
+    const click = (selector) => p.locator(selector).click();
+    const txt = (id) => p.locator('#' + id).textContent();
+    const set = (id, val) =>
+      p.locator('#' + id).evaluate((el, n) => {
+        el.value = String(n);
+        el.dispatchEvent(new Event('input'));
+      }, val);
+    await p.goto(url.href);
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
+    assert.equal(await txt('ratio'), '1.5414');
+    const h = async (id) => Number(await txt(id));
+    assert.ok(
+      Math.abs(((await h('outerH')) / (await h('innerH'))) ** 2 - (await h('ratio'))) < 0.001
+    );
+    await click('#comparison [data-v=raw]');
+    assert.ok((await h('innerH')) > (await h('outerH')));
+    await click('#comparison [data-v=bound]');
+    const box = await p.locator('#chart').boundingBox();
+    await p.mouse.click(box.x + box.width / 2 + 50, box.y + box.height / 2 - 50);
+    assert.equal(await txt('tipO'), '45°');
+    await click('#lesson [data-v=proof]');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
+    const integral = await txt('liftV0');
+    await set('progress', 0);
+    assert.match(await txt('slice0'), /curve 0.0000/);
+    assert.equal(await txt('liftV0'), integral);
+    await click('#coordinate [data-v="0"]');
+    assert.notEqual(await txt('liftV0'), integral);
+    await click('#example [data-v=regular]');
+    await set('cut', 400);
+    assert.equal(await h('liftV0'), 64);
+    assert.equal(await txt('checkV1'), await txt('liftV1'));
+    const download = p.waitForEvent('download');
+    await click('#save');
+    const lifted = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+    assert.equal(lifted.family, 'regular');
+    assert.equal(lifted.view.axis, 0);
+    assert.ok(Math.abs(lifted.view.product - 256 / 45) < 1e-10);
+    await click('#lesson [data-v=bodies]');
+    assert.equal(await txt('tipO'), '45°');
+    await click('#probe [data-v=Y]');
+    await click('#body');
+    assert.match(await txt('hint'), /Body facet (\d+) ↔ polar vertex \1 /);
+    await click('#dual');
+    assert.match(await txt('hint'), /Polar facet (\d+) ↔ body vertex \1 /);
+    await click('#probe [data-v=min]');
+    assert.equal(await txt('ratio'), '1.5414');
+    await set('tip', 26);
+    assert.notEqual(await txt('ratio'), '1.5414');
+    const pending = p.waitForEvent('download');
+    await click('#save');
+    const data = JSON.parse(await readFile(await (await pending).path(), 'utf8'));
+    assert.ok(Math.min(...data.axisRatios) > data.ratios[0]);
+    assert.equal(data.view.tip, 26);
+    assert.equal(data.view.ratio.toFixed(4), await txt('ratio'));
+    assert.equal(data.body.vertices.length, 4 * data.vertexSources.length);
+    await click('#display [data-v=shadow]');
+    await click('#family [data-v=regular]');
+    for (const [n, label] of [
+      [100, '16-cell'],
+      [200, '24-cell'],
+      [400, 'Tesseract']
+    ]) {
+      await set('t', n);
+      assert.equal(await txt('name'), label);
+    }
+    await set('shear', 83);
+    assert.equal(await txt('ratio'), '1.0000');
+    await click('#reset');
+    assert.equal(await txt('tO'), '2.35');
+    assert.deepEqual(errors, []);
+    await p.close();
+    console.log('Offline polar lab passed at width', width);
+  }
+} finally {
+  await browser.close();
+}

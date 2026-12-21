@@ -227,10 +227,10 @@ describe('source-linked sheet — withheld from the built gallery', () => {
       'hard-disks.html', 'hopf.html', 'index.html', 'knots.html', 'measure-4d.html',
       'mechanics-workbench.html', 'moving-latch.html', 'nd-contact.html', 'nursery.html', 'parallel-sections.html',
       'penrose.html', 'physics-browser.html', 'platonic-brots.html', 'playground.html', 'poincare-walk.html',
-      'polychora.html', 'polytope-browser.html', 'product-browser.html', 'provenance-browser.html', 'quaternion-julia.html',
-      'rigid-body4.html', 'scene.html', 'slicer-study.html', 'spatial-4d-contact-classic.html', 'spatial-4d-contact.html',
-      'spatial-4d-turn-classic.html', 'spatial-4d-turn.html', 'spectre-walk.html', 'tesseract.html', 'topology-sections.html',
-      'torus-post.html', 'wythoff.html'
+      'polar-lab.html', 'polychora.html', 'polytope-browser.html', 'product-browser.html', 'provenance-browser.html',
+      'quaternion-julia.html', 'rigid-body4.html', 'scene.html', 'slicer-study.html', 'spatial-4d-contact-classic.html',
+      'spatial-4d-contact.html', 'spatial-4d-turn-classic.html', 'spatial-4d-turn.html', 'spectre-walk.html', 'tesseract.html',
+      'topology-sections.html', 'torus-post.html', 'wythoff.html'
     ]);
     expect(built).not.toContain('source-linked-sheet.html');
 
@@ -249,8 +249,8 @@ describe('source-linked sheet — withheld from the built gallery', () => {
     const linked = [...new Set(
       [...gallery.matchAll(/href="\.\/([a-z0-9-]+\.html)(?:[?#][^"]*)?"/g)].map((match) => match[1]!)
     )].sort();
-    expect(linked.length).toBe(45);
-    for (const page of ['ecology','bellweaver','nursery','foldwater'])
+    expect(linked.length).toBe(46);
+    for (const page of ['polar-lab','ecology','bellweaver','nursery','foldwater'])
       expect(linked).toContain(page+'.html');
     expect(linked).toContain('measure-4d.html');
     expect(linked).toContain('convex-duality.html');

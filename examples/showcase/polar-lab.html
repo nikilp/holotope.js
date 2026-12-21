@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c151d">
+<title>The polar lab · Holotope</title>
+<link rel="stylesheet" href="./src/polar-lab/style.css">
+</head>
+<body>
+<main>
+<header>
+  <div class="mark"><svg width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M16 2 30 16 16 30 2 16Z M16 2V30M2 16H30"/><path stroke="#fab978" d="M6 6H26V26H6Z"/></svg> Holotope <span>/</span> <small>4D studies</small></div>
+  <div class="tools"><button id="reset">Reset</button><button id="save">Export JSON <span>↓</span></button></div>
+</header>
+<div class="intro">
+  <div><h1>The polar lab</h1><p id="question">Can all four axes miss the weakest direction?</p></div>
+  <div class="seg" id="lesson" role="group" aria-label="Study">
+    <button data-v="bodies">Bodies</button><button data-v="ellipses">Ellipsoids</button><button data-v="proof">4D → 6D</button>
+  </div>
+</div>
+<div class="workspace" id="workspace">
+<section class="left">
+  <div class="stage" id="ellipses">
+    <div class="row chartHead"><h2>2D projection <small> · shared scale</small></h2>
+      <div class="seg" id="comparison" role="group" aria-label="Ellipsoid comparison">
+        <button data-v="bound">Containment</button><button data-v="raw">Raw pair</button>
+      </div>
+    </div>
+    <div class="plot">
+      <canvas id="chart" aria-label="Two ellipses and their supporting lines. Drag to turn the normal, or use the probe slider."></canvas>
+      <div class="key">
+        <div><span id="innerLabel"></span> <strong id="innerH"></strong></div>
+        <div><span>Inertia of K°</span> <strong id="outerH"></strong></div>
+        <small>Support distances</small><b id="localRatio"></b>
+      </div>
+    </div>
+    <div class="caption" id="reading"></div>
+  </div>
+  <div class="stage" id="bodies" hidden>
+    <div class="row chartHead"><h2>3D views <small> · fit separately</small></h2>  <div class="seg" id="display" role="group" aria-label="Display">
+    <button data-v="both">Overlay</button><button data-v="section">Section</button><button data-v="shadow">Shadow</button>
+  </div>
+</div>
+    <div class="pair">
+      <div class="viewport"><h2><i></i> Body <em>K</em></h2>
+        <canvas id="body" aria-label="Body. Drag to orbit or select a section face."></canvas>
+        <div class="read"><span id="leftCount"></span><strong id="leftV"></strong></div>
+      </div>
+      <div class="viewport twin"><h2><i></i> Polar <em>K°</em></h2>
+        <canvas id="dual" aria-label="Polar. Drag to orbit or select a section face."></canvas>
+        <div class="read"><span id="rightCount"></span><strong id="rightV"></strong></div>
+      </div>
+    </div>
+    <div class="caption"><span id="hint"></span><button id="spin" aria-pressed="false">Auto orbit</button></div>
+  </div>
+  <div class="panel form">
+    <div class="row"><h2>Shape the body</h2><output id="name"></output></div>
+    <div id="family" class="seg" role="group" aria-label="Cut family">
+      <button data-v="regular">Equal cuts</button><button data-v="weighted">Double W</button><button data-v="oblique">Tilted cut</button>
+    </div>
+    <div class="sliders">
+      <label>Cut radius <output id="tO"></output><input id="t" type="range" min="100" max="400" value="235" step="1"></label>
+      <label>Shear X along W <output id="sO"></output><input id="shear" type="range" min="-100" max="100" value="0" step="1"></label>
+    </div>
+    <p id="equation"></p>
+  </div>
+</section>
+<aside class="panel">
+  <div class="row"><h2>Direction probe</h2><span class="tag">4D</span></div>
+  <div class="stat"><strong id="ratio"></strong><span>× matrix reference</span></div>
+  <p id="insight" aria-live="polite"></p>
+  <div id="probe" aria-label="Probe directions" role="group"></div>
+  <label>Turn the normal <output id="tipO"></output><input id="tip" type="range" min="-90" max="90" value="0"></label>
+  <div class="row"><small>Normal</small><code id="coords"></code></div>
+  <div class="bounds">
+    <div class="result"><span>Body product <small>Reference 10.6667</small></span><b id="product"></b></div>
+    <div class="result"><span>Inertia product <small id="inertiaRef"></small></span><b id="inertia"></b></div>
+  </div>
+  <p id="status"></p>
+</aside>
+</div>
+<div id="proof" hidden>
+  <div class="panel proofControls">
+    <div>
+      <h2>One coordinate becomes three</h2>
+      <p>Separate example · no shear or tilted plane. Each sign can flip independently. Replace one coordinate by the radius of a 3D shell; keep the other three.</p>
+    </div>
+    <div class="form">
+      <div id="example" class="seg" role="group" aria-label="Worked example">
+        <button data-v="weighted">Double W</button><button data-v="regular">Equal cuts</button>
+      </div>
+      <label>Cut radius <output id="cutO"></output><input type="range" id="cut" min="100" max="400" value="235"></label>
+    </div>
+    <div class="form">
+      <div id="coordinate" class="seg" role="group" aria-label="Coordinate to replace">
+        <button data-v="0">X</button><button data-v="1">Y</button><button data-v="2">Z</button><button data-v="3">W</button>
+      </div>
+      <label>Fraction of each radius <output id="progressO"></output><input type="range" id="progress" min="0" max="100" value="66"></label>
+    </div>
+    <code id="liftEquation"></code>
+  </div>
+  <div class="proofPair">
+    <section class="panel lifted">
+      <h2>K · Cube shells <span>‖z‖∞ = r</span></h2>
+      <div class="plots" id="plots0"></div>
+      <code id="slice0"></code>
+      <p>Cube volume is 8r³. Its derivative is 24r². The curve multiplies this derivative by the 3D section volume at height r.</p>
+      <div class="result"><span>Area under curve · 6D volume</span><b id="liftV0"></b></div>
+      <div class="result"><span>12 × body moment · from 4D facets</span><b id="checkV0"></b></div>
+    </section>
+    <section class="panel lifted">
+      <h2>K° · Octahedral shells <span>‖z‖₁ = r</span></h2>
+      <div class="plots" id="plots1"></div>
+      <code id="slice1"></code>
+      <p>Octahedron volume is 4r³/3. Its derivative is 4r². The curve multiplies this derivative by the 3D section volume at height r.</p>
+      <div class="result"><span>Area under curve · 6D volume</span><b id="liftV1"></b></div>
+      <div class="result"><span>2 × polar moment · from 4D facets</span><b id="checkV1"></b></div>
+    </section>
+  </div>
+  <div class="panel deduction">
+    <div><small>6D volume product</small><strong id="six"></strong><p>Reference 4⁶ / 6! = 256/45</p></div>
+    <div><small>4D moment product</small><strong id="four"></strong><p>Reference (256/45) / 24 = 32/135</p></div>
+    <div><h2 id="agreement"></h2><p>Each moment counts positive and negative heights, hence 24/2 and 4/2. Divide the unconditional 6D volume bound by 12 × 2. Sign symmetry makes the matrices diagonal, so checking each coordinate suffices here.</p></div>
+  </div>
+</div>
+<p id="error" role="alert" hidden></p>
+<div class="sources">
+  <section>
+    <h2><a href="https://arxiv.org/abs/2612.28784" target="_blank" rel="noopener">Li, Wan &amp; Zhang · Inertia ellipsoids →</a></h2>
+    <p>Conjecture 1 asks for containment in every direction. Theorem 1.5 covers independent sign symmetry and its linear images. The 6D example illustrates <a href="https://arxiv.org/pdf/2612.28784#page=31" target="_blank" rel="noopener">§9, Lemma 9.2</a>.</p>
+  </section>
+  <section>
+    <h2><a href="https://github.com/openai/math/blob/main/lean/docs/087.md" target="_blank" rel="noopener">OpenAI · Mahler inequalities →</a></h2>
+    <p>From this source we use only the ordinary symmetric volume bound: |K| |K°| ≥ 32/3 in 4D. The lab does not run Lean or reconstruct the proof. All illustrations and cut families are Holotope’s.</p>
+  </section>
+</div>
+<details>
+  <summary>Reading the figures &amp; reproducing the calculation</summary>
+  <article>
+    <section><h2>Body and polar</h2>
+    <p>K° consists of all y with x · y ≤ 1 for every x in K. Both bodies are symmetric about zero. Shear sends x to x + s w; the polar uses the inverse transpose, w to w − s x.</p>
+    <p>In Bodies, fills are central 3D sections perpendicular to the normal. Lines are projected edges. These pictures need not be polar to one another. Each fits its own frame; orbit moves the camera. Volumes are for the entire 4D bodies.</p>
+    <p>Tap a face to locate the vertex dual to its original 4D facet. The marked point can lie outside the opposite section.</p></section>
+    <section><h2>What the ellipses mean</h2>
+    <p>At unit density, A = ∫<sub>K</sub> xxᵀ dx and B = M(K°), without dividing by volume. The inertia ellipsoid E(K) = A<sup>1/2</sup> B₂⁴ is the image of the unit ball under the positive square root of A. Its volume is (π²/2)√det A. Multiply the two inertia volumes to obtain the inertia product.</p>
+    <p>The proposal B ⪰ c A⁻¹, c = 32/135, means that E(K°) contains √c E(K)°. Its determinant consequence is the inertia product reference (π²/2)² c². The polar of an ellipsoid and the ellipsoid of a polar are different constructions.</p>
+    <p>We project both ellipsoids onto a plane spanned by the initial probe and one perpendicular axis. Turning the normal within that plane preserves the true support distances. A single picture cannot check every direction.</p></section>
+    <section><h2>What the probe measures</h2>
+    <p>The ratio is uᵀ B u / (c uᵀ A⁻¹u). The extremes come from all four generalized eigenvalues, even if the current plane misses them. A tied extreme need not give a unique direction. Choose Equal cuts at radius 4 for equality, then try the Tilted cut at 2.35.</p>
+    <p>The 6D view integrates shell contributions over all positive radii, separately for each side. Only the three replacement coordinates are drawn. Shell icons fit their own frames. The slider samples the curves without changing their integrals.</p>
+    <p>Export JSON records the active experiment. Slab incidence uses bounded integer arithmetic. Vertices, moments, slice integration and eigenvalues use floating point. Agreement is a numerical check, not a proof.</p></section>
+  </article>
+</details>
+</main>
+<script type="module" src="./src/polar-lab/main.ts"></script>
+</body>
+</html>

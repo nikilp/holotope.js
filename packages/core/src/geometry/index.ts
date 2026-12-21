@@ -2,6 +2,17 @@ export { convexSectionProfile4 } from './section-profile.js';
 export { dualFaceLattice4, polarVertices4 } from './polarity.js';
 export { convexSectionVolume3 } from './section-volume.js';
 export {
+  intersectSlabs4,
+  type SlabIntersection4,
+  type SlabBody4,
+  type IntegerSlab4
+} from './slabs4.js';
+export {
+  inertiaEllipsoidN,
+  polarMomentSpectrumN,
+  type PolarMomentSpectrumN
+} from './polar-moments.js';
+export {
   linkRoundSphereN,
   type RoundSphereN,
   type RoundSphereLinkN,

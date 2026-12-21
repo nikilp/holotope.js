@@ -16,6 +16,8 @@
     "check:bellweaver": "node --experimental-strip-types scripts/check-bellweaver.mjs",
     "build:foldwater": "node scripts/build-foldwater.mjs",
     "build:measure-4d": "node scripts/build-measure-4d.mjs",
+    "build:polar-lab": "node scripts/build-polar-lab.mjs",
+    "check:polar-lab": "node scripts/check-polar-lab.mjs",
     "build:section-studies": "node scripts/build-section-studies.mjs",
     "typecheck": "pnpm run examples && tsc --noEmit",
     "examples": "node scripts/extract-examples.mjs"
