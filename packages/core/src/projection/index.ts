@@ -55,3 +55,4 @@ export {
   type SourceAffineLineageN
 } from './section.js';
 export { CameraN } from './camera.js';
+export { ParallelSectionPlan4, type ParallelSection4 } from './parallel-sections.js';

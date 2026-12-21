@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <title>4D measurement lab · Holotope</title>
+  <link rel="stylesheet" href="./src/measure-4d/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="cube-icon" viewBox="0 0 24 24"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10ZM2 7.5 12 13l10-5.5M12 13v10"/></symbol>
+  <symbol id="back-icon" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="play-icon" viewBox="0 0 24 24"><path fill="currentColor" d="m6 4 13 8-13 8z"/></symbol>
+  <symbol id="pause-icon" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="export-icon" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="close-icon" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+</defs></svg>
+<header><div class="wrap bar">
+  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="m18 2 14 8v16l-14 8-14-8V10zM4 10l14 8 14-8M18 18v16M4 26l14-8 14 8"/><path class="cross" d="m2 20 16-9 16 9-16 9z"/></svg>Holotope</div>
+  <h1>4D measurement lab</h1>
+  <nav>
+    <button id="help" aria-label="How it works"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 7v.3"/></svg><span>How it works</span></button>
+    <button id="reset" aria-label="Reset lab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></svg><span>Reset</span></button>
+    <button id="export" class="border" aria-label="Export measurements"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#export-icon"/></svg><span>Export</span></button>
+  </nav>
+</div></header>
+<main class="wrap">
+  <div class="toolbar">
+    <div class="switch" role="group" aria-label="Choose a solid">
+      <button data-shape="cube" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cube-icon"/></svg>Tesseract</button>
+      <button data-shape="cross" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 11-9 9-9-9zM3 13l9 2 9-2M12 2v20"/></svg>16-cell</button>
+      <button data-shape="simplex" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 18H2zM12 2v13L2 20M12 15l10 5"/></svg>5-cell</button>
+      <button data-shape="cell24" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l18 10H3L21 7H3M12 2v20"/></svg>24-cell</button>
+    </div>
+    <div class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg>Drag to orbit · Select a face or point</div>
+  </div>
+  <div id="failure" role="alert" hidden></div>
+  <section class="panel stage" aria-label="Linked geometry">
+    <div class="views">
+      <figure id="leftView">
+        <figcaption><span class="eyebrow"><i></i><span id="fromLabel">Source · K</span></span><h2 id="fromName">Tesseract</h2></figcaption>
+        <canvas id="sourceView" aria-label="4D source projection. Select a facet center or use the facet stepper."></canvas>
+        <output id="facetTag" class="cap"></output>
+      </figure>
+      <figure id="middleView">
+        <figcaption><span class="eyebrow"><i></i>3D section</span><h2 id="liveVolume">V₃</h2></figcaption>
+        <canvas id="sectionView" aria-label="Three-dimensional section. Pick a triangle to pin its source facet."></canvas>
+        <span id="empty" hidden>Outside the solid</span>
+        <output id="sectionTag" class="cap"></output>
+      </figure>
+      <figure id="rightView">
+        <figcaption><span class="eyebrow"><i></i><span id="toLabel">Polar · K°</span></span><h2 id="toName">16-cell</h2></figcaption>
+        <canvas id="oppositeView" aria-label="Polar projection. Select a vertex to pin its corresponding facet."></canvas>
+        <output id="vertexTag" class="cap"></output>
+      </figure>
+    </div>
+    <div class="selection">
+      <div class="stepper">
+        <button id="prev" aria-label="Previous facet"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#back-icon"/></svg></button>
+        <b id="pin"></b>
+        <button id="next" aria-label="Next facet"><svg style="transform:rotate(180deg)"><use href="#back-icon"/></svg></button>
+      </div>
+      <output id="lineage" aria-live="polite"></output>
+      <button id="locate" title="Move the cut to the selected facet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg>Find facet</button>
+      <button id="swap" title="Switch which body is sliced"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg><span id="swapLabel">Slice polar</span></button>
+    </div>
+    <div class="sweep">
+      <button id="play" aria-label="Sweep" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><use id="playIcon" href="#play-icon"/></svg><span>Sweep</span></button>
+      <label for="height">Cut height <em>w</em></label>
+      <div class="track"><div class="ticks"></div><div id="band" title="Height range of the selected facet"></div><input type="range" id="height" min="-2" max="2" step="0.00001" value="0"></div>
+      <input type="number" step="any" id="heightValue" aria-label="Cut height value" value="0">
+      <button id="zero" title="Return to the central slice" aria-label="Center cut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 8l4 4-4 4m18-8-4 4 4 4"/></svg></button>
+    </div>
+  </section>
+  <div class="dashboard">
+    <section class="panel sliders">
+      <div class="heading"><h2>Transform</h2><button id="align">Align axes</button></div>
+      <label for="turn">4D rotation <output id="turnOut"></output></label>
+      <input id="turn" type="range" min="-180" max="180" value="34" step="1">
+      <label for="stretch">Stretch <output id="stretchOut"></output></label>
+      <input id="stretch" type="range" min="0.5" max="2" step=".01" value="1">
+      <label for="shear">Shear <output id="shearOut"></output></label>
+      <input id="shear" type="range" min="-1.25" max="1.25" step=".01" value="0">
+    </section>
+    <section class="panel profile">
+      <div class="heading"><h2>Section volume</h2><span class="tiny" id="curveName"></span></div>
+      <canvas id="graph" aria-label="Section volume versus height. Click or drag to move the cut."></canvas>
+      <div class="graphFoot"><span><i></i> <span id="areaLabel">Area under curve</span></span><output id="area"></output></div>
+    </section>
+    <section class="panel results">
+      <div class="heading"><h2>4D volume</h2><span id="status"></span></div>
+      <table aria-label="Volume comparison">
+        <thead><tr><th>Method</th><th class="k">Source K</th><th class="d">Polar K°</th></tr></thead>
+        <tbody id="results"></tbody>
+      </table>
+      <div class="product"><div>Volume product <small id="productDelta"></small></div><strong id="product"></strong></div>
+    </section>
+  </div>
+  <details id="more" class="panel">
+    <summary>Affine invariants &amp; numerical checks</summary>
+    <div class="extra"><div><h3>Shape under deformation</h3><table><thead><tr><th>Quantity</th><th class="k">Source K</th><th class="d">Polar K°</th></tr></thead><tbody id="quantities"></tbody></table></div>
+      <div><h3>Selected facet</h3><p id="support"></p><p id="rangeText"></p><p id="slabs"></p></div>
+    </div>
+    <p>Stretch and shear act on the source. Its polar follows the inverse transpose. Their volumes change reciprocally. The isotropic constant <em>L</em> uses the determinant of the mass-normalized covariance; its condition number κ measures how unequal the spread has become.</p>
+  </details>
+</main>
+<dialog id="guide">
+  <div class="heading"><h2>How it works</h2><button data-close aria-label="Close guide"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close-icon"/></svg></button></div>
+  <h3>Follow one facet</h3>
+  <p>Pick a triangle in the middle, a facet center on the left, or a vertex on the right. Gold marks the same geometric relationship across all three views. Drag any solid to orbit. A dashed outline marks a hidden facet.</p>
+  <p>The side views are projections, individually fitted. The middle is a true 3D cut. Sweep it past the solid and back: the pin stays attached to its 4D facet. The gold line under the slider marks its height range.</p>
+  <h3>Recover the fourth dimension</h3>
+  <p>Try <b>Reset</b>, then <b>Align axes</b>. The tesseract has a cube of volume 8 at every interior height from −1 to 1. The area under that curve is 16. Choose <b>Slice polar</b> for the 16-cell’s pointed profile. Click either curve to move the cut.</p>
+  <p>Each convex cut is measured by joining its boundary triangles to an interior point. Within each interval between vertex heights its volume is at most cubic. Two interior Gauss samples per interval give the integral; two more draw the curve. At a supporting facet the display takes the interior limit.</p>
+  <h3>Test what stays fixed</h3>
+  <p>Double stretch. The source volume doubles, the polar volume halves, and their product stays fixed. Shear changes shape and the graph, but preserves both volumes. The direct check uses 4D boundary mass properties before projection. “Matched” requires relative errors below 10⁻¹⁰.</p>
+  <p class="keys">Space: sweep / pause · ← →: step height · [ ]: change facet · 0: center</p>
+</dialog>
+<dialog id="downloads">
+  <div class="heading"><h2>Export measurements</h2><button data-close aria-label="Close export"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#close-icon"/></svg></button></div>
+  <p>Save the current experiment, including its deformation and the active section.</p>
+  <button class="border" id="json"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#export-icon"/></svg>Experiment &amp; geometry · JSON</button>
+  <button class="border" id="csv"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#export-icon"/></svg>Both volume curves · CSV</button>
+  <button class="border" id="png"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#export-icon"/></svg>Linked views &amp; chart · PNG</button>
+</dialog>
+<script type="module" src="./src/measure-4d/main.ts"></script>
+</body>
+</html>

@@ -281,6 +281,51 @@ interior cut orthogonal to that interval is the same 3-box. Prefer a simplex,
 cross-polytope, or another non-product source when changing section geometry is
 the subject of the visualization.
 
+## Measure several parallel cuts of one pose
+
+Use `ParallelSectionPlan4` when the pose and normal stay fixed as the cut
+moves. The default normal is positive w. Signed offsets are distances along
+the unit normal, including when you pass an oblique direction.
+
+```ts
+import { create600Cell, ParallelSectionPlan4, type ParallelSection4 } from '@holotope/core';
+
+const body = create600Cell({ radius: 1 });
+const boundary = body.cellsOfDim(3)[0]!;
+const plan = new ParallelSectionPlan4(boundary.indices);
+plan.prepare(body.positions);
+
+function keep(cut: ParallelSection4) {
+  const n = cut.triangles;
+  return {
+    height: cut.offset,
+    xyzw: cut.points.slice(0, 12 * n),
+    tetrahedra: cut.owners.slice(0, n),
+    edges: cut.edgeVertices.slice(0, 6 * n),
+    weights: cut.edgeParameters.slice(0, 3 * n)
+  };
+}
+
+const stack = plan.slice([-0.25, 0, 0.25]).map(keep);
+plan.prepare(body.positions, [1, 0, 0, 1]);
+const oblique = plan.slice([0])[0]!;
+console.log(stack[1]!.tetrahedra.length, oblique.triangles);
+```
+
+The plan copies topology at construction and packed world positions at
+`prepare`. Call `prepare` again after a pose or normal change. The result
+slots and buffers are borrowed: consume them before the next call or copy
+their active prefixes as above. For long sweeps, use small batches of up to
+eight ascending offsets to bound storage and share candidate classification.
+
+The candidate filter widens oblique intervals for rounding error and passes
+the original snap tolerance to the ambient slicer. `owners[t]` is always an
+index in the input tetrahedron group. For a tetrahedralized convex boundary,
+`tetToCell[owners[t]]` identifies its parent facet. The measurement lab uses
+that index to select the matching vertex of the combinatorial dual. Its
+integration method assumes convex, closed sections; an arbitrary tetrahedron
+group need not have that property.
+
 ## Add visual 4D rotation from pointer drag
 
 Use `DragRotation4D` for inspection. It maps pointer deltas to a `Rotor4` in

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450">
+  <title>4D measurement lab: a facet, its section, and its polar vertex</title>
+  <defs>
+    <linearGradient id="fill" x2="0" y2="1">
+      <stop stop-color="#68e4ce" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#68e4ce" stop-opacity=".04"/>
+    </linearGradient>
+    <path id="cube" d="M0 40 88 0 158 42 69 86Z M0 40V146L69 191 158 149V42 M69 86V191 M0 146 88 106 158 149 M88 106V0"/>
+  </defs>
+  <rect width="800" height="450" fill="#0c121e"/>
+  <g stroke-width="2.5" fill="none" stroke-linejoin="round">
+    <g transform="translate(34 36)" stroke="#68e4ce" opacity=".85">
+      <use href="#cube"/>
+      <path d="M0 40 59 79 M88 0 147 39 M158 42 217 81 M69 86 128 125 M0 146 59 185 M69 191 128 230 M158 149 217 188 M88 106 147 145" opacity=".6"/>
+      <use href="#cube" transform="translate(59 39)" fill="#ffbc63" fill-opacity=".08" stroke="#ffbc63"/>
+    </g>
+    <g transform="translate(298 36)" stroke="#0d3e41">
+      <path fill="#87edd8" d="M0 66 85 0 178 22 212 82 94 112Z"/>
+      <path fill="#37aa9d" d="M0 66 94 112 96 230 21 193Z"/>
+      <path fill="#ee9d43" d="M94 112 212 82 184 204 96 230Z"/>
+      <path fill="#ffd290" stroke="#ffcf7b" d="M94 112 212 82 143 156Z"/>
+      <path d="M0 66 110 54 212 82M85 0 110 54 178 22M94 112 110 54 M94 112 52 149 0 66M21 193 52 149 96 230M96 230 143 156 184 204" opacity=".6"/>
+    </g>
+    <g transform="translate(554 36)" stroke="#b69aff">
+      <path d="M100 0 2 149 91 230 208 70Z M100 0 41 61 91 230 165 176Z M2 149 41 61 208 70 165 176Z M2 149 208 70M41 61 165 176M100 0 91 230" opacity=".7"/>
+      <circle cx="41" cy="61" r="20" fill="#ffc775" opacity=".25" stroke="none"/>
+      <circle cx="41" cy="61" r="8" fill="#ffd290" stroke="#fff2ce"/>
+    </g>
+    <path stroke="#293649" d="M55 310H745 M55 360H745 M55 410H745"/>
+    <path fill="url(#fill)" stroke="#68e4ce" stroke-width="4" d="M66 410C187 410 190 300 400 300S613 410 734 410"/>
+    <path stroke="#ffbf6c" stroke-dasharray="6 6" d="M477 306V410"/>
+    <circle cx="477" cy="306" r="8" fill="#ffbf6c" stroke="#fff2ce"/>
+  </g>
+</svg>

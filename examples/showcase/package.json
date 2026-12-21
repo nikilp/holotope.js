@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm run examples && vite",
     "build": "pnpm run examples && vite build",
+    "build:measure-4d": "node scripts/build-measure-4d.mjs",
     "build:section-studies": "node scripts/build-section-studies.mjs",
     "typecheck": "pnpm run examples && tsc --noEmit",
     "examples": "node scripts/extract-examples.mjs"

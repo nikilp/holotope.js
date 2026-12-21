@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The 4D measurement lab links a section triangle to its source tetrahedron,
+  facet and polar vertex. Sweep either solid, deform the pair, compare direct
+  and integrated volumes, and export JSON, CSV or an image.
+- `ParallelSectionPlan4` in `@holotope/core` prepares one world-space snapshot
+  for multiple parallel cuts. The lab and the parallel sections example both
+  use it. Original tetrahedron and edge identities survive candidate filtering.
+
 ## v0.0.34
 
 ### Nine relations of E₈

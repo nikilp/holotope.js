@@ -83,6 +83,13 @@ pnpm verify
 pnpm --filter @holotope/showcase dev
 ```
 
+For the [4D measurement lab](examples/showcase/measure-4d.html), open
+`/measure-4d.html` on the showcase dev server. For an offline copy, run
+`pnpm --filter @holotope/showcase build:measure-4d` after building the packages.
+Open `examples/showcase/dist/holotope-4d-lab.html` in a browser. Pick a section
+triangle, trace it to a source facet and polar vertex, then sweep the cut and
+compare the integrated volume with a direct measurement.
+
 To try the [Poincaré walk](scripts/poincare/README.md) offline, run
 `pnpm --filter @holotope/showcase build:section-studies` after building the
 packages, then open `examples/showcase/dist-section-studies/index.html`.

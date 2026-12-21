@@ -1,10 +1,12 @@
+import { units, roundedRatio } from '../math/binary64.js';
+
 // The geometric tolerance is a modelling choice. Rounding error determines
 // when to evaluate the comparison more carefully; it never widens the band.
 // For n products and n additions/subtractions the forward error is bounded
 // by gamma_(n+1) times the sum of absolute terms, plus underflow. Use a
 // generous envelope for the rounded magnitude and both threshold operations.
 // JS typed-array dimensions give (n+2)*EPSILON << 1.
-function errorBudget(magnitude: number, dim: number): number {
+export function errorBudget(magnitude: number, dim: number): number {
   return 4 * (dim + 2) * (Number.EPSILON * magnitude + Number.MIN_VALUE);
 }
 
@@ -38,19 +40,6 @@ export function planeValueN(
   return resolve(n, offset, point, value, band);
 }
 
-// A finite binary64 is an integer multiple of 2^-1074. Only ambiguous
-// comparisons take this branch. Products use the 2^-2148 grid.
-const view = new DataView(new ArrayBuffer(8));
-function units(x: number): bigint {
-  if (x === 0) return 0n;
-  view.setFloat64(0, x);
-  const bits = view.getBigUint64(0);
-  const exp = (bits >> 52n) & 2047n;
-  const fraction = bits & ((1n << 52n) - 1n);
-  const raw = exp === 0n ? fraction : ((1n << 52n) | fraction) << (exp - 1n);
-  return x < 0 ? -raw : raw;
-}
-
 function residualUnits(n: Float64Array, offset: number, p: ArrayLike<number>, base: number) {
   if (!Number.isFinite(offset)) return undefined;
   let sum = -(units(offset) << 1074n);
@@ -79,23 +68,6 @@ function resolve(n: Float64Array, offset: number, p: ArrayLike<number>, value: n
   const rounded = Number(high) * 2 ** (Number(shift) - 2148);
   const distance = band !== undefined && rounded === 0 ? Number.MIN_VALUE : rounded;
   return sum < 0n ? -distance : distance;
-}
-
-// Round a signed ratio once, including coordinates larger than one.
-// The denominator is positive. Scale the divisor for large results.
-function roundedRatio(numerator: bigint, denominator: bigint): number {
-  if (numerator === 0n) return 0;
-  const abs = numerator < 0n ? -numerator : numerator;
-  let exponent = BigInt(abs.toString(2).length - denominator.toString(2).length);
-  if (exponent >= 0n ? abs < (denominator << exponent) : (abs << -exponent) < denominator)
-    exponent--;
-  const power = exponent < -1022n ? -1074n : exponent - 52n;
-  const scaled = power < 0n ? abs << -power : abs;
-  const divisor = power > 0n ? denominator << power : denominator;
-  let q = scaled / divisor;
-  const twiceRemainder = 2n * (scaled % divisor);
-  if (twiceRemainder > divisor || (twiceRemainder === divisor && (q & 1n))) q++;
-  return Number(numerator < 0n ? -q : q) * 2 ** Number(power);
 }
 
 // Ordinary edges need just t. On an extreme edge t can round to an endpoint

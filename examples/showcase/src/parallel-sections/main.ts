@@ -101,8 +101,7 @@ function display() {
   if (document.activeElement !== owner) owner.value = String(pin);
   owner.max = String(model.size - 1);
   byId('hits').textContent = hits + ' / ' + count + ' cuts';
-  const min = model.ranges[2 * pin]!,
-    max = model.ranges[2 * pin + 1]!;
+  const [min, max] = model.rangeOf(pin);
   byId('range').textContent = 'Pin spans w ' + format(min) + ' to ' + format(max);
   byId('band').style.left = percent(min);
   byId('band').style.right = percent(-max);
@@ -180,9 +179,9 @@ owner.onchange = () => {
 };
 byId('focus').onclick = () => {
   stop();
-  const width = model.ranges[2 * pin + 1]! - model.ranges[2 * pin]!;
-  center.value = String(model.ranges[2 * pin]! + width / 2);
-  if (count > 1) step.value = String((width / (count - 1)) * 0.9);
+  const [min, max] = model.rangeOf(pin);
+  center.value = String((min + max) / 2);
+  if (count > 1) step.value = String(((max - min) / (count - 1)) * 0.9);
   update();
 };
 body.onchange = () => {

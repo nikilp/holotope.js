@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CellComplex, HyperplaneSlice4, sliceTetrahedraAmbient } from '@holotope/core';
 import {
-  buffers,
   incidence,
   offsets,
   ParallelSections,
@@ -10,6 +9,18 @@ import {
 } from '../src/parallel-sections/model.js';
 import { guide, project } from '../src/parallel-sections/view.js';
 
+function buffers(n: number) {
+  return {
+    points: new Float64Array(24 * n),
+    owners: new Uint32Array(2 * n),
+    edgeVertices: new Uint32Array(12 * n),
+    edgeParameters: new Float64Array(6 * n),
+    triangles: 0,
+    offset: NaN,
+    generation: -1,
+    marched: 0
+  };
+}
 function equalBytes(a: Float64Array | Uint32Array, b: Float64Array | Uint32Array, n: number) {
   const bytes = (x: typeof a) => Buffer.from(x.buffer, x.byteOffset, x.BYTES_PER_ELEMENT * n);
   expect(bytes(a).equals(bytes(b))).toBe(true);
