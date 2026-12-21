@@ -57,6 +57,7 @@ export default defineConfig({
         foldwater: local('./foldwater.html'),
         bellweaver: local('./bellweaver.html'),
         nursery: local('./nursery.html'),
+        ecology: local('./ecology.html'),
         playground: local('./playground.html'),
         parallelSections: local('./parallel-sections.html'),
         dimensionBridge: local('./dimension-bridge.html'),

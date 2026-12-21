@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320">
+<defs>
+  <radialGradient id="floor"><stop stop-color="#13606b"/><stop offset="1" stop-color="#031828"/></radialGradient>
+  <radialGradient id="light"><stop stop-color="#a2fff4" stop-opacity=".68"/><stop offset="1" stop-color="#a2fff4" stop-opacity="0"/></radialGradient>
+  <g id="ray">
+    <path d="M48 0Q34-12 22-36T-2-76Q-32-48-19-18Q-15-8-36 0Q-15 8-19 18Q-32 48-2 76Q9 67 22 36T48 0" fill="currentColor"/>
+    <path d="M-28 0Q-53 9-78 1T-132 4" stroke="currentColor" stroke-width="3" fill="none"/>
+    <path d="M33-6Q3-36-1-60M33 6Q3 36-1 60" stroke="#14314c" fill="none" stroke-width="2"/>
+    <circle cx="31" cy="-6" r="3.5" fill="#092839"/><circle cx="31" cy="6" r="3.5" fill="#092839"/>
+  </g>
+  <g id="flower"><circle r="57" fill="url(#light)"/><circle r="22" fill="#2b9194" stroke="#92ffdb" stroke-width="9" stroke-dasharray="3 9"/><circle r="11" fill="#bbfff0"/></g>
+  <g id="rock"><path d="M0 -33L32 -15L31 20L3 31L-34 18L-33 -17Z" fill="#14506b" stroke="#41808a"/><circle r="15" fill="none" stroke="#a79bef" stroke-width="9" stroke-dasharray="7 9"/><circle r="5" fill="#70e4de"/></g>
+</defs>
+<rect width="640" height="320" fill="url(#floor)"/>
+<g color="#88efda"><use href="#ray" transform="translate(180 117) rotate(18)"/><use href="#ray" transform="translate(106 208) scale(.45)"/><use href="#ray" transform="translate(200 231) rotate(-15) scale(.64)" color="#cfacff"/></g>
+<path d="M180 117Q252 178 314 167T540 105" fill="none" stroke="#ffe298" stroke-width="2" stroke-dasharray="4 6"/>
+<use href="#rock" x="315" y="10"/><use href="#rock" x="315" y="74"/><use href="#rock" x="315" y="241"/><use href="#rock" x="315" y="305"/>
+<use href="#flower" x="537" y="109"/><use href="#flower" x="569" y="235"/>
+<use href="#ray" transform="translate(395 149) rotate(159) scale(.78)" color="#ffd475"/>
+<circle cx="391" cy="146" r="9" fill="#fffbd1" stroke="#fde790" stroke-width="3"/>
+</svg>

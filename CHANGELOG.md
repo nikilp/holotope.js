@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Living Reef simulates foraging, growth, theft and hatching in a 4D
+  habitat. Compare two copies of a colony as you reshape one reef.
+  `EllipsoidGridN.distances` gives the minimum number of legal face steps
+  from one or more sources, with optional axis locks.
+
 - The Nursery lets you shape a 4D reef, compare migrations with and without
   motion along W, and explore the result from inside. Its new core operation
   `EllipsoidGridN` tests body clearance and finds shortest paths for

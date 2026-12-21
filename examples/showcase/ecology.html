@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#041a27">
+<title>Living Reef · Foldwater</title>
+<link rel="stylesheet" href="./src/ecology/style.css">
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+<symbol id="rays" viewBox="0 0 48 40">
+ <path d="M2 6C15 9 13 2 24 2S33 9 46 6C39 17 27 14 25 25Q20 41 11 35C20 34 22 31 22 25C20 14 9 17 2 6Z" fill="currentColor" stroke="none"/>
+ <path d="M7 9Q17 16 24 6Q31 16 41 9M17 7l2-1m12 1-2-1" stroke="#063644" stroke-width="1.6" fill="none"/>
+</symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14V5" stroke-width="4"/></symbol>
+<symbol id="i-step" viewBox="0 0 24 24"><path d="M5 5v14l10-7ZM19 5v14"/></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h13v16H6q-2 0-2-2ZM8 5v15m4-11h4m-4 4h3"/></symbol>
+<symbol id="i-pair" viewBox="0 0 24 24"><circle cx="9" cy="12" r="7"/><circle cx="15" cy="12" r="7"/></symbol>
+<symbol id="i-orbit" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(-32 12 12)"/><circle cx="12" cy="12" r="7"/></symbol>
+<symbol id="i-reef" viewBox="0 0 24 24"><path d="m2 10 10-6 10 6-10 6ZM2 14l10 6 10-6M7 7l10 6M7 13l10-6"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6M3 10h10q8 0 8 9"/></symbol>
+<symbol id="i-audio" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+<symbol id="i-seed" viewBox="0 0 24 24"><path d="M20 3Q7 4 5 10Q2 18 10 19Q20 20 20 3ZM3 22q3-7 11-12"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M2 12h5m10 0h5M12 2v5m0 10v5"/></symbol>
+</defs></svg>
+<canvas id="water" aria-hidden="true"></canvas>
+<header>
+ <div class="logo"><svg><use href="#rays"/></svg>Foldwater<span>Living reef</span></div>
+ <nav id="modes" class="switch">
+  <button id="reef"><svg><use href="#i-reef"/></svg>Lagoon</button>
+  <button id="orbit"><svg><use href="#i-orbit"/></svg>Orbit</button>
+  <button id="compare"><svg><use href="#i-pair"/></svg>Compare</button>
+ </nav>
+ <div class="row tools"><button class="round" id="sound" aria-label="Toggle sound"><svg><use id="volume" href="#i-mute"/></svg></button><button id="help">Field guide</button></div>
+</header>
+<main>
+<section id="sea">
+ <div class="head">
+  <div><div class="weather"><i id="live"></i><span id="time"></span></div>
+    <button id="menu" title="Change habitat or reset"><span id="name"></span><svg><use href="#i-down"/></svg></button>
+  </div>
+  <div class="stats">
+   <div><b id="fed"></b><span>Deliveries</span></div>
+   <div><b id="births"></b><span>Hatches</span></div>
+   <div><b id="stolen"></b><span>Thefts</span></div>
+  </div>
+ </div>
+ <div class="scene">
+  <canvas id="lagoon" tabindex="0" aria-label="Living lagoon. Select an animal or a location. Move the pin with arrow keys."></canvas>
+  <div id="perspective" class="row" hidden><button id="depth">Depth Y</button><button id="slice">Section</button><span>Drag to turn</span></div>
+  <div id="ghost" hidden><i></i><span id="diff"></span><button id="branch">New split</button></div>
+  <div class="viewnote" id="plane"></div>
+ </div>
+ <div class="dock">
+  <div class="callout"><span id="prompt" role="status"></span><button id="jump"></button></div>
+  <div class="rack">
+   <div class="row transport"><button id="run" class="bright round" aria-label="Pause"><svg><use id="playing" href="#i-pause"/></svg></button><button id="step" class="round" aria-label="Advance one step" title="Advance one step"><svg><use href="#i-step"/></svg></button><button id="speed">1×</button></div>
+   <button id="journal"><svg><use href="#i-log"/></svg><span><small>Reef journal</small><span id="entry"></span></span><b>›</b></button>
+  </div>
+ </div>
+</section>
+
+<aside>
+ <div class="mobileTabs switch"><button id="see">Residents</button><button id="make">Edit habitat</button></div>
+ <section id="residents">
+  <div class="line">
+   <h2>Residents</h2><span class="small" id="reserve"></span>
+  </div>
+  <div id="roster"></div>
+  <div class="profile">
+   <div class="line"><button id="bio"><span id="title"></span><span>›</span></button><button class="mini" id="locate" title="Centre the cut on this resident"><svg><use href="#i-focus"/></svg>Locate</button></div>
+   <div class="line"><div id="mood"></div><span id="stage"></span></div>
+   <div class="line vitality"><span>Energy</span><div class="rail"><i id="energy"></i></div><span id="percent"></span></div>
+   <div class="line"><span id="growth"></span><span id="range"></span></div>
+  </div>
+ </section>
+ <section id="design">
+  <div class="line"><h2>Reef cut</h2><button id="resetPin" class="mini">Find passage</button><span id="xz"></span></div>
+  <canvas id="cut" tabindex="0" aria-label="Vertical Y and horizontal W at the pin. Tap a cell or move using WASD."></canvas>
+  <div class="line"><span id="yw"></span><span id="fit"></span></div>
+  <div class="buttons">
+   <button id="w" class="bright">↔ Widen W</button>
+   <button id="y">↕ Widen Y</button>
+   <button id="undo" class="round" title="Reverse the last edit" aria-label="Undo edit"><svg><use href="#i-back"/></svg></button>
+   <button id="cell"></button><button id="plant"><svg><use href="#i-seed"/></svg><span id="plantText"></span></button><button id="gate" class="round" title="Open a passage along Y, Z and W" aria-label="Open broad passage">✳</button>
+  </div>
+ </section>
+</aside>
+</main>
+<dialog id="popup"><form method="dialog"><button id="close" aria-label="Close">×</button></form><article></article></dialog>
+<script type="module" src="./src/ecology/main.js"></script>
+</body>
+</html>
