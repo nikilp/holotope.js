@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320">
+<defs>
+<radialGradient id="lagoon"><stop stop-color="#115963"/><stop offset="1" stop-color="#031827"/></radialGradient>
+<g id="ray" fill="currentColor">
+<path d="M38 0 Q30 11 5 17 T-28 52 Q-29 30 -18 0 Q-29 -30 -28 -52 Q-20 -22 5 -17 T38 0"/>
+<path d="M-13 0 Q-33 -6 -52 2 T-82 -1" stroke="currentColor" fill="none" stroke-width="2"/>
+<circle cx="22" cy="-6" r="3" fill="#07263a"/><circle cx="22" cy="6" r="3" fill="#07263a"/></g>
+<g id="anemone" stroke="#61dad1" fill="#245174">
+<rect x="-20" y="-20" width="40" height="40" rx="12"/>
+<circle r="6" fill="#bca6ff"/><circle r="12" fill="none" stroke-width="3" stroke-dasharray="6 9"/></g></defs>
+<path d="M0 0h640v320H0z" fill="url(#lagoon)"/>
+<use href="#ray" transform="translate(155 104)" color="#64f7dd"/>
+<use href="#ray" transform="translate(140 220)" color="#ffc46d"/>
+<use href="#ray" transform="translate(498 160) scale(-1.35 1.35)" color="#ff877d"/>
+<use href="#anemone" x="320" y="22"/>
+<use href="#anemone" x="320" y="68"/>
+<use href="#anemone" x="320" y="114"/>
+<use href="#anemone" x="320" y="160"/>
+<use href="#anemone" x="320" y="206"/>
+<use href="#anemone" x="320" y="252"/>
+<use href="#anemone" x="320" y="298"/>
+<g fill="none" stroke-width="3" stroke="#ff9e89"><path d="M450 160H390"/><path stroke-dasharray="7 7" d="M390 160H112"/>
+<circle r="9" cx="390" cy="160"/><circle r="9" cx="112" cy="160"/></g>
+</svg>

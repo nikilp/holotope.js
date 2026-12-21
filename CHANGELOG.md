@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Nursery lets you shape a 4D reef, compare migrations with and without
+  motion along W, and explore the result from inside. Its new core operation
+  `EllipsoidGridN` tests body clearance and finds shortest paths for
+  translating axis-aligned ellipsoids in finite cubical grids.
+
 - Bellweaver lets you weave closed paths through a four-dimensional reef.
   `linkRoundSphereN` in `@holotope/core` computes the oriented link of a
   polygonal loop with a round codimension-two sphere. It detects contact

@@ -7,6 +7,8 @@
     "dev": "pnpm run examples && vite",
     "build": "pnpm run examples && vite build",
     "check:foldwater": "node --experimental-strip-types scripts/check-foldwater.mjs",
+    "build:nursery": "node scripts/build-nursery.mjs",
+    "check:nursery": "node --experimental-strip-types scripts/check-nursery.mjs",
     "build:bellweaver": "node scripts/build-bellweaver.mjs",
     "check:bellweaver": "node --experimental-strip-types scripts/check-bellweaver.mjs",
     "build:foldwater": "node scripts/build-foldwater.mjs",

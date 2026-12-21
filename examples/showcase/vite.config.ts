@@ -56,6 +56,7 @@ export default defineConfig({
         movingLatch: local('./moving-latch.html'),
         foldwater: local('./foldwater.html'),
         bellweaver: local('./bellweaver.html'),
+        nursery: local('./nursery.html'),
         playground: local('./playground.html'),
         parallelSections: local('./parallel-sections.html'),
         dimensionBridge: local('./dimension-bridge.html'),

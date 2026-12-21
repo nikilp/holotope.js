@@ -7,6 +7,7 @@ export {
   type RoundSphereLinkN,
   type RoundSphereCrossingN
 } from './round-sphere-link.js';
+export { EllipsoidGridN, type GridPassageN } from './ellipsoid-grid.js';
 export { CellComplex, type CellGroup, type CellKind } from './cell-complex.js';
 export {
   cellComplexBoundsAlongAxisN,
