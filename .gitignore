@@ -19,3 +19,4 @@ docs/.doc-examples/
 
 # Optional standalone showcase studies
 /examples/showcase/dist-section-studies/
+/examples/showcase/dist-offline/

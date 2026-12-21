@@ -1,0 +1,280 @@
+:root {
+  color-scheme: dark;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  background: #0a1017;
+  color: #eff6f8;
+  --line: #283747;
+  --dim: #a9becb;
+  --mint: #8ae9df;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: auto;
+  width: min(1120px, 92%);
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+b,
+small,
+.brand span {
+  color: var(--mint);
+}
+b {
+  font-weight: 400;
+}
+header,
+.brand,
+.feature,
+.filters,
+li a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+  font-size: 0.9rem;
+}
+.brand {
+  font-weight: 700;
+  gap: 8px;
+  font-size: 1.1rem;
+}
+.brand span {
+  font: 32px/1 Georgia;
+}
+#welcome,
+.trail {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+  padding: 44px 0;
+}
+.kicker,
+small,
+output {
+  font:
+    500 0.79rem/1.5 ui-monospace,
+    monospace;
+  letter-spacing: 0.055em;
+}
+.kicker {
+  text-transform: uppercase;
+  color: var(--mint);
+}
+h1,
+h2,
+p,
+ol {
+  margin: 0;
+}
+h1,
+h2 {
+  font:
+    400 clamp(2.5rem, 5vw, 4.2rem) / 1.03 Georgia,
+    serif;
+  margin: 10px 0 16px;
+  letter-spacing: -0.035em;
+}
+h2 {
+  font-size: clamp(1.7rem, 3vw, 2.25rem);
+  max-width: 17ch;
+  line-height: 1.12;
+}
+p,
+footer,
+li span,
+.feature {
+  color: var(--dim);
+}
+.start,
+.feature {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #111d29;
+  font-size: 0.9rem;
+}
+.start {
+  display: inline-flex;
+  margin-top: 18px;
+  padding: 10px 18px;
+  gap: 18px;
+  border-radius: 7px;
+  color: #c9fff6;
+}
+.feature {
+  padding: 16px 18px 16px 0;
+  overflow: hidden;
+  background: linear-gradient(100deg, #0e1823, #172533);
+}
+.feature .kicker {
+  color: #ffb979;
+}
+.feature strong {
+  display: block;
+  font: normal 1.7rem Georgia;
+  margin: 6px 0;
+  color: white;
+}
+.feature img {
+  width: 48%;
+  display: block;
+}
+.filters {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 14px 0;
+  background: #0a1017f7;
+  border-block: 1px solid var(--line);
+}
+input,
+select,
+button {
+  font: inherit;
+  color: inherit;
+  padding: 11px 14px;
+  background: #13202c;
+  min-width: 0;
+  border-radius: 8px;
+  border: 1px solid #334758;
+}
+input {
+  flex: auto;
+}
+input::placeholder {
+  color: var(--dim);
+}
+select,
+button {
+  cursor: pointer;
+}
+output {
+  text-align: right;
+  min-width: 12ch;
+}
+.trail {
+  grid-template-columns: 32% 1fr;
+  align-items: start;
+  border-bottom: 1px solid var(--line);
+}
+.trail img {
+  display: block;
+  width: 100%;
+  max-width: 295px;
+  aspect-ratio: 1.9;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #111d29;
+  border: 1px solid var(--line);
+}
+ol {
+  padding: 0;
+  list-style: none;
+}
+li + li {
+  border-top: 1px solid #1c2b39;
+}
+li a {
+  padding: 14px 12px;
+  border-radius: 6px;
+}
+li a div {
+  flex: auto;
+}
+li span {
+  display: block;
+  font-size: 0.9rem;
+  margin-top: 3px;
+}
+li strong {
+  font-weight: 550;
+}
+a:hover,
+button:hover {
+  color: var(--mint);
+  border-color: var(--mint);
+}
+li a:hover {
+  background: #112330;
+}
+:focus-visible {
+  outline: 2px solid #ffbb7a;
+  outline-offset: 2px;
+}
+li {
+  scroll-margin-top: 110px;
+}
+#empty,
+footer {
+  padding: 34px 0;
+}
+footer {
+  font-size: 0.85rem;
+}
+@media (max-width: 760px) {
+  body {
+    width: 90%;
+  }
+  #welcome,
+  .trail {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 26px 0;
+  }
+  .feature {
+    padding: 8px 12px 8px 0;
+    font-size: 0.8rem;
+    gap: 10px;
+  }
+  .feature img {
+    width: 37%;
+  }
+  .feature strong {
+    font-size: 1.35rem;
+  }
+  .filters {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  input {
+    width: 100%;
+  }
+  select {
+    flex: auto;
+  }
+  output {
+    min-width: 10ch;
+  }
+  .trail > div {
+    position: relative;
+    padding-right: 30%;
+  }
+  .trail img {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 27%;
+    height: 100%;
+    object-fit: contain;
+  }
+  h2 {
+    margin-bottom: 0;
+  }
+  li a {
+    padding: 14px 0;
+    gap: 12px;
+  }
+  li {
+    scroll-margin-top: 151px;
+  }
+}

@@ -1,3 +1,4 @@
+import { trails } from './src/catalog.js';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
@@ -40,63 +41,10 @@ export default defineConfig({
       // to constrain it. It is still served by `vite dev` for that work.
       input: {
         index: local('./index.html'),
-        // The gallery as it stood before the atlas redesign, kept reachable from the atlas footer.
-        atlasClassic: local('./atlas-classic.html'),
-        // One More Direction: a cube through a plane, then a tesseract through
-        // your space. The atlas links it as the way in before The Hidden
-        // Direction; the route keeps its earlier name, and its earlier hashes.
-        flatland: local('./flatland.html'),
-        convexDuality: local('./convex-duality.html'),
-        measure4d: local('./measure-4d.html'),
-        polarLab: local('./polar-lab.html'),
-        polytopeBrowser: local('./polytope-browser.html'),
-        productBrowser: local('./product-browser.html'),
-        provenanceBrowser: local('./provenance-browser.html'),
-        physicsBrowser: local('./physics-browser.html'),
-        ndContact: local('./nd-contact.html'),
-        movingLatch: local('./moving-latch.html'),
-        foldwater: local('./foldwater.html'),
-        bellweaver: local('./bellweaver.html'),
-        nursery: local('./nursery.html'),
-        ecology: local('./ecology.html'),
-        playground: local('./playground.html'),
-        parallelSections: local('./parallel-sections.html'),
-        dimensionBridge: local('./dimension-bridge.html'),
-        mechanicsWorkbench: local('./mechanics-workbench.html'),
-        topologySections: local('./topology-sections.html'),
-        spectreWalk: local('./spectre-walk.html'),
-        facetNeighbours: local('./facet-neighbours.html'),
-        tesseract: local('./tesseract.html'),
-        polychora: local('./polychora.html'),
-        duoprisms: local('./duoprisms.html'),
-        gpu: local('./gpu.html'),
-        compute: local('./compute.html'),
-        slicerStudy: local('./slicer-study.html'),
-        knots: local('./knots.html'),
-        wythoff: local('./wythoff.html'),
-        hopf: local('./hopf.html'),
-        scene: local('./scene.html'),
-        e8: local('./e8.html'),
-        e8States: local('./e8-states.html'),
-        e8Plumbing: local('./e8-plumbing.html'),
-        poincareWalk: local('./poincare-walk.html'),
-        hardDisks: local('./hard-disks.html'),
-        elserSloane: local('./elser-sloane.html'),
-        gradedPhason: local('./graded-phason.html'),
-        torusPost: local('./torus-post.html'),
-        ammannBeenker: local('./ammann-beenker.html'),
-        penrose: local('./penrose.html'),
-        quaternionJulia: local('./quaternion-julia.html'),
-        complexMaps: local('./complex-maps.html'),
-        bicomplexJulia: local('./bicomplex-julia.html'),
-        platonicBrots: local('./platonic-brots.html'),
-        rigidBody4: local('./rigid-body4.html'),
-        spatial4dTurn: local('./spatial-4d-turn.html'),
-        spatial4dContact: local('./spatial-4d-contact.html'),
-        // The accepted instruments The Hidden Direction was built from, unchanged, at their own routes.
-        spatial4dTurnClassic: local('./spatial-4d-turn-classic.html'),
-        spatial4dContactClassic: local('./spatial-4d-contact-classic.html'),
-        akn: local('./akn.html')
+        explore: local('./explore.html'),
+        ...Object.fromEntries(trails.flatMap(({steps})=>steps
+          .filter(([slug])=>slug !== 'cdn')
+          .map(([slug])=>[slug,local('./'+slug+'.html')])))
       }
     }
   }

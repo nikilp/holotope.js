@@ -63,6 +63,9 @@ importers:
       '@types/three':
         specifier: 0.187.0
         version: 0.187.0
+      esbuild:
+        specifier: 0.25.12
+        version: 0.25.12
       vite:
         specifier: ^6.3.5
         version: 6.4.3(@types/node@22.20.0)(yaml@2.9.0)

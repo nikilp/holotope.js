@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "pnpm run examples && vite",
     "build": "pnpm run examples && vite build",
+    "build:offline": "pnpm run examples && node scripts/build-offline.mjs",
+    "check:offline": "node scripts/check-offline.mjs",
     "check:foldwater": "node --experimental-strip-types scripts/check-foldwater.mjs",
     "build:ecology": "node scripts/build-ecology.mjs",
     "check:ecology": "node --experimental-strip-types scripts/check-ecology.mjs",
@@ -33,6 +35,7 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/three": "0.187.0",
+    "esbuild": "0.25.12",
     "vite": "^6.3.5"
   }
 }

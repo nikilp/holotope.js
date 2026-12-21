@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Explore · Holotope.js</title>
+  <link rel="stylesheet" href="./src/explore.css">
+</head>
+<body>
+  <header><a href="./index.html" class="brand"><span aria-hidden="true">◇</span> Holotope</a>
+    <a href="./index.html">Curated atlas →</a></header>
+  <main>
+    <section id="welcome">
+      <div><p class="kicker">Field guide &nbsp; / &nbsp; Holotope.js</p>
+        <h1>Explore the atlas</h1>
+        <p>Follow a trail in order or jump to any experiment.</p>
+        <a class="start" href="./flatland.html">Start with one more direction <b>→</b></a>
+      </div>
+      <a class="feature" href="./polar-lab.html">
+        <img src="./previews/polar-lab.svg" alt="">
+        <div><span class="kicker">New study</span>
+          <strong>The polar lab</strong>Find the direction the axes miss <b>→</b></div>
+      </a>
+    </section>
+    <div class="filters" role="search">
+      <input type="search" id="q" placeholder="Search by name, idea or filename" aria-label="Search experiments">
+      <select id="topic" aria-label="Choose a trail"><option value="">All trails</option></select>
+      <output id="total" aria-live="polite"></output>
+    </div>
+    <div id="results"></div>
+    <p id="empty" hidden>No matches. <button id="clear">Show all entries</button></p>
+    <noscript>Enable JavaScript to search or use the <a href="./index.html">curated atlas</a>.</noscript>
+    <footer>Use your browser’s Back button to return to your trail. GPU studies require a compatible browser and device. The CDN example uses the internet.</footer>
+  </main>
+  <script type="module" src="./src/explore.ts"></script>
+</body>
+</html>
