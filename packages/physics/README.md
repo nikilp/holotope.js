@@ -903,3 +903,5 @@ or the complete point-through-polyhedron box/plane support feature; an interior
 glome/box tie likewise stays observable without manufacturing a direction.
 
 MIT © Nikolay Petrov
+
+For a union of source simplices translating along one axis against a gate bounded on two axes, see [AxisPrismCastN and source witnesses](../../docs/learn/physics/collision.md#sweep-a-nonconvex-mesh-through-a-channel).

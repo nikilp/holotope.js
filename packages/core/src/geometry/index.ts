@@ -38,3 +38,4 @@ export {
   type SurfaceBoundary,
   type SurfaceEdgeUse
 } from './surface-boundary.js';
+export { tetrahedralizeLoopSweep } from './loop-sweep.js';

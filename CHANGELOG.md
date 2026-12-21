@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `AxisPrismCastN` in `@holotope/physics` sweeps a union of indexed simplices
+  along one axis against an obstacle bounded in two coordinates. A first
+  contact retains the source simplex, edge and interpolation parameter.
+
 - The 4D measurement lab links a section triangle to its source tetrahedron,
   facet and polar vertex. Sweep either solid, deform the pair, compare direct
   and integrated volumes, and export JSON, CSV or an image.

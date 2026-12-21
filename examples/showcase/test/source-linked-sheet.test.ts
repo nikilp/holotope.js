@@ -223,13 +223,13 @@ describe('source-linked sheet — withheld from the built gallery', () => {
       'akn.html', 'ammann-beenker.html', 'atlas-classic.html', 'bicomplex-julia.html', 'complex-maps.html',
       'compute.html', 'convex-duality.html', 'dimension-bridge.html', 'duoprisms.html', 'e8-plumbing.html',
       'e8-states.html', 'e8.html', 'elser-sloane.html', 'facet-neighbours.html', 'flatland.html',
-      'gpu.html', 'graded-phason.html', 'hard-disks.html', 'hopf.html', 'index.html',
-      'knots.html', 'measure-4d.html', 'mechanics-workbench.html', 'moving-latch.html', 'nd-contact.html',
-      'parallel-sections.html', 'penrose.html', 'physics-browser.html', 'platonic-brots.html', 'playground.html',
-      'poincare-walk.html', 'polychora.html', 'polytope-browser.html', 'product-browser.html', 'provenance-browser.html',
-      'quaternion-julia.html', 'rigid-body4.html', 'scene.html', 'slicer-study.html', 'spatial-4d-contact-classic.html',
-      'spatial-4d-contact.html', 'spatial-4d-turn-classic.html', 'spatial-4d-turn.html', 'spectre-walk.html', 'tesseract.html',
-      'topology-sections.html', 'torus-post.html', 'wythoff.html'
+      'foldwater.html', 'gpu.html', 'graded-phason.html', 'hard-disks.html', 'hopf.html',
+      'index.html', 'knots.html', 'measure-4d.html', 'mechanics-workbench.html', 'moving-latch.html',
+      'nd-contact.html', 'parallel-sections.html', 'penrose.html', 'physics-browser.html', 'platonic-brots.html',
+      'playground.html', 'poincare-walk.html', 'polychora.html', 'polytope-browser.html', 'product-browser.html',
+      'provenance-browser.html', 'quaternion-julia.html', 'rigid-body4.html', 'scene.html', 'slicer-study.html',
+      'spatial-4d-contact-classic.html', 'spatial-4d-contact.html', 'spatial-4d-turn-classic.html', 'spatial-4d-turn.html', 'spectre-walk.html',
+      'tesseract.html', 'topology-sections.html', 'torus-post.html', 'wythoff.html'
     ]);
     expect(built).not.toContain('source-linked-sheet.html');
 
@@ -248,7 +248,9 @@ describe('source-linked sheet — withheld from the built gallery', () => {
     const linked = [...new Set(
       [...gallery.matchAll(/href="\.\/([a-z0-9-]+\.html)(?:[?#][^"]*)?"/g)].map((match) => match[1]!)
     )].sort();
-    expect(linked.length).toBe(41);
+    expect(linked.length).toBe(42);
+    for (const page of ['foldwater'])
+      expect(linked).toContain(page+'.html');
     expect(linked).toContain('measure-4d.html');
     expect(linked).toContain('convex-duality.html');
     expect(linked).toContain('e8-states.html');

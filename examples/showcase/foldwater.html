@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark"><title>Foldwater · The lantern ray</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./src/foldwater/style.css">
+</head>
+<body>
+<canvas id="sea" aria-label="A four-dimensional lantern ray seen through one of three views. Drag to orbit, scroll to zoom."></canvas>
+<div class="veil"></div>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+<symbol id="icon-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3.4 21 12 6 20.6Z"/></symbol>
+<symbol id="icon-pause" viewBox="0 0 24 24"><path stroke-width="3.4" d="M8 5v14M16 5v14"/></symbol>
+<symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+<symbol id="icon-return" viewBox="0 0 24 24"><path d="M4 10A8.5 8.5 0 1 1 5 17M4 4v6h6"/></symbol>
+<symbol id="icon-book" viewBox="0 0 24 24"><path d="M12 7q-4-3-10-2v14q6-1 10 2 4-3 10-2V5q-6-1-10 2v14"/></symbol>
+<symbol id="icon-ray" viewBox="0 0 48 40"><path d="M2 5Q17 10 24 19 31 10 46 5 42 21 28 24L24 37 20 24Q6 21 2 5ZM4 7Q16 21 24 19 32 21 44 7M24 19v18"/><circle cx="24" cy="8" r="3"/></symbol>
+</defs></svg>
+<header>
+ <div class="brand"><svg><use href="#icon-ray"/></svg>Foldwater</div>
+ <nav aria-label="Activity"><button id="observe" aria-pressed="true">Observe</button><button id="feed" aria-pressed="false">Feed the ray</button><button id="swim" aria-pressed="false">Swim through</button></nav>
+ <div class="right"><button id="guide" aria-label="Field notes"><svg><use href="#icon-book"/></svg><span>Field notes</span></button><button id="reset" aria-label="Reset experiment" title="Reset experiment"><svg><use href="#icon-return"/></svg></button></div>
+</header>
+<main>
+ <div class="intro">
+  <div class="over" id="chapter">01 &nbsp; / &nbsp; FIELD OBSERVATION</div>
+  <h1 id="title">The lantern ray</h1>
+  <p id="blurb"></p>
+  <button id="act"><span id="action"></span><svg><use href="#icon-arrow"/></svg></button>
+  <button id="back" hidden>Swim back</button>
+ </div>
+ <div class="tools">
+  <button id="pause" aria-label="Pause time" title="Pause time (space)"><svg><use id="timeIcon" href="#icon-pause"/></svg></button>
+  <button id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+  <button id="zoomOut" title="Zoom out" aria-label="Zoom out">−</button>
+  <button id="home" title="Recenter" aria-label="Recenter view"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3.4"/></svg></button>
+ </div>
+ <div id="absent" hidden>Beyond the ray<span>Move the section back towards the middle.</span></div>
+ <div id="message" role="status" hidden></div>
+ <section class="deck" aria-label="Observation controls">
+  <div class="lenses" role="group" aria-label="View">
+   <button data-lens="shadow" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="11" r="6.5"/><circle cx="15" cy="13" r="6.5"/></svg>Shadow</button>
+   <button data-lens="cut" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 8 12 3 22 8 12 13ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Section</button>
+   <button data-lens="fold" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 5v15h16M4 5l-3 3m3-3 3 3M9 9q4 14 11-3"/></svg>Reveal W</button>
+  </div>
+  <div class="travel">
+   <div class="info"><label for="height" id="heightLabel">Section position</label><output id="readout" for="height"></output></div>
+   <div class="range"><span>−</span><input aria-label="Position along W" id="height" type="range" step="0.01" min="-1.55" max="1.55" value="-.65"><span>+</span></div>
+  </div>
+ </section>
+ <footer><span id="lensText"></span><span class="hint">Drag to orbit <b>·</b> Q / E to move in W</span></footer>
+</main>
+<dialog id="notes">
+ <button id="close" aria-label="Close field notes">×</button>
+ <div class="over">FOLDWATER &nbsp; / &nbsp; FIELD NOTES</div>
+ <h2>A direction you can’t point to</h2>
+ <p>Imagine a sheet passing through your legs. An observer confined to the sheet sees two islands. Move the sheet up and the islands join. Now give the sheet a third dimension, and the animal a fourth.</p>
+ <h3>Three views, one animal</h3>
+ <p><strong>Shadow</strong> drops W and keeps X, Y and Z. Points far apart along W can look identical. <strong>Section</strong> shows only what intersects one W level. <strong>Reveal W</strong> puts W in place of Y, hiding Y instead. The gold plane marks the cut in Observe mode. Dragging turns the 3D camera only.</p>
+ <h3>Try an experiment</h3>
+ <p>Pause time. Move the section from −0.65 to 0. Predict which parts will connect. Switch to Reveal W to check. Then try feeding in Shadow. Can you predict a catch before sending the next seed?</p>
+ <h3>Take the ray through the curtain</h3>
+ <p>In Swim through, the slider moves the entire animal along W. The coral curtain spans the channel but ends at W = ±0.56. A touch lights up orange in either projection. Try swimming at +1.50 and then at +2.25. Can you pass on the negative side with a smaller shift?</p>
+ <p>The section stays at W = 0 while you swim. The ray still exists when you can’t see it. Swim forward and back move you along Z. The simulation checks the whole skin against the curtain for both directions of travel, including when you move the slider.</p>
+ <h3>What is simulated?</h3>
+ <p>The ray is fictional. A single 4D solid spans a swimming footprint. Each point of that footprint carries a filled disk along Y and W that narrows to zero on the rim. The 3D skin is meshed with 66,464 tetrahedra. Holotope cuts that mesh in four spatial dimensions; time is a separate variable.</p>
+ <p>The amber seed is a point. The mint receptor catches it within 0.18 units in 4D. A shot moves along Z at fixed W. In the feeding trial only the receptor senses the seed. In the channel the curtain stops the entire body. The stroke is animated by design. Drifting plankton have 4D positions; the kelp and seabed are scenic context.</p>
+ <p>Press 1, 2 or 3 for views, Q or E for W. Tab to the slider and use the arrow keys for fine adjustments. The viewfinder button restores the original camera. Opening these notes suspends the action.</p>
+ <p class="fine">A Holotope.js 0.0.34 field experiment with the local parallel-section extension. This is a model of spatial geometry, not a claim that our universe has another large spatial dimension.</p>
+</dialog>
+<div id="err" hidden></div>
+<script type="module" src="./src/foldwater/main.js"></script>
+</body></html>

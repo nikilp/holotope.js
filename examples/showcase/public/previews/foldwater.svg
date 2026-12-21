@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <title>One lantern ray and two sections through its wings</title>
+  <defs>
+    <radialGradient id="water" cx=".58" cy=".05" r=".95">
+      <stop stop-color="#104760"/><stop offset="1" stop-color="#031020"/>
+    </radialGradient>
+    <linearGradient id="fin" x2="0" y2="1">
+      <stop stop-color="#93ffec"/><stop offset=".42" stop-color="#139fbf"/>
+      <stop offset="1" stop-color="#464caa"/>
+    </linearGradient>
+    <g id="wing">
+      <path fill="url(#fin)" stroke="#a5fcfc" stroke-width="2" d="M320 110Q368 151 558 71C488 140 416 154 361 202Q337 226 320 225"/>
+      <path stroke="#96ebff" stroke-width="2" fill="none" d="M334 136Q391 155 534 87M339 151Q394 159 507 109M345 167Q392 161 473 130"/>
+      <path fill="url(#fin)" stroke="#9ef8ea" stroke-width="2" d="M392 298C406 261 485 265 539 234Q486 298 405 310Q389 312 392 298Z"/>
+      <circle fill="#ffce87" stroke="#073047" stroke-width="4" cx="341" cy="197" r="6"/>
+    </g>
+  </defs>
+  <path fill="url(#water)" d="M0 0H640V360H0z"/>
+  <path stroke="#8cf2ff" fill="none" stroke-width="6" d="M320 129C272 56 364 68 300 23"/>
+  <use href="#wing"/><use href="#wing" transform="translate(640 0) scale(-1 1)"/>
+  <path stroke="#fcbb66" opacity=".8" stroke-dasharray="5 8" d="M53 245H587"/>
+</svg>

@@ -1,5 +1,11 @@
 export { convexStatistics4 } from './convex-statistics4.js';
 export {
+  AxisPrismCastN,
+  type AxisPrismMotionN,
+  type AxisPrismResultN,
+  type AxisPrismWitnessN
+} from './axis-prism-cast.js';
+export {
   XpbdSourceSimplexPairFrictionFamilyN,
   compileXpbdSourceSimplexPairFrictionFamilyN,
   type CompileXpbdSourceSimplexPairFrictionFamilyNOptions,

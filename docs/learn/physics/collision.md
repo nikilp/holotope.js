@@ -716,3 +716,27 @@ invalid horizons, degeneracies, and exhausted budgets return `indeterminate`
 without manufacturing a normal. Smooth analytic families should use their
 exact contact routes; a faceted EPA approximation of a smooth Minkowski boundary
 can require substantially more expansion.
+
+## Sweep a nonconvex mesh through a channel
+
+Use `AxisPrismCastN` for a gate that occupies an interval on each of two axes and spans all the rest. For example, a 4D animal swims along Z past a curtain limited in Z and W, while its fins wave in X and Y. A single convex hull would seal gaps between the fins. This query treats each input simplex separately and returns the original cell, edge and interpolation weight on impact.
+
+```ts
+import { AxisPrismCastN } from '@holotope/physics';
+
+const body = new AxisPrismCastN(
+  4, Float64Array.of(0, 0, -2, -2, 0, 0, 2, 2), Uint32Array.of(0, 1), 2
+);
+const result = body.cast({
+  axis: 2, transverseAxis: 3, from: -5, to: 5,
+  interval: [-1, 1], transverseInterval: [-1, 1]
+});
+if (result.status === 'impact') {
+  // offset = -2; fraction = 0.3; contact inside the original edge
+  console.log(result.offset, result.witness);
+}
+```
+
+The constructor snapshots vertex positions and simplex indices; use four indices per tetrahedron. For each cell, clip to the transverse strip. The extrema along the travel axis occur at retained vertices or edge crossings with a strip boundary. The resulting translation interval blocks only this cell. First contact across cells costs O(cells × simplexSize²) with no time sampling. The returned witness names the first source simplex in a tie.
+
+This is a Float64 query for a **union of simplices**, not a solid inferred from its boundary. A stationary query reports initial overlap with the open obstacle, or clear. A transverse graze permits sliding; inward motion that reaches a face at its endpoint reports an impact. Tolerance is absolute, defaults to zero and can suppress shallow overlap. Update the snapshot if either active coordinate deforms. Motion in the other coordinates is immaterial because the prism is unbounded there. Alternating two casts traces a staircase, not a simultaneous diagonal move. No general rigid-body response, rotation, friction or depenetration is implied.

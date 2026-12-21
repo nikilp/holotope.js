@@ -54,6 +54,7 @@ export default defineConfig({
         physicsBrowser: local('./physics-browser.html'),
         ndContact: local('./nd-contact.html'),
         movingLatch: local('./moving-latch.html'),
+        foldwater: local('./foldwater.html'),
         playground: local('./playground.html'),
         parallelSections: local('./parallel-sections.html'),
         dimensionBridge: local('./dimension-bridge.html'),
