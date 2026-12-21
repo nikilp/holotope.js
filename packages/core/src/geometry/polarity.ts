@@ -2,14 +2,11 @@ import {
   buildRagged,
   raggedCount,
   raggedItem,
-  solveLinearCoordinateConstraintsN,
   type FaceLattice,
   type RaggedIndexBuffer
-} from '@holotope/core';
+} from './face-lattice.js';
+import { solveLinearCoordinateConstraintsN } from '../representation/coordinate-constraints.js';
 
-// These helpers operate on the complete regular Wythoff lattices in the
-// exhibit. In particular, 3-cells are maximal facets. Helper vertices and
-// the many tetrahedra covering each facet play no role in polarity.
 function transpose(rows: RaggedIndexBuffer, count: number) {
   const columns = Array.from({ length: count }, () => [] as number[]);
   for (let i = 0; i < raggedCount(rows); i++) {
@@ -34,11 +31,20 @@ function loop(ids: number[], edges: number[][]) {
     const [a, b] = remaining.splice(next, 1)[0]!;
     cycle.push((a === tail ? b : a)!);
   }
-  if (cycle.pop() !== cycle[0] || new Set(cycle).size !== cycle.length) throw Error('Invalid polygon');
+  if (cycle.pop() !== cycle[0] || new Set(cycle).size !== cycle.length)
+    throw Error('Invalid polygon');
   return cycle;
 }
 
-export function dualLattice(source: FaceLattice): FaceLattice {
+/**
+ * Reverse incidence in a complete convex rank-4 face lattice. ID i of
+ * rank k becomes ID i of rank 3−k. Polygon loops are reconstructed;
+ * symmetry orbit labels are not transferred. Assumes a closed boundary.
+ *
+ * @param source - All faces, including maximal (not triangulated) facets.
+ * @returns Dual lattice with the same incidence IDs in reverse rank order.
+ */
+export function dualFaceLattice4(source: FaceLattice): FaceLattice {
   if (source.rank !== 4) throw Error('Expected a complete 4-polytope');
   const edges = source.layers[1]!.vertices;
   const faces = source.layers[2]!.vertices;
@@ -63,10 +69,21 @@ export function dualLattice(source: FaceLattice): FaceLattice {
   };
 }
 
-export function polarVertices(
+/**
+ * Solve for the supporting normals of K centered at an interior point.
+ * Every maximal facet must determine a unique supporting plane. This
+ * checks the planes and all source vertices; the caller supplies a complete
+ * lattice. Near-degenerate or poorly scaled inputs may be rejected.
+ *
+ * @param source - Complete rank-4 face lattice.
+ * @param positions - Packed source vertices, without tetrahedralization helpers.
+ * @param center - Interior point defining the origin of polarity.
+ * @returns Packed polar vertices, one for each original facet in source order.
+ */
+export function polarVertices4(
   source: FaceLattice,
   positions: Float64Array,
-  center = new Float64Array(4)
+  center: ArrayLike<number> = new Float64Array(4)
 ) {
   if (source.rank !== 4 || center.length !== 4 || positions.length !== 4 * source.vertexCount)
     throw Error('Expected exactly the source vertices and center in R4');

@@ -1,5 +1,7 @@
 import {
   coxeterA4,
+  dualFaceLattice4,
+  polarVertices4,
   coxeterB4,
   coxeterF4,
   createWythoffPolytope,
@@ -7,7 +9,6 @@ import {
   tetrahedralizeLattice,
   type FaceLattice
 } from '@holotope/core';
-import { dualLattice, polarVertices } from './polar.js';
 import { measure } from './measurements.js';
 
 export const families = {
@@ -28,7 +29,7 @@ export function preset(family: Family) {
     { radius }
   );
   const base = complex.positions.slice(0, lattice.vertexCount * 4);
-  const dual = dualLattice(lattice);
+  const dual = dualFaceLattice4(lattice);
   return { family, base, lattice, dual };
 }
 
@@ -40,7 +41,7 @@ function body(lattice: FaceLattice, positions: Float64Array, revision: number) {
   const boundary = tetrahedralizeLattice(lattice, positions);
   const stats = measure(boundary, revision);
   if (stats.status !== 'full') throw Error(stats.reason);
-  return { lattice, positions, stats };
+  return { lattice, positions, stats, boundary };
 }
 
 export function study(source: ReturnType<typeof preset>, map: MatN, revision: number) {
@@ -48,7 +49,7 @@ export function study(source: ReturnType<typeof preset>, map: MatN, revision: nu
   const { lattice, dual, base } = source;
   const positions = new Float64Array(base.length);
   map.applyToPositions(base, positions, lattice.vertexCount);
-  const vertices = polarVertices(lattice, positions);
+  const vertices = polarVertices4(lattice, positions);
   const primal = body(lattice, positions, revision);
   const polar = body(dual, vertices, revision);
   return { primal, polar, product: primal.stats.volume * polar.stats.volume };

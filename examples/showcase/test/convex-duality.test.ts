@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MatN, fVector, raggedCount, raggedItem, tetrahedralizeLattice } from '@holotope/core';
 import { deformation, preset, study, type Family } from '../src/convex-duality/model.js';
-import { dualLattice, polarVertices } from '../src/convex-duality/polar.js';
+import { dualFaceLattice4, polarVertices4 } from '@holotope/core';
 import { measure } from '../src/convex-duality/measurements.js';
 
 function close(a: Float64Array, b: Float64Array) {
@@ -38,7 +38,7 @@ describe.each(fixtures)('%s and its polar', (name, volume, polarVolume, variance
   });
   it('reverses all incidence ranks, merging tetrahedra by their parent cell', () => {
     expect(fVector(dual)).toEqual(fVector(lattice).reverse());
-    const twice = dualLattice(dual);
+    const twice = dualFaceLattice4(dual);
     for (let k = 1; k <= 3; k++) {
       const layer = lattice.layers[k]!.vertices;
       for (let i = 0; i < raggedCount(layer); i++) {
@@ -77,10 +77,10 @@ describe.each(fixtures)('%s and its polar', (name, volume, polarVolume, variance
       const original = new Float64Array(polar.positions.length);
       transform.transpose().applyToPositions(polar.positions, original, dual.vertexCount);
       close(original, reference.polar.positions);
-      close(polarVertices(dual, polar.positions), primal.positions);
+      close(polarVertices4(dual, polar.positions), primal.positions);
       const offset = new Float64Array([3, -5, 6, 7]);
       const moved = primal.positions.map((x, i) => x + offset[i % 4]!);
-      close(polarVertices(lattice, moved, offset), polar.positions);
+      close(polarVertices4(lattice, moved, offset), polar.positions);
       const translated = measure(tetrahedralizeLattice(lattice, moved), 43, 3.75);
       if (translated.status !== 'full') throw Error(translated.reason);
       expect(translated.revision).toBe(43);
@@ -91,30 +91,30 @@ describe.each(fixtures)('%s and its polar', (name, volume, polarVolume, variance
 });
 it('rejects flat, nonconvex, malformed and exterior-center input', () => {
   const { lattice, base } = preset('cube');
-  expect(() => polarVertices(lattice, base.slice(4))).toThrow(/vertices/);
-  expect(() => polarVertices(lattice, base, new Float64Array([9, 0, 0, 0]))).toThrow();
-  expect(() => polarVertices(lattice, base, base.slice(0, 4))).toThrow();
+  expect(() => polarVertices4(lattice, base.slice(4))).toThrow(/vertices/);
+  expect(() => polarVertices4(lattice, base, new Float64Array([9, 0, 0, 0]))).toThrow();
+  expect(() => polarVertices4(lattice, base, base.slice(0, 4))).toThrow();
   expect(() =>
-    polarVertices(
+    polarVertices4(
       lattice,
       base.map((x, i) => (i % 4 === 0 ? 0 : x))
     )
   ).toThrow(/degenerate/);
   expect(() =>
-    polarVertices(
+    polarVertices4(
       lattice,
       base.map((x, i) => (i < 4 ? x * 0.01 : x))
     )
   ).toThrow(/nonplanar|support/);
   expect(() =>
-    polarVertices(
+    polarVertices4(
       lattice,
       base.map(() => NaN)
     )
   ).toThrow(/Non-finite/);
   const facets = lattice.layers[3]!.vertices;
   facets.data.set(raggedItem(facets, 0), facets.offsets[1]);
-  expect(() => polarVertices(lattice, base)).toThrow(/Duplicate/);
+  expect(() => polarVertices4(lattice, base)).toThrow(/Duplicate/);
 });
 it('refuses to report L when volume or normalized covariance is unresolved', () => {
   const { lattice, base } = preset('simplex');

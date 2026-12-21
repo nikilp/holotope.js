@@ -1,3 +1,4 @@
+export { dualFaceLattice4, polarVertices4 } from './polarity.js';
 export { CellComplex, type CellGroup, type CellKind } from './cell-complex.js';
 export {
   cellComplexBoundsAlongAxisN,
@@ -6,7 +7,10 @@ export {
 } from './cell-complex-bounds.js';
 export { cuboidCellFacetN, type CellFacetN } from './cell-facet.js';
 export {
-  createFacetIncidenceN, type FacetIncidenceSourceN, type FacetIncidenceN, type FacetOwnersN
+  createFacetIncidenceN,
+  type FacetIncidenceSourceN,
+  type FacetIncidenceN,
+  type FacetOwnersN
 } from './facet-incidence.js';
 export { findIncidentCellsN } from './cell-incidence.js';
 export {
@@ -27,4 +31,8 @@ export {
 } from './face-lattice.js';
 export { tetrahedralizeLattice, type Tetrahedralization } from './tetrahedralize-lattice.js';
 export { compileFaceLattice, type CompiledPolytope } from './compile-lattice.js';
-export { createSurfaceBoundary, type SurfaceBoundary, type SurfaceEdgeUse } from './surface-boundary.js';
+export {
+  createSurfaceBoundary,
+  type SurfaceBoundary,
+  type SurfaceEdgeUse
+} from './surface-boundary.js';

@@ -1,3 +1,4 @@
+export { convexStatistics4 } from './convex-statistics4.js';
 export {
   XpbdSourceSimplexPairFrictionFamilyN,
   compileXpbdSourceSimplexPairFrictionFamilyN,
