@@ -1,3 +1,4 @@
+export { liftCoordinateBlockN } from './block-lift.js';
 export { convexSectionProfile4 } from './section-profile.js';
 export { dualFaceLattice4, polarVertices4 } from './polarity.js';
 export { convexSectionVolume3 } from './section-volume.js';

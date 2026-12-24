@@ -21,6 +21,44 @@ try {
       }, val);
     await p.goto(url.href);
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
+    await click('#miss');
+    assert.match(await txt('membership'), /Outside/);
+    assert.match(await txt('feedback'), /Both dots fit/);
+    await set('pt3', 0.5);
+    assert.match(await txt('membership'), /Inside/);
+    const point = await txt('source6'),
+      gauge = await txt('gauge'),
+      volume = await txt('volume0');
+    await click('#pose [data-v="1"]');
+    assert.equal(await txt('source6'), point);
+    assert.equal(await txt('gauge'), gauge);
+    assert.notEqual(await txt('volume0'), volume);
+    const record = p.waitForEvent('download');
+    await click('#save');
+    const { view } = JSON.parse(await readFile(await (await record).path(), 'utf8'));
+    assert.equal(view.lesson, 'space');
+    assert.ok(view.generators.body.length > 36 && view.generators.polar.length > 36);
+    assert.ok(Math.abs(view.gauge - 2.3 / 2.35) < 1e-10);
+    for (const [i, value] of [...view.left.marker, ...view.right.marker].entries()) {
+      const v = view.frame.slice(6 * i, 6 * i + 6).reduce((s, x, j) => s + x * view.point[j], 0);
+      assert.ok(Math.abs(v - value) < 1e-10);
+    }
+    await click('#pose [data-v="0"]');
+    await click('#origin');
+    const c = p.locator('#link0');
+    await c.scrollIntoViewIfNeeded();
+    const b = await c.boundingBox();
+    await p.mouse.click(b.x + b.width / 2 + 26, b.y + b.height / 2);
+    assert.match(await txt('membership'), /boundary/);
+    await click('#sweep');
+    await p.waitForFunction(() => Number(document.querySelector('#value3').textContent) > 0.3);
+    await click('#trace');
+    assert.match(await txt('sweep'), /Sweep/);
+    await set('progress', 60);
+    const section = (await txt('slice0')).match(/section ([0-9.]+)/)[1];
+    await click('#seeBody');
+    assert.equal(await txt('volume0'), section);
+    await click('#lesson [data-v=ellipses]');
     assert.equal(await txt('ratio'), '1.5414');
     const h = async (id) => Number(await txt(id));
     assert.ok(
@@ -68,6 +106,13 @@ try {
     assert.equal(data.view.tip, 26);
     assert.equal(data.view.ratio.toFixed(4), await txt('ratio'));
     assert.equal(data.body.vertices.length, 4 * data.vertexSources.length);
+    await click('#hold');
+    const coords = await txt('coords');
+    await set('shear', 65);
+    await set('t', 211);
+    assert.equal(await txt('coords'), coords);
+    await set('shear', 0);
+    await click('#hold');
     await click('#display [data-v=shadow]');
     await click('#family [data-v=regular]');
     for (const [n, label] of [

@@ -11,6 +11,8 @@ export interface PolarMomentSpectrumN {
   readonly directions: MatN;
   /** Maximum absolute eigensolver residual in the reduced symmetric problem. */
   readonly maxResidual: number;
+  /** Select an oriented witness near a previous normal, respecting tied extrema. */
+  readonly alignedDirection: (end: 'min' | 'max', previous: ArrayLike<number>) => Float64Array;
   /** Evaluate the same quotient for any finite nonzero source direction. */
   readonly ratioAlong: (direction: ArrayLike<number>) => number;
 }
@@ -113,6 +115,38 @@ export function polarMomentSpectrumN(body: MatN, polar: MatN): PolarMomentSpectr
     ratios: eig.values,
     directions,
     maxResidual: eig.maxResidual,
+    alignedDirection(end, previous) {
+      if (previous.length !== n || !Array.from(previous).every(Number.isFinite))
+        throw Error('Expected finite direction of matching dimension');
+      const size = Math.hypot(...Array.from(previous));
+      if (!(size > 0 && Number.isFinite(size))) throw Error('Expected nonzero direction');
+      const ref = Float64Array.from(previous, (x) => x / size);
+      const index = end === 'min' ? 0 : n - 1;
+      const value = eig.values[index]!;
+      const tol = Math.max(4 * eig.maxResidual, 64 * Number.EPSILON * eig.values[n - 1]!);
+      // Map the whole tied subspace back to source coordinates before
+      // projecting the previous normal. Its columns need not be orthogonal.
+      const basis: Float64Array[] = [];
+      const result = new Float64Array(n);
+      const dot = (a: Float64Array, b: Float64Array) => a.reduce((s, x, i) => s + x * b[i]!, 0);
+      for (let k = 0; k < n; k++) {
+        if (Math.abs(eig.values[k]! - value) > tol) continue;
+        const q = Float64Array.from({ length: n }, (_, i) => directions.get(i, k));
+        for (const b of basis) {
+          const t = dot(q, b);
+          for (let i = 0; i < n; i++) q[i]! -= t * b[i]!;
+        }
+        const len = Math.hypot(...q);
+        if (len <= 1e-13) continue;
+        for (let i = 0; i < n; i++) q[i]! /= len;
+        basis.push(q);
+        const t = dot(q, ref);
+        for (let i = 0; i < n; i++) result[i]! += t * q[i]!;
+      }
+      const len = Math.hypot(...result);
+      if (len <= 1e-12) return Float64Array.from({ length: n }, (_, i) => directions.get(i, index));
+      return result.map((x) => x / len);
+    },
     ratioAlong(direction) {
       if (direction.length !== n) throw Error('Direction dimension mismatch');
       const u = Float64Array.from(direction);

@@ -76,3 +76,45 @@ it('matches both lifted volumes to independently measured moments', () => {
   expect(() => lift(study('oblique', 235, 0), 3)).toThrow();
   expect(() => lift(study('regular', 400, 1), 0)).toThrow();
 });
+
+import { probeFrame, turnFrame } from '../src/polar-lab/model.js';
+import { blockPair, charts, linkedSections } from '../src/polar-lab/linked.js';
+
+it('keeps both pictures on a continuous frame through sign changes and W=0', () => {
+  for (const values of [
+    Array.from({ length: 15 }, (_, j) => [203 + j, 0] as const),
+    Array.from({ length: 15 }, (_, j) => [235, -1 + j * 0.01] as const)
+  ]) {
+    let base: ReturnType<typeof probeFrame> | undefined;
+    for (const [t, h] of values) {
+      const s = study('oblique', t, h),
+        next = probeFrame(s, 'min', base);
+      if (base)
+        expect(Math.max(...next.data.map((x, i) => Math.abs(x - base!.data[i]!)))).toBeLessThan(
+          0.1
+        );
+      base = next;
+      const p = projection(s, 'min', 37, false, base);
+      const r = turnFrame(base, 37);
+      expect((p.outer.support / p.inner.support) ** 2).toBeCloseTo(
+        s.spectrum.ratioAlong(r.data.subarray(12)),
+        10
+      );
+    }
+  }
+});
+it('links an actual coordinate cut to its 4D section profile, then changes only the observer', () => {
+  const s = study('weighted', 235, 0),
+    pair = blockPair(s, 3),
+    proof = lift(s, 3);
+  const miss = Float64Array.of(0.65, 0.55, 0.1, 0.72, 0.22, -0.14);
+  const c = charts(pair, false, [0, 0, 0]),
+    cut = linkedSections(c, miss);
+  expect(cut.left.volume).toBeCloseTo(proof.body.section(0.72), 9);
+  expect(cut.left.rank).toBe(3);
+  expect(cut.right.rank).toBe(3);
+  expect(cut.gauge).toBeGreaterThan(1);
+  const tilted = linkedSections(charts(pair, false, [31, -22, 43]), miss);
+  expect(tilted.gauge).toEqual(cut.gauge);
+  expect(tilted.left.volume).not.toBeCloseTo(cut.left.volume, 4);
+});

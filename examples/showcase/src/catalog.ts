@@ -47,7 +47,7 @@ export const trails: Trail[] = [
       ['parallel-sections', 'Parallel sections', 'Move a family of slices through one source.'],
       ['measure-4d', '4D measurement lab', 'Recover a volume from its cross sections.'],
       ['convex-duality', 'Duality and volume', 'Match a facet with a vertex of the dual.'],
-      ['polar-lab', 'The polar lab', 'Compare inertia ellipsoids and turn a 4D moment into a 6D volume.'],
+      ['polar-lab', 'The polar lab', 'Explore one 6D point through two moving slices and their shadows.'],
       ['polychora', 'Regular polychora', 'Compare the six regular convex 4-polytopes.'],
       ['duoprisms', 'Duoprisms', 'Combine two polygons in perpendicular planes.'],
       ['wythoff', 'Wythoff explorer', 'Construct a polytope with reflections.']

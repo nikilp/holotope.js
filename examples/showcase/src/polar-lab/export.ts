@@ -13,7 +13,7 @@ function record(solid: Solid) {
 export function save(s: Study, view: object) {
   const { spectrum } = s;
   const experiment = {
-    format: 'holotope/polar-lab/2',
+    format: 'holotope/polar-lab/3',
     convention:
       'Row-major matrices; packed xyzw. Pre-shear slabs |normal · x| ≤ bound. Signed one-based slab IDs. Shear x += shear*w; polar w -= shear*x. Unit density.',
     family: s.family,

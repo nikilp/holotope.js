@@ -1,8 +1,9 @@
+import { explorer } from './explorer.js';
 import {
   axes,
   study,
-  direction,
-  frame,
+  probeFrame,
+  turnFrame,
   slice,
   type Family,
   type Study,
@@ -23,11 +24,13 @@ const fmt = (x: number) => (Math.abs(x) < 0.005 ? '0.00' : x.toFixed(2));
 let family: Family = 'oblique',
   mode: Display = 'both',
   probe: Probe = 'min';
-let lesson = 'ellipses',
+let lesson = 'space',
   raw = false;
 let example: 'weighted' | 'regular' = 'weighted',
   coordinate = 3;
 let sample: Study, lifted: Lift;
+let baseFrame: ReturnType<typeof probeFrame> | undefined;
+let held = false;
 let state: Study, left: Section, right: Section;
 let normal: number[] = [],
   picked = -1,
@@ -78,6 +81,8 @@ for (const key of probes) {
     '</span><span class="track"><i></i></span><b></b>';
   button.onclick = () => {
     probe = key;
+    held = false;
+    baseFrame = probeFrame(state, probe);
     input('tip').value = '0';
     observe();
   };
@@ -85,14 +90,17 @@ for (const key of probes) {
 }
 function observe() {
   const tip = input('tip').valueAsNumber;
-  const r = frame(direction(state, probe), tip);
+  baseFrame ??= probeFrame(state, probe);
+  const r = turnFrame(baseFrame, tip);
+  $('hold').setAttribute('aria-pressed', String(held));
+  text('hold', held ? 'Normal held' : 'Hold normal');
   normal = axes.map((j) => r.get(3, j));
   const ratio = state.spectrum.ratioAlong(normal);
   text('ratio', num(ratio));
   text('localRatio', 'Probe × ' + num(ratio));
   text('coords', normal.map(fmt).join('  '));
   text('tipO', tip + '°');
-  select('probe', tip ? '' : probe);
+  select('probe', tip || held ? '' : probe);
   picked = -1;
   if (lesson === 'bodies') {
     left = slice(state.left, r);
@@ -101,11 +109,17 @@ function observe() {
   } else if (lesson === 'ellipses') drawProjection();
 }
 
+$('hold').onclick = () => {
+  held = !held;
+  if (!held) baseFrame = probeFrame(state, probe, baseFrame);
+  observe();
+};
 function compute() {
   const t = input('t').valueAsNumber,
     shear = input('shear').valueAsNumber / 100;
   try {
     state = study(family, t, shear);
+    if (!held) baseFrame = probeFrame(state, probe, baseFrame);
     const { samples, product, spectrum } = state;
     const lo = spectrum.ratios[0]!,
       hi = spectrum.ratios[3]!;
@@ -211,6 +225,11 @@ function spin(value: boolean) {
 }
 $('spin').onclick = () => spin(!spinning);
 $('save').onclick = () => {
+  if (lesson === 'space') {
+    sixView.stop();
+    save(sample, sixView.snapshot());
+    return;
+  }
   if (lesson === 'proof') {
     const fraction = input('progress').valueAsNumber / 100;
     const read = (s: Lift['body']) => ({
@@ -231,9 +250,13 @@ $('save').onclick = () => {
   save(state, {
     lesson,
     projection:
-      lesson === 'ellipses' ? projection(state, probe, input('tip').valueAsNumber, raw) : undefined,
+      lesson === 'ellipses'
+        ? projection(state, probe, input('tip').valueAsNumber, raw, baseFrame)
+        : undefined,
     probe,
     normal,
+    held,
+    baseFrame: Array.from(baseFrame!.data),
     ratio: state.spectrum.ratioAlong(normal),
     tip: input('tip').valueAsNumber,
     eye,
@@ -252,8 +275,11 @@ $('reset').onclick = () => {
   coordinate = 3;
   for (const id of ['t', 'tip', 'shear', 'cut', 'progress'])
     input(id).value = input(id).defaultValue;
-  show('ellipses');
+  held = false;
+  baseFrame = undefined;
+  sixView.reset();
   compute();
+  show('space');
 };
 for (const id of ['body', 'dual']) {
   const c = canvas(id);
@@ -296,7 +322,7 @@ new ResizeObserver(paint).observe($('body'));
 
 function drawProjection() {
   if (!state || lesson !== 'ellipses') return;
-  const p = projection(state, probe, input('tip').valueAsNumber, raw);
+  const p = projection(state, probe, input('tip').valueAsNumber, raw, baseFrame);
   select('comparison', raw ? 'raw' : 'bound');
   text('innerLabel', raw ? 'Inertia of K' : 'Scaled polar of E(K)');
   text('innerH', num(p.inner.support));
@@ -336,6 +362,7 @@ chart.onpointermove = (e) => {
 new ResizeObserver(drawProjection).observe(chart);
 
 function inspectShell() {
+  text('handoffInfo', 'Open the actual slice at this radius with U = r and V = T = 0.');
   const fraction = input('progress').valueAsNumber / 100;
   text('progressO', input('progress').value + '%');
   for (const [i, s] of [lifted.body, lifted.polar].entries()) {
@@ -377,21 +404,60 @@ function work() {
   inspectShell();
 }
 
+const sixView = explorer(
+  (f, t, i) => {
+    example = f;
+    coordinate = i;
+    input('cut').value = String(t);
+    sample = study(f, t, 0);
+    sixView.setup(sample, i);
+  },
+  (isPolar, radius) => {
+    show('proof');
+    const total = (isPolar ? lifted.polar : lifted.body).maximum;
+    input('progress').value = String(Math.min(100, Math.round((radius / total) * 100)));
+    inspectShell();
+    text(
+      'handoffInfo',
+      (isPolar ? 'Polar' : 'Lift') +
+        ' radius ' +
+        num(radius) +
+        (radius > total + 1e-9
+          ? ' exceeds the support. Showing its endpoint.'
+          : ' · nearest 1% sample. Open either slice at the displayed fraction.')
+    );
+  }
+);
+function jumpToSlice(isPolar: boolean) {
+  const r =
+    ((isPolar ? lifted.polar : lifted.body).maximum * input('progress').valueAsNumber) / 100;
+  show('space');
+  sixView.enterShell(isPolar, r);
+}
+$('seeBody').onclick = () => jumpToSlice(false);
+$('seePolar').onclick = () => jumpToSlice(true);
 function show(value: string) {
+  sixView.stop();
   lesson = value;
   spin(false);
   select('lesson', lesson);
-  $('workspace').hidden = lesson === 'proof';
+  $('workspace').hidden = lesson === 'proof' || lesson === 'space';
+  $('space').hidden = lesson !== 'space';
   for (const id of ['bodies', 'ellipses', 'proof']) $(id).hidden = id !== lesson;
   text(
     'question',
-    lesson === 'proof'
-      ? 'How does a 4D moment become a 6D volume?'
-      : lesson === 'bodies'
-        ? 'How does the polar respond to a new cut?'
-        : 'Can all four axes miss the weakest direction?'
+    lesson === 'space'
+      ? 'Can a point fit both shadows and still miss the body?'
+      : lesson === 'proof'
+        ? 'How does a 4D moment become a 6D volume?'
+        : lesson === 'bodies'
+          ? 'How does the polar respond to a new cut?'
+          : 'Can all four axes miss the weakest direction?'
   );
-  if (lesson === 'proof') work();
+  if (lesson === 'space') {
+    sample = study(example, input('cut').valueAsNumber, 0);
+    sixView.setup(sample, coordinate);
+  } else if (lesson === 'proof') work();
   else if (state) observe();
 }
 for (const el of buttons('lesson')) el.onclick = () => show(el.dataset.v!);
@@ -407,5 +473,5 @@ for (const el of buttons('coordinate'))
   };
 input('cut').oninput = work;
 input('progress').oninput = inspectShell;
-show('ellipses');
 compute();
+show('space');

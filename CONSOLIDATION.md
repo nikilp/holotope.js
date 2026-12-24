@@ -10,7 +10,8 @@ Reusable mathematics belongs in a package if a caller can specify its inputs, me
 | --- | --- | --- |
 | Duality, measurement and the polar lab | core: dualFaceLattice4 and polarVertices4; physics: convexStatistics4 | The four presets, camera, selections and error presentation |
 | Measurement lab and 6D lift | core: convexSectionVolume3 and convexSectionProfile4 (piecewise cubics, one-sided limits, raw moments) | Adaptive display sampling, shell graphs and coordinate selection |
-| Polar lab | core: intersectSlabs4, polarMomentSpectrumN and inertiaEllipsoidN | Families, slider resolution, educational reference text and file format |
+| Linked 6D slices | core: liftCoordinateBlockN and polarChart3 (orthogonal shadows, affine sections and frame transforms of a known polar pair) | Two complementary triples, the shared point, sweep, constrained rotations and shell handoff |
+| Polar lab | core: intersectSlabs4, polarMomentSpectrumN including alignedDirection, inertiaEllipsoidN and the existing continuous HyperplaneSlice4 frame | Families, slider resolution, educational reference text and file format |
 | Lantern ray and its appearances in the other worlds | core: tetrahedralizeLoopSweep (with source triangle ownership); physics: AxisPrismCastN | Station layout, fin profile, stroke, receptor and the particular gates |
 | Bellweaver | core: linkRoundSphereN | Level design, score and sound; the approximate HUD chord never decides a catch |
 | Nursery and Living Reef | core: EllipsoidGridN | Reef bounds, maps, planning policy, food, growth, memory and the encounter rules |

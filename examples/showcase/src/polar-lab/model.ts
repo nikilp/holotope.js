@@ -1,5 +1,6 @@
 import {
   MatN,
+  HyperplaneSlice4,
   ParallelSectionPlan4,
   intersectSlabs4,
   inertiaEllipsoidN,
@@ -107,6 +108,24 @@ export function frame(direction: number[], degrees: number) {
         ((i === j ? 1 : 0) - (v[i]! * v[j]!) / (1 + Math.abs(u[3]!))) * (i === 3 ? -sign : 1)
       );
   return MatN.rotationInPlane(4, 0, 3, (degrees * Math.PI) / 180).multiply(m);
+}
+
+// Carry one chart for both the ellipsoid plane and the 3D central sections.
+export function probeFrame(s: Study, probe: Probe, previous?: MatN) {
+  if (!previous || (probe !== 'min' && probe !== 'max')) return frame(direction(s, probe), 0);
+  const before = axes.map((i) => previous.get(3, i));
+  const next = s.spectrum.alignedDirection(probe, before);
+  const chart = new HyperplaneSlice4({ normal: before });
+  chart.basis.forEach((row, i) => row.set(previous.data.subarray(i * 4, i * 4 + 4)));
+  chart.setNormal(next, { frame: 'continuous' });
+  const result = new MatN(4);
+  chart.basis.forEach((row, i) => result.data.set(row, i * 4));
+  result.data.set(chart.normal.data, 12);
+  return result;
+}
+
+export function turnFrame(base: MatN, degrees: number) {
+  return MatN.rotationInPlane(4, 0, 3, (degrees * Math.PI) / 180).multiply(base);
 }
 
 export function slice(solid: Solid, rotation: MatN) {

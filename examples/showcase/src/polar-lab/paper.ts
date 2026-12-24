@@ -3,8 +3,13 @@ import { axes, direction, frame, type Probe, type Solid, type Study } from './mo
 
 // An orthogonal projection has the original support in every direction of
 // the target plane. Polarization recovers the two-dimensional shape matrix.
-export function projection(s: Study, probe: Probe, degrees: number, raw: boolean) {
-  const r = frame(direction(s, probe), 0);
+export function projection(
+  s: Study,
+  probe: Probe,
+  degrees: number,
+  raw: boolean,
+  r = frame(direction(s, probe), 0)
+) {
   const u = axes.map((i) => r.get(3, i)),
     v = axes.map((i) => r.get(0, i));
   const radians = (degrees * Math.PI) / 180;

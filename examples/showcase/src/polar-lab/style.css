@@ -671,3 +671,369 @@ article p {
     font-weight: 500;
   }
 }
+
+#hold {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+
+#space,
+.shape6,
+.mix6 {
+  display: grid;
+  gap: 12px;
+}
+.spaceTools {
+  flex-wrap: wrap;
+}
+.spaceTools button,
+.labControls button,
+.handoff button {
+  padding: 7px 13px;
+  font-size: 13px;
+}
+#miss {
+  color: var(--warm);
+}
+#sweep {
+  min-width: 94px;
+}
+.linked,
+.labControls,
+.two,
+.three {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pane {
+  --rgb: 114, 233, 218;
+  --tone: var(--hot);
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(var(--rgb), 0.105), transparent 59%),
+    radial-gradient(#bae5ff15 1px, transparent 1.1px) 50% 50% / 17px 17px,
+    #0e1a24;
+}
+.pane + .pane {
+  --rgb: 255, 179, 113;
+  --tone: var(--warm);
+}
+.paneHead,
+.stats {
+  padding: 12px 18px;
+}
+.paneHead h2,
+.pane output {
+  color: var(--tone);
+}
+.paneHead span,
+.stats,
+.tip,
+.mix6 p,
+.handoff p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.pane canvas {
+  height: clamp(230px, 31vh, 340px);
+}
+.stats {
+  justify-content: start;
+  gap: 16px;
+  padding-block: 7px;
+  background: #101c27;
+}
+.stats small {
+  margin-left: auto;
+}
+.stats i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background: var(--tone);
+  margin-right: 6px;
+  vertical-align: baseline;
+}
+.stats span + span i {
+  background: transparent;
+  border: 1px dashed var(--tone);
+}
+.stats b {
+  color: white;
+  font-weight: 500;
+  margin-left: 3px;
+}
+.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.coords {
+  background: #101c27;
+  padding: 12px 18px;
+  border-top: 1px solid var(--rule);
+}
+.three label {
+  font:
+    13px ui-monospace,
+    monospace;
+}
+.pane + .pane input {
+  accent-color: var(--warm);
+}
+.joint {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 13px 18px;
+  justify-content: start;
+  gap: 26px;
+}
+.joint strong {
+  color: var(--hot);
+  font-weight: 550;
+}
+.joint .out {
+  color: #ff8ba2;
+}
+.joint code {
+  display: block;
+  white-space: nowrap;
+  margin-top: 3px;
+}
+.joint p {
+  font-size: 14px;
+  border-left: 1px solid #415868;
+  padding-left: 24px;
+}
+.tip {
+  text-align: center;
+}
+
+.labControls {
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 14px 32px;
+}
+#trace {
+  color: var(--hot);
+  border: none;
+  padding-inline: 0;
+}
+.labControls label {
+  color: #c4d5de;
+  font-size: 13px;
+}
+.two label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.labControls select {
+  font: 13px system-ui;
+  color: #fff;
+  background: #182a38;
+  padding: 6px;
+  border: 1px solid #365165;
+  border-radius: 8px;
+  min-width: 0;
+}
+.trace6 {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+.trace6 code {
+  white-space: pre-wrap;
+}
+.handoff {
+  flex-wrap: wrap;
+}
+article {
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 1000px) {
+  #lesson button {
+    padding-inline: 10px;
+  }
+  .spaceTools .seg {
+    width: auto;
+  }
+  .spaceTools button {
+    padding: 7px 9px;
+  }
+  .labControls {
+    grid-template-columns: 1fr;
+  }
+  .two label {
+    justify-content: start;
+  }
+  .stats {
+    gap: 10px;
+  }
+  .stats small {
+    display: none;
+  }
+  .coords,
+  .stats,
+  .paneHead {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 825px) {
+  .spaceTools .seg {
+    flex: 1;
+  }
+  .spaceTools .tools {
+    width: 100%;
+    justify-content: center;
+  }
+  .spaceTools .tools button {
+    flex: 1;
+  }
+  .linked {
+    gap: 8px;
+  }
+  .three {
+    gap: 10px;
+  }
+  .pane .coords {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .pane .coords label {
+    display: grid;
+    grid-template-columns: 17px 1fr 50px;
+    align-items: center;
+    gap: 5px;
+  }
+  .coords output {
+    grid-column: 3;
+    grid-row: 1;
+    text-align: right;
+  }
+  .coords label input {
+    grid-row: 1;
+    grid-column: 2;
+    margin: 0;
+  }
+  .intro {
+    padding: 12px 0;
+  }
+  .joint {
+    gap: 12px;
+  }
+  .joint p {
+    padding-left: 12px;
+  }
+  article {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 630px) {
+  #space {
+    gap: 8px;
+  }
+  .linked {
+    grid-template-columns: 1fr;
+  }
+  .pane canvas {
+    height: clamp(153px, 41vw, 202px);
+  }
+  .paneHead {
+    padding-block: 6px;
+  }
+  .paneHead span {
+    font-size: 12px;
+  }
+  .pane .coords {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 15px;
+    padding: 6px 10px;
+  }
+  .pane .coords label {
+    display: block;
+    font-size: 12px;
+  }
+  .coords input {
+    margin: 0;
+  }
+  .stats {
+    padding-block: 4px;
+    justify-content: space-between;
+  }
+  .stats small {
+    display: none;
+  }
+  .spaceTools .seg {
+    width: auto;
+  }
+  .spaceTools,
+  .spaceTools .tools {
+    gap: 5px;
+  }
+  #lesson button,
+  .spaceTools button,
+  .mix6 button {
+    font-size: 12px;
+    padding: 8px 5px;
+  }
+  .spaceTools .tools button {
+    white-space: nowrap;
+  }
+  #sweep {
+    min-width: 70px;
+  }
+  #miss {
+    flex: 1.6;
+  }
+  .joint,
+  .mix6 .row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .joint {
+    padding: 10px 12px;
+    gap: 5px;
+  }
+  .joint p {
+    padding: 0;
+    border: none;
+    font-size: 13px;
+  }
+  .joint code {
+    margin-top: 0;
+  }
+  .two {
+    gap: 8px;
+  }
+  .two label {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .mix6 .seg {
+    width: 100%;
+  }
+  .tip {
+    text-align: left;
+  }
+}
+@media (max-width: 380px) {
+  #lesson button,
+  .spaceTools button {
+    padding-inline: 3px;
+    font-size: 11px;
+  }
+  .spaceTools .seg {
+    padding: 2px;
+    gap: 1px;
+  }
+  .stats {
+    font-size: 12px;
+  }
+  .mix6 .three label {
+    font-size: 11px;
+  }
+}

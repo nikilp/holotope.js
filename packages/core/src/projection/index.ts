@@ -1,3 +1,4 @@
+export { polarChart3, type ConvexRegion3 } from './polar-chart.js';
 export type {
   DisplayMap3D,
   DisplayMapInverse3D,

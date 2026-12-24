@@ -16,7 +16,7 @@
 <div class="intro">
   <div><h1>The polar lab</h1><p id="question">Can all four axes miss the weakest direction?</p></div>
   <div class="seg" id="lesson" role="group" aria-label="Study">
-    <button data-v="bodies">Bodies</button><button data-v="ellipses">Ellipsoids</button><button data-v="proof">4D → 6D</button>
+    <button data-v="bodies">Bodies</button><button data-v="ellipses">Ellipsoids</button><button data-v="proof">4D → 6D</button><button data-v="space">6D explorer</button>
   </div>
 </div>
 <div class="workspace" id="workspace">
@@ -67,7 +67,7 @@
   </div>
 </section>
 <aside class="panel">
-  <div class="row"><h2>Direction probe</h2><span class="tag">4D</span></div>
+  <div class="row"><h2>Direction probe</h2><button id="hold" aria-pressed="false" title="Keep this viewing frame as the body changes">Hold normal</button></div>
   <div class="stat"><strong id="ratio"></strong><span>× matrix reference</span></div>
   <p id="insight" aria-live="polite"></p>
   <div id="probe" aria-label="Probe directions" role="group"></div>
@@ -80,6 +80,53 @@
   <p id="status"></p>
 </aside>
 </div>
+<section id="space" hidden>
+  <div class="row spaceTools">
+    <div id="solid" class="seg" role="group" aria-label="Six-dimensional body">
+      <button data-v="body">Lift</button><button data-v="polar">Polar</button>
+    </div>
+    <div id="layers" class="seg" role="group" aria-label="Drawing">
+      <button data-v="both">Overlay</button><button data-v="section">Slice</button><button data-v="shadow">Shadow</button>
+    </div>
+    <div class="tools"><button id="origin">Center</button><button id="sweep">▶ Sweep</button><button id="miss">Try a hidden miss</button></div>
+  </div>
+  <div class="linked">
+    <section class="stage pane">
+      <div class="row paneHead"><h2 id="plane0"></h2><span id="rank0"></span></div>
+      <canvas id="link0" aria-label="First triple of 6D coordinates. Drag the dot, tap a face, or orbit the view. Coordinate sliders follow."></canvas>
+      <div class="row stats"><span><i></i>Slice <b id="volume0"></b></span><span><i></i>Shadow <b id="total0"></b></span><small>3D volume</small></div>
+      <div class="three coords"><label><span id="label0"></span> <output id="value0"></output><input id="pt0" type="range" min="-2.6" max="2.6" step="0.001" value="0"></label><label><span id="label1"></span> <output id="value1"></output><input id="pt1" type="range" min="-2.6" max="2.6" step="0.001" value="0"></label><label><span id="label2"></span> <output id="value2"></output><input id="pt2" type="range" min="-2.6" max="2.6" step="0.001" value="0"></label></div>
+    </section>
+    <section class="stage pane">
+      <div class="row paneHead"><h2 id="plane1"></h2><span id="rank1"></span></div>
+      <canvas id="link1" aria-label="Second triple of 6D coordinates. Drag the dot, tap a face, or orbit the view. Coordinate sliders follow."></canvas>
+      <div class="row stats"><span><i></i>Slice <b id="volume1"></b></span><span><i></i>Shadow <b id="total1"></b></span><small>3D volume</small></div>
+      <div class="three coords"><label><span id="label3"></span> <output id="value3"></output><input id="pt3" type="range" min="-2.6" max="2.6" step="0.001" value="0"></label><label><span id="label4"></span> <output id="value4"></output><input id="pt4" type="range" min="-2.6" max="2.6" step="0.001" value="0"></label><label><span id="label5"></span> <output id="value5"></output><input id="pt5" type="range" min="-2.6" max="2.6" step="0.001" value="0"></label></div>
+    </section>
+  </div>
+  <div class="row joint">
+    <div><strong id="membership"></strong><code id="gauge"></code></div>
+    <p id="feedback"></p>
+  </div>
+  <p class="tip">Drag a dot to move the other slice. Tap a solid face to place the point on the 6D boundary. Drag elsewhere to orbit.</p>
+  <div class="panel labControls">
+    <div class="shape6">
+      <div class="row"><h2>4D source</h2><button id="trace">See shell integral →</button></div>
+      <div class="two">
+        <label>Family<select id="kind"><option value="weighted">Double W</option><option value="regular">Equal cuts</option></select></label>
+        <label>Replace<select id="drop"><option value="0">X → U, V, T</option><option value="1">Y → U, V, T</option><option value="2">Z → U, V, T</option><option value="3">W → U, V, T</option></select></label>
+      </div>
+      <label>Cut radius <output id="sizeO"></output><input type="range" min="100" max="400" value="235" id="size6"></label>
+    </div>
+    <div class="mix6">
+      <div class="row"><h2>Rotate in 6D</h2>
+        <div class="seg" id="pose" role="group" aria-label="Six dimensional frame"><button data-v="0">Aligned</button><button data-v="1">Mixed</button><button data-v="2">Swap</button></div></div>
+      <p>Each angle mixes one pair of axes. The 6D point stays put.</p>
+      <div class="three"><label><span id="pair0"></span><output id="angle0"></output><input id="mix0" type="range" min="-90" max="90" value="0"></label><label><span id="pair1"></span><output id="angle1"></output><input id="mix1" type="range" min="-90" max="90" value="0"></label><label><span id="pair2"></span><output id="angle2"></output><input id="mix2" type="range" min="-90" max="90" value="0"></label></div>
+    </div>
+    <div class="trace6"><code id="source6"></code><code id="collapsed"></code></div>
+  </div>
+</section>
 <div id="proof" hidden>
   <div class="panel proofControls">
     <div>
@@ -100,6 +147,7 @@
     </div>
     <code id="liftEquation"></code>
   </div>
+  <div class="row handoff"><p id="handoffInfo">Open the actual slice at this radius with U = r and V = T = 0.</p><div class="tools"><button id="seeBody">Lift →</button><button id="seePolar">Polar →</button></div></div>
   <div class="proofPair">
     <section class="panel lifted">
       <h2>K · Cube shells <span>‖z‖∞ = r</span></h2>
@@ -138,6 +186,11 @@
 <details>
   <summary>Reading the figures &amp; reproducing the calculation</summary>
   <article>
+    <section><h2>Reading six coordinates</h2>
+    <p>At zero rotation the left view uses the three retained coordinates. The right uses U, V, T. Collapse those three by taking the largest absolute value for the lift or the sum of absolute values for its polar. Put that radius back in the replaced slot of the original 4D body or polar.</p>
+    <p>Each solid holds the other dot’s three coordinates fixed. Each dashed hull allows the missing coordinates to vary freely. The dots are drawn on top, even when hidden by a face. The two panels share one scale. Depth is preserved when dragging a dot; sliders control each coordinate directly.</p>
+    <p>A rotation by θ gives the first view cos θ · x + sin θ · u, and the second −sin θ · x + cos θ · u for a pair (x,u). At 90° their roles swap with one minus sign. Motion of the camera only changes the 2D drawing.</p>
+    <p>The gauge is the largest dot product with an opposite generator. At 1 the point lies on the boundary. The display uses a 10⁻⁸ tolerance. Slice geometry uses floating point clipping; very thin features can merge. Shells and the explorer share a separate sign-symmetric source.</p></section>
     <section><h2>Body and polar</h2>
     <p>K° consists of all y with x · y ≤ 1 for every x in K. Both bodies are symmetric about zero. Shear sends x to x + s w; the polar uses the inverse transpose, w to w − s x.</p>
     <p>In Bodies, fills are central 3D sections perpendicular to the normal. Lines are projected edges. These pictures need not be polar to one another. Each fits its own frame; orbit moves the camera. Volumes are for the entire 4D bodies.</p>
@@ -147,8 +200,8 @@
     <p>The proposal B ⪰ c A⁻¹, c = 32/135, means that E(K°) contains √c E(K)°. Its determinant consequence is the inertia product reference (π²/2)² c². The polar of an ellipsoid and the ellipsoid of a polar are different constructions.</p>
     <p>We project both ellipsoids onto a plane spanned by the initial probe and one perpendicular axis. Turning the normal within that plane preserves the true support distances. A single picture cannot check every direction.</p></section>
     <section><h2>What the probe measures</h2>
-    <p>The ratio is uᵀ B u / (c uᵀ A⁻¹u). The extremes come from all four generalized eigenvalues, even if the current plane misses them. A tied extreme need not give a unique direction. Choose Equal cuts at radius 4 for equality, then try the Tilted cut at 2.35.</p>
-    <p>The 6D view integrates shell contributions over all positive radii, separately for each side. Only the three replacement coordinates are drawn. Shell icons fit their own frames. The slider samples the curves without changing their integrals.</p>
+    <p>The ratio is uᵀ B u / (c uᵀ A⁻¹u). The extremes come from all four generalized eigenvalues, even if the current plane misses them. Near a tie, the minimum direction can rotate quickly. At a tie it need not be unique. Use Hold normal to isolate changes in the shape while adjusting the cut or shear. Choose Equal cuts at radius 4 for equality, then try the Tilted cut at 2.35.</p>
+    <p>The 4D → 6D graph integrates shell contributions over all positive radii, separately for each side. Only the three replacement coordinates are drawn. Shell icons fit their own frames. The slider samples the curves without changing their integrals.</p>
     <p>Export JSON records the active experiment. Slab incidence uses bounded integer arithmetic. Vertices, moments, slice integration and eigenvalues use floating point. Agreement is a numerical check, not a proof.</p></section>
   </article>
 </details>
