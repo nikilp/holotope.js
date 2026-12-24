@@ -1,54 +1,74 @@
 # Changelog
 
-## Unreleased
+## v0.0.35
 
-- The [Polar Lab](POLAR-LAB.md) links two 3D views of one six-coordinate
-  point. Try a point that fits both shadows but misses the body, rotate
-  the observer, then compare a section integral with a 4D moment.
+### The polar lab
+
+[Find a point that fits both shadows and still misses the body](https://nikilp.github.io/holotope.js/polar-lab.html).
+Two 3D views show one six-coordinate point. Choose **Try a hidden miss**.
+Each dot sits inside its own shadow, yet the point is outside the body.
+Lower U to 0.500 and it enters. Rotate the observer, then compare a
+section integral with a 4D moment. [The guide](https://github.com/nikilp/holotope.js/blob/v0.0.35/POLAR-LAB.md)
+derives the picture and shows how to check an exported point.
+
 - In `@holotope/core`, `liftCoordinateBlockN` replaces an axis with a cube
   or cross-polytope block. `polarChart3` computes orthogonal shadows and
   affine sections from a known polar pair. Its `gaugeAt` method identifies
-  a source constraint that determines membership. `intersectSlabs4` builds a pair
-  from bounded integer constraints. `dualFaceLattice4` and `polarVertices4`
-  preserve the correspondence between source facets and polar vertices.
+  a source constraint that determines membership.
+- `intersectSlabs4` builds a solid and its polar from bounded integer
+  constraints. `dualFaceLattice4` and `polarVertices4` preserve the
+  correspondence between source facets and polar vertices.
 - `inertiaEllipsoidN` and `polarMomentSpectrumN` compare raw centered
   moments. `alignedDirection` follows an extremal direction through ties.
   `convexStatistics4` in `@holotope/physics` returns mass-normalized
   covariance and the isotropic constant. Unresolved inputs can throw.
+
+### Measuring sections
+
+[Trace a section triangle to its source tetrahedron, facet and polar vertex](https://nikilp.github.io/holotope.js/measure-4d.html)
+in the 4D measurement lab. Sweep either solid, deform the pair, compare
+direct and integrated volumes, and export JSON, CSV or an image.
+
+- `ParallelSectionPlan4` in `@holotope/core` prepares one world-space
+  snapshot for multiple parallel cuts. The lab and the
+  [parallel sections](https://nikilp.github.io/holotope.js/parallel-sections.html)
+  example both use it. Original tetrahedron and edge identities survive
+  candidate filtering. Plans default to zero snap distance. Visual studies
+  can set a distance explicitly in scene units.
 - `convexSectionVolume3` and `convexSectionProfile4` measure closed convex
-  sections, integrated volume and raw height moments. Parallel section
-  plans default to zero snap distance. Visual studies can set a distance
-  explicitly in scene units.
-- In Foldwater, guide a lantern ray through a curtain. Its skin uses
-  `tetrahedralizeLoopSweep` to keep track of source triangles.
-- The searchable field guide at `explore.html` shares its catalog with
-  the multi-page and offline builds.
+  sections, integrated volume and raw height moments.
 
-- Living Reef simulates foraging, growth, theft and hatching in a 4D
-  habitat. Compare two copies of a colony as you reshape one reef.
-  `EllipsoidGridN.distances` gives the minimum number of legal face steps
-  from one or more sources, with optional axis locks.
+### Foldwater
 
-- The Nursery lets you shape a 4D reef, compare migrations with and without
-  motion along W, and explore the result from inside. Its new core operation
-  `EllipsoidGridN` tests body clearance and finds shortest paths for
-  translating axis-aligned ellipsoids in finite cubical grids.
-
-- Bellweaver lets you weave closed paths through a four-dimensional reef.
+- [Guide a lantern ray through a curtain](https://nikilp.github.io/holotope.js/foldwater.html).
+  Its skin uses `tetrahedralizeLoopSweep` to keep track of source
+  triangles. `AxisPrismCastN` in `@holotope/physics` sweeps a union of
+  indexed simplices along one axis against an obstacle bounded in two
+  coordinates. A first contact retains the source simplex, edge and
+  interpolation parameter.
+- [Bellweaver](https://nikilp.github.io/holotope.js/bellweaver.html) lets
+  you weave closed paths through a four-dimensional reef.
   `linkRoundSphereN` in `@holotope/core` computes the oriented link of a
   polygonal loop with a round codimension-two sphere. It detects contact
   and reports the contributing source edges.
+- [The Nursery](https://nikilp.github.io/holotope.js/nursery.html) lets you
+  shape a 4D reef, compare migrations with and without motion along W, and
+  explore the result from inside. `EllipsoidGridN` tests body clearance
+  and finds shortest paths for translating axis-aligned ellipsoids in
+  finite cubical grids.
+- [Living Reef](https://nikilp.github.io/holotope.js/ecology.html)
+  simulates foraging, growth, theft and hatching in a 4D habitat. Compare
+  two copies of a colony as you reshape one reef.
+  `EllipsoidGridN.distances` gives the minimum number of legal face steps
+  from one or more sources, with optional axis locks.
 
-- `AxisPrismCastN` in `@holotope/physics` sweeps a union of indexed simplices
-  along one axis against an obstacle bounded in two coordinates. A first
-  contact retains the source simplex, edge and interpolation parameter.
+### Field guide
 
-- The 4D measurement lab links a section triangle to its source tetrahedron,
-  facet and polar vertex. Sweep either solid, deform the pair, compare direct
-  and integrated volumes, and export JSON, CSV or an image.
-- `ParallelSectionPlan4` in `@holotope/core` prepares one world-space snapshot
-  for multiple parallel cuts. The lab and the parallel sections example both
-  use it. Original tetrahedron and edge identities survive candidate filtering.
+[Search the experiments by the question each one answers](https://nikilp.github.io/holotope.js/explore.html).
+The guide shares its catalog with the multi-page and offline builds.
+
+Three.js support is unchanged. `@holotope/three` declares
+`>=0.184.0 <0.188.0`.
 
 ## v0.0.34
 
