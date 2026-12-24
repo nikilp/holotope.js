@@ -5,7 +5,6 @@ import {
   type FaceLattice,
   type RaggedIndexBuffer
 } from './face-lattice.js';
-import { solveLinearCoordinateConstraintsN } from '../representation/coordinate-constraints.js';
 
 function transpose(rows: RaggedIndexBuffer, count: number) {
   const columns = Array.from({ length: count }, () => [] as number[]);
@@ -31,8 +30,7 @@ function loop(ids: number[], edges: number[][]) {
     const [a, b] = remaining.splice(next, 1)[0]!;
     cycle.push((a === tail ? b : a)!);
   }
-  if (cycle.pop() !== cycle[0] || new Set(cycle).size !== cycle.length)
-    throw Error('Invalid polygon');
+  if (cycle.pop() !== cycle[0] || new Set(cycle).size !== cycle.length) throw Error('Invalid polygon');
   return cycle;
 }
 
@@ -69,6 +67,36 @@ export function dualFaceLattice4(source: FaceLattice): FaceLattice {
   };
 }
 
+// Eliminate on the facet equations themselves. Forming the normal equations
+// here squares the condition number for long rotated boxes. The caller checks
+// the solution against every vertex, including rows outside the pivot set.
+function supportingPlane(rows: Float64Array[]) {
+  let scale = 0;
+  for (const row of rows) for (const x of row) scale = Math.max(scale, Math.abs(x));
+  const rhs = new Float64Array(rows.length).fill(1);
+  for (let j = 0; j < 4; j++) {
+    let pivot = j;
+    for (let i = j + 1; i < rows.length; i++)
+      if (Math.abs(rows[i]![j]!) > Math.abs(rows[pivot]![j]!)) pivot = i;
+    if (!rows[pivot] || !(Math.abs(rows[pivot]![j]!) > 1e-10 * scale))
+      throw Error('Unresolved or degenerate facet');
+    [rows[j], rows[pivot]] = [rows[pivot]!, rows[j]!];
+    [rhs[j], rhs[pivot]] = [rhs[pivot]!, rhs[j]!];
+    for (let i = j + 1; i < rows.length; i++) {
+      const factor = rows[i]![j]! / rows[j]![j]!;
+      for (let k = j + 1; k < 4; k++) rows[i]![k]! -= factor * rows[j]![k]!;
+      rhs[i]! -= factor * rhs[j]!;
+    }
+  }
+  const normal = new Float64Array(4);
+  for (let i = 3; i >= 0; i--) {
+    let value = rhs[i]!;
+    for (let k = i + 1; k < 4; k++) value -= rows[i]![k]! * normal[k]!;
+    normal[i] = value / rows[i]![i]!;
+  }
+  return normal;
+}
+
 /**
  * Solve for the supporting normals of K centered at an interior point.
  * Every maximal facet must determine a unique supporting plane. This
@@ -103,33 +131,22 @@ export function polarVertices4(
     // Solve x · y = 1 for all facet vertices. A unique compatible solution
     // means affine rank three, with y = outward unit normal / support once
     // every remaining vertex passes the strict half-space test.
-    const rows = new Float64Array(4 * vertices.length);
-    vertices.forEach((v, i) => {
+    const rows = Array.from(vertices, (v) => {
       if (v >= source.vertexCount) throw Error('Missing facet vertex');
       uses[v]!++;
-      rows.set(points.subarray(4 * v, 4 * v + 4), 4 * i);
+      return points.slice(4 * v, 4 * v + 4);
     });
-    const fit = solveLinearCoordinateConstraintsN(
-      4,
-      [
-        {
-          coefficients: rows,
-          targets: new Float64Array(vertices.length).fill(1),
-          rowCount: vertices.length
-        }
-      ],
-      { rankTolerance: 1e-7 }
-    );
-    if (fit.rank !== 4 || fit.maxNormalizedResidual > 1e-9 || !fit.solution.every(Number.isFinite))
-      throw Error('Facet ' + (f + 1) + ' is degenerate, nonplanar or too close to the center');
+    const normal = supportingPlane(rows);
     for (let i = 0; i < source.vertexCount; i++) {
-      if (vertices.includes(i)) continue;
       let dot = 0;
-      for (let k = 0; k < 4; k++) dot += points[i * 4 + k]! * fit.solution[k]!;
-      if (!(dot < 1 - 1e-9))
+      for (let k = 0; k < 4; k++) dot += points[i * 4 + k]! * normal[k]!;
+      if (vertices.includes(i)) {
+        if (!(Math.abs(dot - 1) <= 1e-9))
+          throw Error('Facet ' + (f + 1) + ' is degenerate, nonplanar or too close to the center');
+      } else if (!(dot < 1 - 1e-9))
         throw Error('Expected a maximal supporting facet and a strictly interior center');
     }
-    result.set(fit.solution, 4 * f);
+    result.set(normal, 4 * f);
   }
   if (uses.some((n) => n < 4)) throw Error('Incomplete boundary');
   return result;

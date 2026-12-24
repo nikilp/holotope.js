@@ -53,7 +53,7 @@ export class ParallelSections {
       throw Error('Expected one 4D tetrahedron group');
     this.tets = group.indices;
     this.world = new Float64Array(source.positions.length);
-    this.plan = new ParallelSectionPlan4(this.tets);
+    this.plan = new ParallelSectionPlan4(this.tets, 1e-9);
   }
 
   get size() { return this.plan.size; }

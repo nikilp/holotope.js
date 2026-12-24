@@ -4,7 +4,7 @@ import { buildRagged, type FaceLattice } from './face-lattice.js';
 /** One origin-symmetric pair of halfspaces: |normal · x| ≤ bound. */
 export interface IntegerSlab4 {
   /** Four integer coefficients, each in [-512, 512]. Not all zero. */
-  readonly normal: readonly number[];
+  readonly normal: ArrayLike<number>;
   /** Positive integer at most 512. Scale both sides to encode rational cuts. */
   readonly bound: number;
 }
@@ -37,8 +37,10 @@ function det3(a: number[], b: number[], c: number[]) {
   );
 }
 
-// Rows of the cofactor matrix; each is a signed 4D cross product.
-function cofactor(rows: readonly IntegerSlab4[], i: number) {
+type Plane = { normal: number[]; bound: number };
+
+// Each cofactor row is a signed 4D cross product.
+function cofactor(rows: readonly Plane[], i: number) {
   const sub = rows.filter((_, j) => j !== i);
   return [0, 1, 2, 3].map((k) => {
     const [a, b, c] = sub.map((s) => s.normal.filter((_, j) => j !== k));
@@ -122,21 +124,25 @@ function lattice(count: number, cells: number[][]): FaceLattice {
 export function intersectSlabs4(slabs: readonly IntegerSlab4[]): SlabIntersection4 {
   const n = slabs.length;
   if (n < 4 || n > 20) throw Error('intersectSlabs4: expected 4 to 20 slabs');
-  for (const { normal, bound } of slabs) {
+  // Snapshot before computing cofactors. Typed integer arrays would
+  // truncate the fractional normal / bound when mapping polar vertices.
+  const planes = slabs.map(({ normal: input, bound }) => {
+    if (input.length !== 4) throw Error('intersectSlabs4: expected four normal coefficients');
+    const normal = [input[0]!, input[1]!, input[2]!, input[3]!];
     if (
-      normal.length !== 4 ||
       !normal.some((x) => x !== 0) ||
-      !Array.from(normal).every((x) => Number.isInteger(x) && Math.abs(x) <= 512) ||
+      !normal.every((x) => Number.isInteger(x) && Math.abs(x) <= 512) ||
       !Number.isInteger(bound) ||
       bound < 1 ||
       bound > 512
     )
       throw Error('intersectSlabs4: invalid integer normal or bound');
-  }
+    return { normal, bound };
+  });
   const points: number[] = [],
     vertexSources: number[][] = [];
   const seen = new Set<string>();
-  function visit(rows: IntegerSlab4[]) {
+  function visit(rows: Plane[]) {
     const first = cofactor(rows, 0);
     const d = dot(first, rows[0]!.normal);
     if (d === 0) return;
@@ -150,7 +156,7 @@ export function intersectSlabs4(slabs: readonly IntegerSlab4[]): SlabIntersectio
       const active: number[] = [];
       let feasible = true;
       for (let i = 0; i < n; i++) {
-        const s = slabs[i]!;
+        const s = planes[i]!;
         const a = dot(p, s.normal),
           b = s.bound * Math.abs(d);
         if (Math.abs(a) > b) {
@@ -171,7 +177,7 @@ export function intersectSlabs4(slabs: readonly IntegerSlab4[]): SlabIntersectio
   for (let a = 0; a < n - 3; a++)
     for (let b = a + 1; b < n - 2; b++)
       for (let c = b + 1; c < n - 1; c++)
-        for (let d = c + 1; d < n; d++) visit([slabs[a]!, slabs[b]!, slabs[c]!, slabs[d]!]);
+        for (let d = c + 1; d < n; d++) visit([planes[a]!, planes[b]!, planes[c]!, planes[d]!]);
   if (!points.length) throw Error('intersectSlabs4: unbounded intersection');
 
   // Maximal nonempty exposed faces are precisely the facets. A redundant
@@ -192,7 +198,7 @@ export function intersectSlabs4(slabs: readonly IntegerSlab4[]): SlabIntersectio
   const dualPoints: number[] = [];
   facets.forEach(({ sources }) => {
     const id = sources[0]!;
-    const s = slabs[Math.abs(id) - 1]!;
+    const s = planes[Math.abs(id) - 1]!;
     dualPoints.push(...s.normal.map((x) => (Math.sign(id) * x) / s.bound));
   });
   const primal = lattice(

@@ -88,11 +88,11 @@ export class ParallelSectionPlan4 {
   /**
    * Create a reusable plan for a fixed tetrahedron group.
    * @param indices Four source vertex indices per tetrahedron, in source order.
-   * @param epsilon Nonnegative snap tolerance passed to the existing marcher.
+   * @param epsilon Absolute snap distance in scene units. Defaults to zero so small cuts survive.
    */
   constructor(
     indices: Uint32Array,
-    private readonly epsilon = 1e-9
+    private readonly epsilon = 0
   ) {
     if (indices.length % 4 !== 0) throw Error('Expected four indices per tetrahedron');
     if (!Number.isFinite(epsilon) || epsilon < 0)

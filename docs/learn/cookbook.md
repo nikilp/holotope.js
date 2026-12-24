@@ -318,8 +318,11 @@ slots and buffers are borrowed: consume them before the next call or copy
 their active prefixes as above. For long sweeps, use small batches of up to
 eight ascending offsets to bound storage and share candidate classification.
 
-The candidate filter widens oblique intervals for rounding error and passes
-the original snap tolerance to the ambient slicer. `owners[t]` is always an
+The plan defaults to zero snap distance. For a visual study you can pass an
+absolute distance in scene units as the second constructor argument. This can
+merge nearby cuts, including a cut just outside a supporting facet. Keep the
+default for measurements. The candidate filter widens oblique intervals for
+rounding error before passing the requested tolerance to the ambient slicer. `owners[t]` is always an
 index in the input tetrahedron group. For a tetrahedralized convex boundary,
 `tetToCell[owners[t]]` identifies its parent facet. The measurement lab uses
 that index to select the matching vertex of the combinatorial dual. Its

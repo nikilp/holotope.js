@@ -1,13 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import {
   create600Cell,
+  convexSectionVolume3,
+  intersectSlabs4,
+  tetrahedralizeLattice,
   HyperplaneSlice4,
   ParallelSectionPlan4,
   sliceTetrahedraAmbient
 } from '@holotope/core';
 
 function compare(world: Float64Array, tets: Uint32Array, normal: number[], offsets: number[]) {
-  const plan = new ParallelSectionPlan4(tets).prepare(world, normal);
+  const plan = new ParallelSectionPlan4(tets, 1e-9).prepare(world, normal);
   const points = new Float64Array(tets.length * 6);
   const owners = new Uint32Array(tets.length / 2);
   const edgeVertices = new Uint32Array(tets.length * 3);
@@ -27,8 +30,7 @@ function compare(world: Float64Array, tets: Uint32Array, normal: number[], offse
       [cut.edgeVertices, edgeVertices, 2 * n],
       [cut.edgeParameters, edgeParameters, n]
     ] as const) {
-      const active = (x: typeof a) =>
-        Buffer.from(x.buffer, x.byteOffset, x.BYTES_PER_ELEMENT * length);
+      const active = (x: typeof a) => Buffer.from(x.buffer, x.byteOffset, x.BYTES_PER_ELEMENT * length);
       expect(active(a).equals(active(b))).toBe(true);
     }
   }
@@ -75,4 +77,18 @@ describe('parallel section plan', () => {
     expect(plan.marches).toBe(0);
     expect(plan.slice([1])[0]!.triangles).toBe(0);
   });
+});
+
+it('does not snap a small body or a near-facet cut by default', () => {
+  const { body, polar } = intersectSlabs4(
+    [0, 1, 2, 3].map((i) => ({ normal: [0, 1, 2, 3].map((j) => +(i === j)), bound: 1 }))
+  );
+  const box = tetrahedralizeLattice(body.lattice, body.positions);
+  const plan = new ParallelSectionPlan4(box.indices).prepare(box.positions);
+  const cuts = plan.slice([-1 + 5e-10, 1 + 5e-10]);
+  expect(convexSectionVolume3(cuts[0]!)).toBeCloseTo(8, 10);
+  expect(cuts[1]!.triangles).toBe(0);
+  const small = tetrahedralizeLattice(polar.lattice, polar.positions);
+  const tiny = new ParallelSectionPlan4(small.indices).prepare(small.positions.map((x) => 1e-8 * x));
+  expect(convexSectionVolume3(tiny.slice([5e-10])[0]!) / 1e-24).toBeCloseTo((4 / 3) * 0.95 ** 3, 11);
 });

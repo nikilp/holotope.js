@@ -65,8 +65,7 @@ function crossPolytope(radius: number) {
 
 function simplex(vertices: readonly (readonly number[])[]) {
   const indices: number[] = [];
-  for (let omit = 0; omit < 5; omit++)
-    for (let v = 0; v < 5; v++) if (v !== omit) indices.push(v);
+  for (let omit = 0; omit < 5; omit++) for (let v = 0; v < 5; v++) if (v !== omit) indices.push(v);
   return { positions: new Float64Array(vertices.flat()), indices: new Uint32Array(indices) };
 }
 
@@ -250,13 +249,13 @@ describe('convexStatistics4', () => {
   it('refuses moments that do not describe a solid in R4', () => {
     const identity = MatN.identity(4);
     for (const volume of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
-      expect(() =>
-        convexStatistics4({ volume, mass: 1, covarianceAtCenter: identity })
-      ).toThrow(/positive volume/);
+      expect(() => convexStatistics4({ volume, mass: 1, covarianceAtCenter: identity })).toThrow(
+        /positive volume/
+      );
     for (const mass of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
-      expect(() =>
-        convexStatistics4({ volume: 1, mass, covarianceAtCenter: identity })
-      ).toThrow(/positive volume/);
+      expect(() => convexStatistics4({ volume: 1, mass, covarianceAtCenter: identity })).toThrow(
+        /positive volume/
+      );
     expect(() =>
       convexStatistics4({ volume: 1, mass: 1, covarianceAtCenter: MatN.identity(3) })
     ).toThrow(/4D covariance/);
@@ -264,4 +263,10 @@ describe('convexStatistics4', () => {
       /covariance/
     );
   });
+});
+
+it('refuses underflowed moments before interpreting the isotropic constant', () => {
+  const box = (h: number) => convexStatistics4(massPropertiesOfHyperbox4([h, h, h, h]));
+  expect(box(1e-50).isotropic).toBeCloseTo(BOX, 12);
+  expect(() => box(1e-54)).toThrow(/subnormal/i);
 });

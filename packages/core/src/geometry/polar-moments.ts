@@ -35,6 +35,22 @@ function factor(m: MatN) {
   return { l, scale };
 }
 
+// Conservative conditioning screen for M = LLᵀ. Frobenius norms give
+// κ₂(M) ≤ ‖L‖²_F ‖L⁻¹‖²_F. Solve against the coordinate axes in turn.
+function conditionScreen(l: MatN) {
+  let inverseSquared = 0;
+  const x = new Float64Array(l.n);
+  for (let j = 0; j < l.n; j++) {
+    for (let i = j; i < l.n; i++) {
+      let v = Number(i === j);
+      for (let k = j; k < i; k++) v -= l.get(i, k) * x[k]!;
+      x[i] = v / l.get(i, i);
+      inverseSquared += x[i]! ** 2;
+    }
+  }
+  return inverseSquared * l.data.reduce((sum, v) => sum + v * v, 0);
+}
+
 /**
  * Centered inertia ellipsoid E = M^(1/2) B₂. Support is the maximum dot
  * product with the supplied vector, not a radial length. The polar here is
@@ -84,6 +100,10 @@ export function inertiaEllipsoidN(moment: MatN) {
  * origin polar, both at unit density. This routine does not establish polarity,
  * symmetry of the bodies, or a conjecture. See https://arxiv.org/abs/2612.28784.
  *
+ * Rejects a pair when machine epsilon times the Frobenius condition
+ * screen for either factorization exceeds 1e-8. This heuristic guards
+ * against lost input precision even when the reduced residual is tiny.
+ *
  * @param body - A, integral of centered outer products over the body, not divided by volume.
  * @param polar - B, the corresponding integral over its polar.
  * @returns Extremal ratios, witnesses and a probe for other directions.
@@ -96,6 +116,8 @@ export function polarMomentSpectrumN(body: MatN, polar: MatN): PolarMomentSpectr
   for (let j = 1; j <= n; j++) reference *= 4 / (j + 2);
   const a = factor(body),
     b = factor(polar);
+  if (Math.max(conditionScreen(a.l), conditionScreen(b.l)) * Number.EPSILON > 1e-8)
+    throw Error('Ill-conditioned moment pair, change coordinates before integration');
   const scale = (a.scale * b.scale) / reference;
   if (!(scale > 0 && Number.isFinite(scale))) throw Error('Moment scale out of range');
   const product = b.l.transpose().multiply(a.l);
@@ -116,6 +138,7 @@ export function polarMomentSpectrumN(body: MatN, polar: MatN): PolarMomentSpectr
     directions,
     maxResidual: eig.maxResidual,
     alignedDirection(end, previous) {
+      if (end !== 'min' && end !== 'max') throw Error('Expected min or max');
       if (previous.length !== n || !Array.from(previous).every(Number.isFinite))
         throw Error('Expected finite direction of matching dimension');
       const size = Math.hypot(...Array.from(previous));

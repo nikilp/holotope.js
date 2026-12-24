@@ -5,7 +5,7 @@ import type { MassProperties4 } from './mass-properties4.js';
  * Recover the uniform coordinate covariance, its condition and log determinant,
  * and the dimensionless isotropic constant L from integrated 4D mass properties.
  * The isotropic constant is independent of uniform density. Throws if rank
- * cannot be resolved at the eigensolver tolerance.
+ * cannot be resolved or the integrated principal moments are subnormal.
  *
  * @param properties - A full-dimensional solid integrated at constant positive density.
  * @returns Volume, normalized covariance, spectral condition, log determinant and L.
@@ -35,8 +35,10 @@ export function convexStatistics4(
   const { values, maxResidual } = symmetricEigenDecomposition(normalized, { tolerance: 1e-14 });
   const min = values[0]!,
     max = values[3]!;
-  if (!(min > Math.max(1e-12 * max, 10 * maxResidual)))
-    throw Error('Covariance rank is unresolved');
+  if (!(min > Math.max(1e-12 * max, 10 * maxResidual))) throw Error('Covariance rank is unresolved');
+  // Dividing by mass cannot restore precision lost to underflow during integration.
+  if (Math.min(volume, mass, min * scale, min * scale * mass) < 2 ** -1022)
+    throw Error('Subnormal mass, volume or principal moment');
   const logDet = 4 * Math.log(scale) + values.reduce((sum, v) => sum + Math.log(v), 0);
   return {
     volume,
