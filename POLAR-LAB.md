@@ -13,6 +13,28 @@ The construction uses unsheared, independently sign-symmetric inputs. For every 
 
 The library's polarChart3 takes a known polar pair and an orthonormal frame. For an opposite generator with frame coordinates (a,b) and fixed hidden triple h, it clips the visible coordinates x against a·x ≤ 1 − b·h. For shadows it uses the identity (projection of K)° = central section of K° in the visible subspace. Swapping the triples gives the other view. Empty, point, segment and planar sections all have zero 3-volume. The gauge is the largest 6D dot product against the opposite generators, with a display tolerance of 10⁻⁸ around one. Clipping uses floating point; very thin features can merge. The lab does not independently solve for a 6D polar from a single point cloud.
 
+### Check a point from an export
+
+The explorer calls `chart.gaugeAt(point)` in the original coordinates. It
+returns the largest dot product and the zero-based index of the first opposite
+generator that attains it. The generator number on screen starts at one.
+Changing the observer preserves both the point and this witness.
+
+Choose **Try a hidden miss**. The weighted sum is 2.74, larger than the
+allowed 2.35. Lower U from 0.720 to 0.500 and the same sum becomes 2.30.
+To check any downloaded explorer observation, use the `view` in its JSON.
+
+```js
+const { side, index } = view.gaugeWitness;
+const normal = view.generators[side].slice(6 * index, 6 * index + 6);
+const dot = normal.reduce((sum, x, i) => sum + x * view.point[i], 0);
+console.log(dot, view.gauge);
+```
+
+This checks the named constraint. To verify maximality, repeat the dot product
+for every six-number row on that side. At a tie, several rows can attain the
+same value.
+
 ## Finding a direction the four axes miss
 
 Choose **Ellipsoids**. Its controls are shared with **Bodies** and separate from the shell experiment. Start with **Tilted cut**, radius **2.35**, shear **0**. This screen projects two 4D ellipsoids onto the same plane. Drag the white handle to change the normal. The gold and teal lines touch the ellipses. The distance is perpendicular to each line, not necessarily the distance to its point of contact. Select **Bodies** for two 3D central sections, each over its 4D shadow. They are independently fitted to the viewport. Rotating the camera changes neither object. Tipping the section chooses a new normal. The numbers integrate the *entire* solids.
@@ -53,6 +75,31 @@ Choose **4D → 6D**, **Equal cuts**, radius **4**. A 4D cube becomes a 6D cube 
 2. Let f(r) be the 3-volume of the original section at height r. The extra variables fill cubes or octahedra of radius r, with volumes 8r³ and 4r³/3. Their derivatives multiply f(r) in the two graphs. Each uses its own section function, horizontal extent and vertical scale. Screen areas are not comparable. Integrating from zero gives 12 times the body's moment or twice the polar's moment, because the full moment integrates r²f(r) over both signs.
 3. Compare the computed 6D volumes to the independent 4D boundary moments. A closed convex triangulation supplies cubic section profiles between successive vertex heights. Four interior Gauss nodes reconstruct each cubic; a three-node rule integrates the degree-five shell contributions slab by slab. The curves are sampled for display only. The calculations share the same input triangulations, so agreement cannot exclude a common input error.
 4. The ordinary unconditional 6D Mahler bound is 4⁶/6! = 256/45. Divide by 12 × 2 to get 32/135. Odd cross terms vanish by independent sign symmetry, so the coordinate bounds imply the full matrix inequality in these coordinates. The paper transfers the result to linear images; the worked computation stays in the diagonal frame.
+
+## How to check a change
+
+A picture can look right with a wrong normalization or an exchanged axis. Use the
+following checks when changing the lab or promoting another measurement into a
+package. The examples exercise the implementation with finite inputs. They
+do not establish the general matrix conjecture.
+
+| Claim and assumptions | Independent check | Mistake the check catches |
+| --- | --- | --- |
+| At unit density the input to the matrix comparison is the centered integral. | For the 4-cube of half-width 1 and its polar the diagonal entries are 16/3 and 2/45. Their product is 32/135. The cube's normalized covariance has diagonal 1/3. | Passing covariance divided by mass to the spectral comparison. |
+| For a body invariant under independent coordinate reflections the lift uses a maximum on the body and a sum on its polar. | Replace Y in a box of half-widths (1, 2, 3, 5). The lifted widths are (1, 3, 5, 2, 2, 2). Fixing (0.1, −0.2, 0) leaves 40% of the polar's weighted sum budget. The remaining octahedron has volume 8 × 0.4³ / (6 × 15). | Always replacing W, interchanging the norms, or ignoring the fixed coordinates. |
+| A 3D shadow uses all source points. | For a rotated 6-cube, sum the absolute determinants of every triple of projected edge vectors. The central section in the test frame is smaller. | Substituting a central section for a projection. |
+| A shear of the body requires the inverse transpose on its polar. | Check the spectrum and volume product in both frames. Exclude the sheared and tilted families from the coordinate lift in this lab. | Applying the same shear to both sides or silently reflecting a new body. |
+
+Run the [chart tests](packages/core/test/polar-chart.test.ts),
+[polar geometry tests](packages/core/test/polar-geometry.test.ts) and
+[lab tests](examples/showcase/test/polar-lab.test.ts) with `pnpm test`.
+The [standalone browser check](examples/showcase/scripts/check-polar-lab.mjs)
+also reads the exported point and frame at two viewport sizes.
+
+The moment comparison rejects poorly conditioned inputs when its conservative
+roundoff screen exceeds 10⁻⁸. The threshold is a diagnostic choice. It supplies
+no certified error bound. Near a tie, compare the attained ratios and the
+subspace before interpreting a change of direction.
 
 ## Reading
 

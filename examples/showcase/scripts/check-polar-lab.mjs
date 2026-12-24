@@ -24,6 +24,7 @@ try {
     await click('#miss');
     assert.match(await txt('membership'), /Outside/);
     assert.match(await txt('feedback'), /Both dots fit/);
+    assert.match(await txt('witness6'), /Polar generator .* > 1$/);
     await set('pt3', 0.5);
     assert.match(await txt('membership'), /Inside/);
     const point = await txt('source6'),
@@ -39,6 +40,15 @@ try {
     assert.equal(view.lesson, 'space');
     assert.ok(view.generators.body.length > 36 && view.generators.polar.length > 36);
     assert.ok(Math.abs(view.gauge - 2.3 / 2.35) < 1e-10);
+    const { side, index } = view.gaugeWitness;
+    assert.equal(side, 'polar');
+    const witness = view.generators[side].slice(index * 6, index * 6 + 6);
+    assert.equal(
+      witness.reduce((s, x, i) => s + x * view.point[i], 0),
+      view.gauge
+    );
+    assert.ok((await txt('witness6')).startsWith('Polar generator ' + (index + 1) + ' ·'));
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
     for (const [i, value] of [...view.left.marker, ...view.right.marker].entries()) {
       const v = view.frame.slice(6 * i, 6 * i + 6).reduce((s, x, j) => s + x * view.point[j], 0);
       assert.ok(Math.abs(v - value) < 1e-10);
@@ -61,9 +71,7 @@ try {
     await click('#lesson [data-v=ellipses]');
     assert.equal(await txt('ratio'), '1.5414');
     const h = async (id) => Number(await txt(id));
-    assert.ok(
-      Math.abs(((await h('outerH')) / (await h('innerH'))) ** 2 - (await h('ratio'))) < 0.001
-    );
+    assert.ok(Math.abs(((await h('outerH')) / (await h('innerH'))) ** 2 - (await h('ratio'))) < 0.001);
     await click('#comparison [data-v=raw]');
     assert.ok((await h('innerH')) > (await h('outerH')));
     await click('#comparison [data-v=bound]');

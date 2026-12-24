@@ -54,10 +54,11 @@ function cap(points: Point[], normal: Point, eps: number) {
     .map((q) => q.p);
 }
 function seed(r: number): Point[][] {
-  const p = Array.from(
-    { length: 8 },
-    (_, i): Point => [i & 1 ? r : -r, i & 2 ? r : -r, i & 4 ? r : -r]
-  );
+  const p = Array.from({ length: 8 }, (_, i): Point => [
+    i & 1 ? r : -r,
+    i & 2 ? r : -r,
+    i & 4 ? r : -r
+  ]);
   return [
     [0, 4, 6, 2],
     [1, 3, 7, 5],
@@ -205,6 +206,12 @@ function radius(vertices: Float64Array) {
  * clipping merges points within 1e-10 of the largest coordinate scale and
  * snaps plane residuals within that spatial tolerance plus 1e-13.
  *
+ * `gaugeAt(point)` evaluates membership in source coordinates. The maximum
+ * dot product with a polar generator is below one inside, one on the
+ * boundary and above one outside. `polarIndex` is the zero-based index of
+ * the first maximizing generator in the supplied polar array. This Float64
+ * comparison uses no display tolerance and is independent of the observer.
+ *
  * @param vertices - Packed generating points of the polytope, by row.
  * @param polar - Packed generators for the polar, in the same coordinates.
  * @param frame - Orthonormal world-to-observer matrix in dimension ≥ 3.
@@ -221,8 +228,11 @@ export function polarChart3(vertices: Float64Array, polar: Float64Array, frame: 
       if (!(Math.abs(gram.get(i, j) - Number(i === j)) < 1e-10))
         throw Error('Expected orthonormal frame');
     }
+  // Keep a source-space snapshot. Rotating both operands would introduce
+  // frame-dependent rounding, potentially changing the witness at a tie.
+  const sourcePolar = new Float64Array(polar);
   const body = rotate(vertices, chart),
-    dual = rotate(polar, chart);
+    dual = rotate(sourcePolar, chart);
   const bound = radius(body);
   const zero = new Float64Array(n - 3);
   const centralPolar = clip(planes(body, n, zero), radius(dual));
@@ -237,6 +247,21 @@ export function polarChart3(vertices: Float64Array, polar: Float64Array, frame: 
       throw Error('Invalid fixed coordinates');
     return clip(planes(dual, n, hidden), bound);
   }
+  function gaugeAt(point: ArrayLike<number>) {
+    if (point.length !== n) throw Error('Point dimension mismatch');
+    let value = -Infinity,
+      polarIndex = 0;
+    for (let i = 0; i < sourcePolar.length; i += n) {
+      let dot = 0;
+      for (let j = 0; j < n; j++) dot += sourcePolar[i + j]! * point[j]!;
+      if (!Number.isFinite(dot)) throw Error('Non-finite point or unresolved gauge');
+      if (dot > value) {
+        value = dot;
+        polarIndex = i / n;
+      }
+    }
+    return { value, polarIndex };
+  }
   function convert(point: ArrayLike<number>, m: MatN) {
     if (point.length !== n) throw Error('Point dimension mismatch');
     return rotate(Float64Array.from(point), m);
@@ -244,6 +269,7 @@ export function polarChart3(vertices: Float64Array, polar: Float64Array, frame: 
   return {
     shadow,
     section,
+    gaugeAt,
     coordinates: (point: ArrayLike<number>) => convert(point, chart),
     source: (point: ArrayLike<number>) => convert(point, back)
   };

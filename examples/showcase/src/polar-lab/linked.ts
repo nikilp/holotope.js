@@ -16,8 +16,7 @@ export function charts(pair: Pair, polar: boolean, angles: number[]) {
     angles.map((a, i) => ({ i, j: 3 + i, angle: (-a * Math.PI) / 180 }))
   );
   const reverse = new MatN(6);
-  for (let i = 0; i < 6; i++)
-    for (let j = 0; j < 6; j++) reverse.set(i, j, frame.get((i + 3) % 6, j));
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) reverse.set(i, j, frame.get((i + 3) % 6, j));
   const shape = polar ? pair.polar : pair.body,
     dual = polar ? pair.body : pair.polar;
   const left = polarChart3(shape, dual, frame),
@@ -26,7 +25,7 @@ export function charts(pair: Pair, polar: boolean, angles: number[]) {
   let radius = 0;
   for (let i = 0; i < shape.length; i += 6)
     radius = Math.max(radius, Math.hypot(...shape.subarray(i, i + 6)));
-  return { frame, shape, dual, left, right, radius };
+  return { frame, left, right, radius };
 }
 export type Charts = ReturnType<typeof charts>;
 
@@ -34,13 +33,8 @@ export function linkedSections(c: Charts, point: Float64Array) {
   const q = c.left.coordinates(point),
     a = q.slice(0, 3),
     b = q.slice(3);
-  let gauge = 0;
-  for (let i = 0; i < c.dual.length; i += 6) {
-    let h = 0;
-    for (let j = 0; j < 6; j++) h += point[j]! * c.dual[i + j]!;
-    gauge = Math.max(gauge, h);
-  }
+  const { value: gauge, polarIndex } = c.left.gaugeAt(point);
   const left = c.left.section(b),
     right = c.right.section(a);
-  return { a, b, left, right, gauge };
+  return { a, b, left, right, gauge, polarIndex };
 }

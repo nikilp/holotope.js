@@ -6,8 +6,7 @@ it('agrees with two independent volume formulas on either side of incidence chan
     const { left, right, spectrum } = study('regular', t, 0);
     const r = t / 100;
     // Positive orthant: use inclusion-exclusion for x_i <= 1 in the simplex.
-    const body =
-      (16 / 24) * [1, -4, 6, -4, 1].reduce((s, c, i) => s + c * Math.max(0, r - i) ** 4, 0);
+    const body = (16 / 24) * [1, -4, 6, -4, 1].reduce((s, c, i) => s + c * Math.max(0, r - i) ** 4, 0);
     // In a sorted positive chamber use successive differences of the polar
     // coordinates. The support coefficients then become min(i,r).
     const dual = 16 / [1, 2, 3, 4].reduce((p, i) => p * Math.min(r, i), 1);
@@ -61,11 +60,7 @@ it('matches both lifted volumes to independently measured moments', () => {
   expect(cube.body.volume).toBeCloseTo(64, 10);
   expect(cube.polar.volume).toBeCloseTo(4 / 45, 10);
   expect(cube.product).toBeCloseTo(cube.reference, 10);
-  for (const s of [
-    study('regular', 200, 0),
-    study('weighted', 235, 0),
-    study('weighted', 101, 0)
-  ]) {
+  for (const s of [study('regular', 200, 0), study('weighted', 235, 0), study('weighted', 101, 0)]) {
     for (const i of axes) {
       const l = lift(s, i);
       expect(l.body.relativeError).toBeLessThan(1e-9);
@@ -90,9 +85,7 @@ it('keeps both pictures on a continuous frame through sign changes and W=0', () 
       const s = study('oblique', t, h),
         next = probeFrame(s, 'min', base);
       if (base)
-        expect(Math.max(...next.data.map((x, i) => Math.abs(x - base!.data[i]!)))).toBeLessThan(
-          0.1
-        );
+        expect(Math.max(...next.data.map((x, i) => Math.abs(x - base!.data[i]!)))).toBeLessThan(0.1);
       base = next;
       const p = projection(s, 'min', 37, false, base);
       const r = turnFrame(base, 37);
@@ -117,4 +110,22 @@ it('links an actual coordinate cut to its 4D section profile, then changes only 
   const tilted = linkedSections(charts(pair, false, [31, -22, 43]), miss);
   expect(tilted.gauge).toEqual(cut.gauge);
   expect(tilted.left.volume).not.toBeCloseTo(cut.left.volume, 4);
+});
+
+it('uses raw centered moments at unit density and keeps the sign-symmetry precondition', () => {
+  const cube = study('regular', 400, 0);
+  // ∫ x_i² over [-1,1]^4 is 16/3. On its polar, integrate x_i²
+  // against the octahedral section (4/3)(1-|x_i|)^3 to get 2/45.
+  expect(cube.spectrum.reference).toBeCloseTo(32 / 135, 14);
+  for (const i of axes) {
+    expect(cube.left.stats.covarianceAtCenter.get(i, i)).toBeCloseTo(16 / 3, 11);
+    expect(cube.right.stats.covarianceAtCenter.get(i, i)).toBeCloseTo(2 / 45, 11);
+    expect(cube.left.metrics.covariance.get(i, i)).toBeCloseTo(1 / 3, 11);
+    expect(cube.spectrum.ratioAlong(axes.map((j) => +(i === j)))).toBeCloseTo(1, 11);
+  }
+  // Pairing with the independently reflected hull would change the body.
+  for (const invalid of [study('oblique', 235, 0), study('regular', 400, 0.75)]) {
+    expect(() => blockPair(invalid, 3)).toThrow();
+    expect(() => lift(invalid, 3)).toThrow();
+  }
 });

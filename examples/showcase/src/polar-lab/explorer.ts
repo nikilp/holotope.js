@@ -75,9 +75,7 @@ export function explorer(
       text('total' + i, view.shadow.volume.toFixed(4));
       text(
         'rank' + i,
-        region.rank < 0
-          ? 'Empty slice'
-          : views[region.rank]! + ' · ' + region.faces.length + ' faces'
+        region.rank < 0 ? 'Empty slice' : views[region.rank]! + ' · ' + region.faces.length + ' faces'
       );
       for (const j of triple) {
         const k = i * 3 + j,
@@ -93,14 +91,22 @@ export function explorer(
     const outside = gauge > 1 + 1e-8;
     text(
       'membership',
-      outside
-        ? 'Outside the 6D body'
-        : gauge >= 1 - 1e-8
-          ? 'On the 6D boundary'
-          : 'Inside the 6D body'
+      outside ? 'Outside the 6D body' : gauge >= 1 - 1e-8 ? 'On the 6D boundary' : 'Inside the 6D body'
     );
     el('membership').classList.toggle('out', outside);
     text('gauge', 'Gauge ' + gauge.toFixed(4) + ' · boundary 1');
+    const side = polar ? 'Body' : 'Polar';
+    const relation = outside ? ' > ' : gauge >= 1 - 1e-8 ? ' ≈ ' : ' < ';
+    text(
+      'witness6',
+      side +
+        ' generator ' +
+        (observation.polarIndex + 1) +
+        ' · dot product ' +
+        gauge.toFixed(8) +
+        relation +
+        '1'
+    );
     text(
       'feedback',
       left.rank < 0 || right.rank < 0
@@ -149,8 +155,7 @@ export function explorer(
       text('pair' + j, names[j] + ' ↔ ' + names[j + 3]);
       if (angle) {
         labels[j] = Math.abs(angle) === 90 ? (angle < 0 ? '−' : '') + names[j + 3] : names[j] + '′';
-        labels[j + 3] =
-          Math.abs(angle) === 90 ? (angle > 0 ? '−' : '') + names[j] : names[j + 3] + '′';
+        labels[j + 3] = Math.abs(angle) === 90 ? (angle > 0 ? '−' : '') + names[j] : names[j + 3] + '′';
       }
     }
     labels.forEach((x, j) => text('label' + j, x));
@@ -351,6 +356,10 @@ export function explorer(
       point: Array.from(point),
       frame: Array.from(chart.frame.data),
       gauge: observation.gauge,
+      gaugeWitness: {
+        side: polar ? 'body' : 'polar',
+        index: observation.polarIndex
+      },
       generators: { body: Array.from(pair.body), polar: Array.from(pair.polar) },
       left: {
         marker: Array.from(observation.a),
