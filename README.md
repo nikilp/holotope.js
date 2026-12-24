@@ -83,6 +83,13 @@ pnpm verify
 pnpm --filter @holotope/showcase dev
 ```
 
+Open `/explore.html` on the showcase dev server for the field guide or
+`/polar-lab.html` for the [Polar Lab](POLAR-LAB.md). Select **Try a hidden
+miss**, then lower U to 0.500. Both views share one point. The point enters
+the body even though its two projections were already inside their shadows.
+For a standalone copy, run `pnpm --filter @holotope/showcase build:polar-lab`
+after building the packages and open `examples/showcase/dist/polar-lab-offline.html`.
+
 For the [4D measurement lab](examples/showcase/measure-4d.html), open
 `/measure-4d.html` on the showcase dev server. For an offline copy, run
 `pnpm --filter @holotope/showcase build:measure-4d` after building the packages.

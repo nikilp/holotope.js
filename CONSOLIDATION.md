@@ -1,6 +1,6 @@
 # One library, many experiments
 
-The entry to the collection is **explore.html** (the ZIP opens the same guide as **index.html**). The original illustrated atlas is still the curated introduction. Existing page URLs and fragment links stay valid. The guide groups work by the question it lets someone answer. It lists current studies, tools and earlier instruments separately. Search matches titles, questions, short activities and filenames; the query and trail survive a reload.
+Open **explore.html** for the field guide. The original illustrated atlas is still the curated introduction. Existing page URLs and fragment links stay valid. The guide groups work by the question it lets someone answer. It lists current studies, tools and earlier instruments separately. Search matches titles, questions, short activities and filenames; the query and trail survive a reload.
 
 ## The code boundary
 
@@ -16,7 +16,7 @@ Reusable mathematics belongs in a package if a caller can specify its inputs, me
 | Bellweaver | core: linkRoundSphereN | Level design, score and sound; the approximate HUD chord never decides a catch |
 | Nursery and Living Reef | core: EllipsoidGridN | Reef bounds, maps, planning policy, food, growth, memory and the encounter rules |
 
-The prism cast, sphere linking and grid search were already library features in the earlier updates. This iteration moves out the older polar, volume, covariance and skin routines and adds the new slab and matrix queries. The demos use the package exports, including the original duality and measurement studies. The loop sweep supplies connectivity only; it does not certify an arbitrary creature as an embedded solid. Grid clearance applies to the model ellipsoids and lattice moves, not every point of a decorative mesh. Game encounters use a discrete rule.
+The demos use the package exports, including the original duality and measurement studies. The loop sweep supplies connectivity only; it does not certify an arbitrary creature as an embedded solid. Grid clearance applies to the model ellipsoids and lattice moves, not every point of a decorative mesh. Game encounters use a discrete rule.
 
 ## Remaining work, in order
 

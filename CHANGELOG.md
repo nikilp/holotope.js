@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- The [Polar Lab](POLAR-LAB.md) links two 3D views of one six-coordinate
+  point. Try a point that fits both shadows but misses the body, rotate
+  the observer, then compare a section integral with a 4D moment.
+- In `@holotope/core`, `liftCoordinateBlockN` replaces an axis with a cube
+  or cross-polytope block. `polarChart3` computes orthogonal shadows and
+  affine sections from a known polar pair. Its `gaugeAt` method identifies
+  a source constraint that determines membership. `intersectSlabs4` builds a pair
+  from bounded integer constraints. `dualFaceLattice4` and `polarVertices4`
+  preserve the correspondence between source facets and polar vertices.
+- `inertiaEllipsoidN` and `polarMomentSpectrumN` compare raw centered
+  moments. `alignedDirection` follows an extremal direction through ties.
+  `convexStatistics4` in `@holotope/physics` returns mass-normalized
+  covariance and the isotropic constant. Unresolved inputs can throw.
+- `convexSectionVolume3` and `convexSectionProfile4` measure closed convex
+  sections, integrated volume and raw height moments. Parallel section
+  plans default to zero snap distance. Visual studies can set a distance
+  explicitly in scene units.
+- In Foldwater, guide a lantern ray through a curtain. Its skin uses
+  `tetrahedralizeLoopSweep` to keep track of source triangles.
+- The searchable field guide at `explore.html` shares its catalog with
+  the multi-page and offline builds.
+
 - Living Reef simulates foraging, growth, theft and hatching in a 4D
   habitat. Compare two copies of a colony as you reshape one reef.
   `EllipsoidGridN.distances` gives the minimum number of legal face steps
