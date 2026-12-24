@@ -6,11 +6,58 @@ export interface GridPassageN {
   readonly steps: number;
 }
 
+// Only needed when rounding can change the comparison with one. Repeat
+// the separable minimum on demand for those cells, with a common integer
+// denominator. For r > 1/2, r * 2^53 is an integer and the squared cost of
+// j steps is ((2j-1) * 2^52)^2 / (r * 2^53)^2. Other axes cannot contribute.
+function exactClearance(
+  shape: readonly number[],
+  strides: number[],
+  radii: readonly number[],
+  solid: Uint8Array
+) {
+  const axes = Array.from(radii, (r, i) => ({ r, i })).filter(({ r }) => r > 0.5);
+  const squares = axes.map(({ r }) => BigInt(r * 2 ** 53) ** 2n);
+  const one = squares.reduce((x, y) => x * y, 1n);
+  const passes = axes.map(({ r, i }, k) => ({
+    stride: strides[i]!,
+    n: shape[i]!,
+    reach: Math.ceil(r - 0.5),
+    weight: (one / squares[k]!) << 104n,
+    memo: new Map<number, bigint>()
+  }));
+  function minimum(p: number, k: number): bigint {
+    if (solid[p]) return 0n;
+    if (k < 0) return one;
+    const { stride, n, reach, weight, memo } = passes[k]!;
+    const saved = memo.get(p);
+    if (saved !== undefined) return saved;
+    const x = Math.floor(p / stride) % n;
+    let best = minimum(p, k - 1);
+    for (let j = 1; j <= reach; j++) {
+      const step = weight * BigInt(2 * j - 1) ** 2n;
+      if (step >= best) break;
+      if (x >= j) {
+        const cost = step + minimum(p - j * stride, k - 1);
+        if (cost < best) best = cost;
+      }
+      if (x + j < n) {
+        const cost = step + minimum(p + j * stride, k - 1);
+        if (cost < best) best = cost;
+      }
+    }
+    memo.set(p, best);
+    return best;
+  }
+  return (p: number) => minimum(p, passes.length - 1) === one;
+}
+
 /**
  * Configuration space for a translating, axis-aligned solid ellipsoid in a
  * finite cubical lattice. Each nonzero mask element fills the closed unit
  * cell about its integer centre. The exterior of the box is solid. Tangency
- * is permitted. Comparisons are binary64 without a modelling tolerance.
+ * is permitted. Near tangency the comparison uses the exact supplied
+ * binary64 radii, without a modelling tolerance.
  *
  * Paths are complete for face steps between lattice centres, not arbitrary
  * continuous curves. A legal edge has a legal continuous sweep: in the one
@@ -47,7 +94,8 @@ export class EllipsoidGridN {
     // Min-plus convolution of the occupancy field with squared distance
     // to a unit cube in the ellipsoid's metric. It separates by axis.
     // Costs above 1 can never block a centre, so truncate the kernel there.
-    let cost = Float64Array.from(solid, (v) => (v ? 0 : 1)),
+    // Keep the sentinel away from the tangency threshold.
+    let cost = Float64Array.from(solid, (v) => (v ? 0 : 2)),
       next = new Float64Array(size);
     for (let i = 0; i < shape.length; i++) {
       const n = shape[i]!,
@@ -67,8 +115,15 @@ export class EllipsoidGridN {
       }
       [cost, next] = [next, cost];
     }
+    // Positive sums, one division, square and addition per active axis.
+    const uncertainty = (shape.length + 3) * 4 * Number.EPSILON;
+    let exact: ReturnType<typeof exactClearance> | undefined;
     for (let p = 0; p < size; p++) {
-      if (cost[p]! < 1) continue;
+      if (cost[p]! < 1 - uncertainty) continue;
+      if (cost[p]! <= 1 + uncertainty) {
+        exact ??= exactClearance(shape, this.strides, radii, solid);
+        if (!exact(p)) continue;
+      }
       this.free[p] = this.shape.every((n, i) => {
         const x = Math.floor(p / this.strides[i]!) % n;
         return Math.min(x, n - 1 - x) + 0.5 >= radii[i]!;

@@ -31,7 +31,10 @@ describe('EllipsoidGridN', () => {
     const a = [1, 2, 2, 2],
       b = [3, 2, 2, 2];
     expect(g.route(a, b, [3])).toBeNull();
-    expect(g.route(a, b)).toEqual({ steps: 4, points: [a, [1, 2, 2, 3], [2, 2, 2, 3], [3, 2, 2, 3], b] });
+    expect(g.route(a, b)).toEqual({
+      steps: 4,
+      points: [a, [1, 2, 2, 3], [2, 2, 2, 3], [3, 2, 2, 3], b]
+    });
     expect(new EllipsoidGridN([n, n, n, n], mask, [0.4, 0.4, 0.4, 0.6]).route(a, b)).toBeNull();
     mask.fill(1);
     expect(g.route(b, a)?.steps).toBe(4);
@@ -77,4 +80,16 @@ describe('EllipsoidGridN', () => {
     expect(() => g.route([0, 1], [0, 1], [2])).toThrow();
     expect(() => new EllipsoidGridN([3], new Uint8Array(3), [NaN])).toThrow();
   });
+});
+
+it('resolves exact off-axis tangency and either one-ulp change of radius', () => {
+  const mask = new Uint8Array(7 * 11 * 7);
+  mask[4 + 7 * (7 + 11 * 5)] = 1;
+  // The nearest corner has normalized squared distance (2²+3²+6²)/7².
+  for (const step of [-1, 0, 1]) {
+    const grid = new EllipsoidGridN([7, 11, 7], mask, [1.75, 3.5, 1.75 + step * Number.EPSILON]);
+    expect(grid.fits([3, 5, 3])).toBe(step <= 0);
+    expect(grid.route([2, 5, 3], [3, 5, 3])?.steps).toBe(step <= 0 ? 1 : undefined);
+  }
+  expect(new EllipsoidGridN([3], new Uint8Array(3), [1.5]).fits([1])).toBe(true);
 });

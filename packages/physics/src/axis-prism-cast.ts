@@ -35,10 +35,18 @@ export interface AxisPrismWitnessN {
  */
 export type AxisPrismResultN =
   | { readonly status: 'clear'; readonly offset: number; readonly fraction: 1 }
-  | { readonly status: 'initial-overlap'; readonly offset: number; readonly fraction: 0;
-      readonly simplex: number }
-  | { readonly status: 'impact'; readonly offset: number; readonly fraction: number;
-      readonly witness: AxisPrismWitnessN };
+  | {
+      readonly status: 'initial-overlap';
+      readonly offset: number;
+      readonly fraction: 0;
+      readonly simplex: number;
+    }
+  | {
+      readonly status: 'impact';
+      readonly offset: number;
+      readonly fraction: number;
+      readonly witness: AxisPrismWitnessN;
+    };
 
 function checkCoordinate(x: number): void {
   // Keep differences and sums of positions, offsets and bounds finite.
@@ -88,19 +96,31 @@ export class AxisPrismCastN {
   ) {
     if (!Number.isSafeInteger(dimension) || dimension < 2 || positions.length % dimension)
       throw new RangeError('Invalid ambient dimension or position stride');
-    if (!Number.isSafeInteger(simplexSize) || simplexSize < 1 ||
-        simplexSize > dimension + 1 || indices.length % simplexSize)
+    if (
+      !Number.isSafeInteger(simplexSize) ||
+      simplexSize < 1 ||
+      simplexSize > dimension + 1 ||
+      indices.length % simplexSize
+    )
       throw new RangeError('Invalid simplex size or index stride');
     for (const x of positions) checkCoordinate(x);
-    for (const i of indices) if (i >= positions.length / dimension)
-      throw new RangeError('Invalid simplex vertex index');
+    for (const i of indices)
+      if (i >= positions.length / dimension) throw new RangeError('Invalid simplex vertex index');
     this.positions = positions.slice();
     this.indices = indices.slice();
   }
-/** Cast against a world-space prism. Ties retain the first source simplex. */
+  /** Cast against a world-space prism. Ties retain the first source simplex. */
   cast(motion: AxisPrismMotionN): AxisPrismResultN {
-    const { axis: u, transverseAxis: v, from, to, transverseOffset = 0,
-      interval: [left, right], transverseInterval: [bottom, top], tolerance = 0 } = motion;
+    const {
+      axis: u,
+      transverseAxis: v,
+      from,
+      to,
+      transverseOffset = 0,
+      interval: [left, right],
+      transverseInterval: [bottom, top],
+      tolerance = 0
+    } = motion;
     for (const axis of [u, v]) {
       if (!Number.isInteger(axis) || axis < 0 || axis >= this.dimension)
         throw new RangeError('Invalid prism axis');
@@ -110,46 +130,92 @@ export class AxisPrismCastN {
       checkCoordinate(x);
     if (tolerance < 0 || right - left <= 2 * tolerance || top - bottom <= 2 * tolerance)
       throw new RangeError('Expected increasing intervals wider than twice the tolerance');
-    const low = bottom - transverseOffset, high = top - transverseOffset;
+    const low = bottom - transverseOffset,
+      high = top - transverseOffset;
     if (!(low < high)) throw new RangeError('Transverse bounds collapsed; rescale the scene');
-    const p = this.positions, ids = this.indices, n = this.dimension, size = this.simplexSize;
+    if (!(left - from < right - from))
+      throw new RangeError('Travel bounds collapsed; rescale the scene');
+    const p = this.positions,
+      ids = this.indices,
+      n = this.dimension,
+      size = this.simplexSize;
     const dir = to < from ? -1 : 1;
-    const near = dir > 0 ? left : -right, far = dir > 0 ? right : -left;
-    let best = dir * to, witness: AxisPrismWitnessN | undefined;
-    // For each convex cell, clip to the transverse strip, then project to
-    // the travel axis. Every extremum is either an original vertex or the
-    // intersection of an original edge with a strip boundary.
-    for (let i = 0; i < ids.length; i += size) {
-      let lo = Infinity, hi = -Infinity;
+    const near = dir > 0 ? left : -right,
+      far = dir > 0 ? right : -left;
+    let best = dir * to,
+      witness: AxisPrismWitnessN | undefined;
+    // Clip one simplex to a transverse strip. The travel extrema occur at
+    // original vertices or intersections of original edges with a strip face.
+    function project(i: number, low: number, high: number) {
+      let min = Infinity,
+        max = -Infinity,
+        a = 0,
+        b = 0,
+        t = 0;
       for (let j = i; j < i + size; j++) {
-        const y = p[ids[j]! * n + v]!;
-        lo = Math.min(lo, y); hi = Math.max(hi, y);
-      }
-      if (hi <= low + tolerance || lo >= high - tolerance) continue;
-      let min = Infinity, max = -Infinity, a = 0, b = 0, t = 0;
-      for (let j = i; j < i + size; j++) {
-        const x = ids[j]!, s = p[x * n + v]!, start = dir * p[x * n + u]!;
+        const x = ids[j]!,
+          s = p[x * n + v]!,
+          start = dir * p[x * n + u]!;
         if (s >= low && s <= high) {
           min = Math.min(min, start);
-          if (start > max) { max = start; a = b = x; t = 0; }
+          if (start > max) {
+            max = start;
+            a = b = x;
+            t = 0;
+          }
           continue;
         }
         // Every crossed boundary has exactly one exterior endpoint.
         // A spanning edge contributes once for each of its two endpoints.
         const cut = s < low ? low : high;
         for (let k = i; k < i + size; k++) {
-          const y = ids[k]!, r = p[y * n + v]!;
+          const y = ids[k]!,
+            r = p[y * n + v]!;
           if (s < low ? r <= low : r >= high) continue;
           const q = (cut - s) / (r - s);
-          const value = start * (1 - q) + dir * p[y * n + u]! * q;
+          // Keep the common denominator until the last step. Rounding q
+          // first can move an integral contact past an endpoint or lose a tie.
+          const end = dir * p[y * n + u]!;
+          const magnitude = Math.max(Math.abs(start), Math.abs(end)) * Math.abs(r - s);
+          const value =
+            magnitude >= 2 ** -1022 && Number.isFinite(magnitude)
+              ? (start * (r - cut) + end * (cut - s)) / (r - s)
+              : start * (1 - q) + end * q;
           min = Math.min(min, value);
-          if (value > max) { max = value; a = x; b = y; t = q; }
+          if (value > max) {
+            max = value;
+            a = x;
+            b = y;
+            t = q;
+          }
         }
       }
-      const entry = near - max, exit = far - min, initial = dir * from;
+      return { min, max, a, b, t };
+    }
+    const initial = dir * from;
+    for (let i = 0; i < ids.length; i += size) {
+      let lo = Infinity,
+        hi = -Infinity;
+      for (let j = i; j < i + size; j++) {
+        const y = p[ids[j]! * n + v]!;
+        lo = Math.min(lo, y);
+        hi = Math.max(hi, y);
+      }
+      if (hi <= low + tolerance || lo >= high - tolerance) continue;
+      const { min, max, a, b, t } = project(i, low, high);
+      const entry = near - max,
+        exit = far - min;
+      if (!(entry < exit)) throw new RangeError('Travel interval collapsed; rescale the scene');
       if (initial >= exit - tolerance) continue;
-      if (initial > entry + tolerance)
-        return { status: 'initial-overlap', simplex: i / size, offset: from, fraction: 0 };
+      if (initial > entry + tolerance) {
+        // Transverse penetration at a corner can be much smaller than
+        // travel penetration. Test the inset obstacle only at the start,
+        // keeping the actual obstacle and its witness for arriving casts.
+        const inset = tolerance === 0 ? { min, max } : project(i, low + tolerance, high - tolerance);
+        if (initial >= far - inset.min - tolerance) continue;
+        if (initial > near - inset.max + tolerance)
+          return { status: 'initial-overlap', simplex: i / size, offset: from, fraction: 0 };
+      }
       if (from === to) continue;
       const stop = Math.max(initial, entry);
       if (stop < best || (!witness && stop === best)) {
@@ -159,6 +225,11 @@ export class AxisPrismCastN {
     }
     if (!witness) return { status: 'clear', offset: to, fraction: 1 };
     const offset = dir * best;
-    return { status: 'impact', offset, fraction: (offset - from) / (to - from), witness };
+    return {
+      status: 'impact',
+      offset,
+      fraction: offset === from ? 0 : (offset - from) / (to - from),
+      witness
+    };
   }
 }

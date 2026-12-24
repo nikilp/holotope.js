@@ -52,3 +52,15 @@ it('rejects inconsistent loop and station identities', () => {
   ])
     expect(() => tetrahedralizeLoopSweep([0, 1, 3], [...loops, invalid])).toThrow();
 });
+
+it('triangulates every prism of three open stations consistently across opposite triangle orders', () => {
+  const loops = [
+    [0, 1, 2],
+    [3, 4, 5],
+    [6, 7, 8]
+  ];
+  const skin = tetrahedralizeLoopSweep([2, 0, 1], loops);
+  expect(skin.indices.length).toBe(3 * 3 * 4);
+  expect(skin.indices).toEqual(tetrahedralizeLoopSweep([1, 0, 2], loops).indices);
+  expect(Array.from(skin.indices.slice(0, 12))).toEqual([0, 3, 6, 7, 0, 3, 4, 7, 0, 1, 4, 7]);
+});

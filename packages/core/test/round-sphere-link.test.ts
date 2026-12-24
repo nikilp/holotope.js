@@ -103,3 +103,14 @@ describe('linkRoundSphereN', () => {
     expect(() => number(rect(0), { ...shell, center: [1, 2, 3] })).toThrow();
   });
 });
+
+it('reports the actual source edge and parameter of an asymmetric crossing', () => {
+  const path = rect(0);
+  path[2]![3] = 3;
+  expect(linkRoundSphereN(path, shell)).toEqual({
+    status: 'disjoint',
+    linkingNumber: 1,
+    crossings: [{ edge: 1, t: 0.25, sign: 1 }],
+  });
+  expect(linkRoundSphereN(rect(1), shell)).toEqual({ status: 'contact', edge: 1 });
+});
