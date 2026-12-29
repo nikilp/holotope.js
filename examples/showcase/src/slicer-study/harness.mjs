@@ -1,4 +1,4 @@
-import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, RenderTarget, Scene } from 'three';
+import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, RenderTarget, REVISION, Scene } from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { SlicedComplex3D } from '@holotope/three';
 import { checkProjections, model, pair, pose } from './projections.mjs';
@@ -124,7 +124,7 @@ export async function environment(canvas) {
   const info = adapter.info || {};
   const facts = {
     study: 'cpu-webgpu-v1',
-    three: '0.187.0',
+    three: `0.${REVISION}.0`,
     seed,
     viewport: [w, h],
     pixelRatio: 1,
@@ -335,7 +335,7 @@ export async function verify(env) {
               'exact vertex/facet oracle',
             );
         }
-        // Inspect Three r187 resource ownership only in the test. Actual destroy() is observed.
+        // Inspect Three resource ownership only in the test. Actual destroy() is observed.
         const disposeEvents = [];
         for (const [j, resource] of [...k.passes, k.geometry, k.object.material].entries())
           resource.addEventListener('dispose', () => disposeEvents.push(j));

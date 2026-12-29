@@ -1,8 +1,9 @@
 import { Vector4 } from 'three';
 import { StorageBufferAttribute } from 'three/webgpu';
-import { float, instanceIndex, storage, uint, uniform, wgslFn } from 'three/tsl';
+import { float, instanceIndex, uint, uniform, wgslFn } from 'three/tsl';
 import { QuaternionJuliaField } from '@holotope/core';
 import type { ComputeCapableRenderer } from './sliced-complex-gpu.js';
+import { sizedStorage } from './sized-storage.js';
 
 /**
  * One GPU evaluation read back, as a record of arrays rather than an array of
@@ -170,10 +171,10 @@ export class QuaternionJuliaGPU {
     const parameter = field.parameter;
     this.computeNode = (
       evaluate({
-        points: storage(pointBuffer, 'vec4', this.count),
-        metrics: storage(this.metricsBuffer, 'vec4', this.count),
-        states: storage(this.stateBuffer, 'vec4', this.count),
-        finalPoints: storage(this.finalPointBuffer, 'vec4', this.count),
+        points: sizedStorage(pointBuffer, 'vec4', this.count),
+        metrics: sizedStorage(this.metricsBuffer, 'vec4', this.count),
+        states: sizedStorage(this.stateBuffer, 'vec4', this.count),
+        finalPoints: sizedStorage(this.finalPointBuffer, 'vec4', this.count),
         parameter: uniform(new Vector4(parameter[0], parameter[1], parameter[2], parameter[3])),
         escapeSquared: float(field.options.escapeRadius * field.options.escapeRadius),
         maxIterations: uint(field.options.maxIterations),

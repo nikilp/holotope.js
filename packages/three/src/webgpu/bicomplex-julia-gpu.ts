@@ -1,8 +1,9 @@
 import { Vector4 } from 'three';
 import { StorageBufferAttribute } from 'three/webgpu';
-import { float, instanceIndex, storage, uint, uniform, wgslFn } from 'three/tsl';
+import { float, instanceIndex, uint, uniform, wgslFn } from 'three/tsl';
 import { BicomplexJuliaField } from '@holotope/core';
 import type { ComputeCapableRenderer } from './sliced-complex-gpu.js';
+import { sizedStorage } from './sized-storage.js';
 
 export interface ComplexQuadraticGPURecordBatch {
   readonly magnitudes: Float32Array;
@@ -236,14 +237,14 @@ export class BicomplexJuliaGPU {
     const secondParameter = field.factorParameters.second;
     this.computeNode = (
       evaluate({
-        points: storage(points, 'vec4', this.count),
-        combinedMetrics: storage(this.combinedMetrics, 'vec4', this.count),
-        firstMetrics: storage(this.firstMetrics, 'vec4', this.count),
-        firstState: storage(this.firstState, 'vec4', this.count),
-        firstFinal: storage(this.firstFinal, 'vec4', this.count),
-        secondMetrics: storage(this.secondMetrics, 'vec4', this.count),
-        secondState: storage(this.secondState, 'vec4', this.count),
-        secondFinal: storage(this.secondFinal, 'vec4', this.count),
+        points: sizedStorage(points, 'vec4', this.count),
+        combinedMetrics: sizedStorage(this.combinedMetrics, 'vec4', this.count),
+        firstMetrics: sizedStorage(this.firstMetrics, 'vec4', this.count),
+        firstState: sizedStorage(this.firstState, 'vec4', this.count),
+        firstFinal: sizedStorage(this.firstFinal, 'vec4', this.count),
+        secondMetrics: sizedStorage(this.secondMetrics, 'vec4', this.count),
+        secondState: sizedStorage(this.secondState, 'vec4', this.count),
+        secondFinal: sizedStorage(this.secondFinal, 'vec4', this.count),
         factorParameterFirst: uniform(
           new Vector4(
             firstParameter[0],

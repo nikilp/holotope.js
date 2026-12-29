@@ -18,7 +18,7 @@
  *   - **strict TypeScript**: compile a composition of both entry points against
  *     that revision's own published declarations under `strict`,
  *     `skipLibCheck: false`, `exactOptionalPropertyTypes` and
- *     `noUncheckedIndexedAccess`.
+ *     `noUncheckedIndexedAccess`, once with each compiler in `COMPILERS`.
  *
  * The second column is the one the whole r183 exclusion turns on, so it is
  * driven at the declared **minimum**, not only at the pinned reference. An
@@ -52,7 +52,7 @@
  * guard below is what makes that sentence enforced rather than merely asserted:
  * a hand-maintained list nobody checks fails open the first time it is edited.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -92,7 +92,7 @@ if (minimum === undefined) {
  */
 // 0.186.0, not 0.186.1, represents 0.186.x: no `@types/three@0.186.1` is
 // published, and each row requires declarations of the same version.
-const RETAINED_REVISIONS = ['0.185.1', '0.186.0'];
+const RETAINED_REVISIONS = ['0.185.1', '0.186.0', '0.187.0'];
 
 const REVISIONS = [...new Set([minimum, ...RETAINED_REVISIONS, reference])];
 
@@ -482,6 +482,29 @@ const frame = new THREE.Matrix4();
 gpu.sliceToGpuUniforms(HyperplaneSlice4.axisAligned(3, 0.25), frame);
 if (frame.elements.every((value) => value === 0)) fail('sliceToGpuUniforms wrote nothing');
 
+// 6. The compute slicer's storage nodes carry their element counts wherever
+// the revision takes one. Through r187 a node built from a type string and no
+// count reports zero elements and shares its identity with every other node
+// over the same attribute; r188 removed the parameter. The nodes are built
+// without a device, so this reads what the packed adapter handed to Three.
+const slicedGpu = new gpu.SlicedComplexGPU(solid, slice4);
+const storageNodes = [];
+slicedGpu.computeNode.traverse((node) => {
+  if (node.isStorageBufferNode === true) storageNodes.push(node);
+});
+if (storageNodes.length !== 3) {
+  fail('expected the compute slicer to bind 3 storage buffers, found ' + storageNodes.length);
+}
+const takesCount = Number(THREE.REVISION) < 188;
+for (const node of storageNodes) {
+  const expected = takesCount ? node.value.count : 0;
+  if (node.bufferCount !== expected) {
+    fail('a ' + node.nodeType + ' storage node reports ' + node.bufferCount +
+      ' element(s) on r' + THREE.REVISION + ', expected ' + expected);
+  }
+}
+slicedGpu.dispose();
+
 console.log('three-compat ok revision=' + THREE.REVISION);
 `;
 
@@ -489,8 +512,109 @@ const packOut = path.join(REPO, '.packed-three-compat');
 fs.rmSync(packOut, { recursive: true, force: true });
 const packed = packPublicPackages(packOut);
 
-/** Pinned so the guard's own compiler cannot drift with the workspace. */
-const TYPESCRIPT_VERSION = '5.9.3';
+/**
+ * The compilers the strict column runs under: one per TypeScript major a
+ * consumer can be on. Pinned so the guard's own compilers cannot drift with
+ * the workspace.
+ *
+ * `from` is the first revision a compiler is driven on. TypeScript 7 starts at
+ * 0.186.0 because it cannot check the two older declaration packages on their
+ * own, with no Holotope code in the program: on `@types/three@0.185.1` it does
+ * not finish, and on `@types/three@0.184.0` it rejects `three/tsl` with TS2590.
+ */
+const COMPILERS = [
+  { version: '5.9.3', from: minimum },
+  { version: '6.0.3', from: minimum },
+  { version: '7.1.2', from: '0.186.0' }
+];
+const TYPESCRIPT_VERSIONS = COMPILERS.map((compiler) => compiler.version);
+const majorOf = (version) => Number(version.split('.')[0]);
+const compilersFor = (revision) => COMPILERS
+  .filter((compiler) => order(revision) >= order(compiler.from))
+  .map((compiler) => compiler.version);
+if (compilersFor(reference).length !== COMPILERS.length) {
+  console.error('check-three-compatibility: every compiler must be driven at the reference.');
+  process.exit(1);
+}
+
+/**
+ * The first revision whose published declarations name WebGPU globals they
+ * do not declare. `@types/three@0.188.0` types
+ * `WebGPURendererParameters.context` as `GPUCanvasContext`, declares no such
+ * name and depends on nothing that does; earlier revisions carry local
+ * stand-ins. TypeScript 6 and later ship the WebGPU globals in `lib.dom`. An
+ * earlier compiler needs `@webgpu/types`, added by the consumer and listed in
+ * `types`.
+ *
+ * Both directions are measured. From this revision on, a compiler before 6
+ * must fail without the package, for that reason alone, and pass with it. At
+ * the reference, a compiler from 6 on must reject the package beside its own
+ * `lib.dom`. A requirement that upstream has since removed therefore fails
+ * here instead of surviving in the README.
+ */
+const AMBIENT_WEBGPU_FROM = '0.188.0';
+const WEBGPU_TYPES_VERSION = '0.1.74';
+const AMBIENT_WEBGPU_ERROR =
+  /@types\/three\/.*error TS2304: Cannot find name 'GPU[A-Za-z]+'\./;
+
+/** A compile that has not finished by now is a failure, not a wait. */
+const COMPILE_LIMIT_MS = 240_000;
+
+/** Process groups of the compilers still running. */
+const compiling = new Set();
+const stopCompilers = () => {
+  for (const group of compiling) {
+    try { process.kill(-group, 'SIGKILL'); } catch { /* already gone */ }
+  }
+};
+process.on('exit', stopCompilers);
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
+
+/**
+ * Compile one project of a consumer with one pinned compiler.
+ *
+ * The compiler leads its own process group. From TypeScript 7 on, `tsc` is a
+ * launcher for a native compiler, and stopping the launcher alone leaves that
+ * compiler running. The limit and an interrupted run both end the whole group.
+ */
+function compile(consumer, compiler, project) {
+  return new Promise((resolve) => {
+    const child = spawn(
+      'node',
+      [path.join('node_modules', `typescript-${compiler}`, 'bin', 'tsc'), '-p', project],
+      { cwd: consumer, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    compiling.add(child.pid);
+    let output = '';
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+    let expired = false;
+    const limit = setTimeout(() => {
+      expired = true;
+      try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+    }, COMPILE_LIMIT_MS);
+    const settle = (result) => {
+      clearTimeout(limit);
+      compiling.delete(child.pid);
+      resolve(result);
+    };
+    child.on('error', (error) => settle({ ok: false, diagnostics: [String(error)] }));
+    child.on('close', (code) => {
+      if (expired) {
+        settle({
+          ok: false,
+          diagnostics: [`did not finish within ${COMPILE_LIMIT_MS / 1000} s and was stopped`]
+        });
+      } else if (code === 0) {
+        settle({ ok: true, diagnostics: [] });
+      } else {
+        const diagnostics = output.split('\n').filter((line) => /error TS\d+/.test(line));
+        // A compiler that could not start reports no diagnostic; keep its output.
+        settle({ ok: false, diagnostics: diagnostics.length > 0 ? diagnostics : [output.trim()] });
+      }
+    });
+  });
+}
 
 const failures = [];
 /** One entry per revision that cleared BOTH columns. */
@@ -520,12 +644,19 @@ for (const revision of REVISIONS) {
       // If that exact version is unpublished, the install fails and the row
       // fails with it — which is the correct outcome, because a revision with
       // no usable declarations does not clear the strict-TypeScript column.
-      devDependencies: { typescript: TYPESCRIPT_VERSION, '@types/three': revision },
+      devDependencies: {
+        '@types/three': revision,
+        // Inert unless a project lists it in `types`.
+        '@webgpu/types': WEBGPU_TYPES_VERSION,
+        ...Object.fromEntries(TYPESCRIPT_VERSIONS.map(
+          (version) => [`typescript-${version}`, `npm:typescript@${version}`]
+        ))
+      },
       pnpm: { overrides: { ...dependencies } }
     }, null, 2) + '\n');
     fs.writeFileSync(path.join(consumer, 'drive.mjs'), DRIVE);
     fs.writeFileSync(path.join(consumer, 'typed-drive.ts'), TYPED_DRIVE);
-    fs.writeFileSync(path.join(consumer, 'tsconfig.json'), JSON.stringify({
+    const project = (types) => JSON.stringify({
       compilerOptions: {
         target: 'ES2022',
         module: 'ESNext',
@@ -537,10 +668,14 @@ for (const revision of REVISIONS) {
         verbatimModuleSyntax: true,
         isolatedModules: true,
         noEmit: true,
-        types: []
+        types
       },
       files: ['typed-drive.ts']
-    }, null, 2) + '\n');
+    }, null, 2) + '\n';
+    fs.writeFileSync(path.join(consumer, 'tsconfig.json'), project([]));
+    fs.writeFileSync(
+      path.join(consumer, 'tsconfig.webgpu-types.json'), project(['@webgpu/types'])
+    );
     execFileSync('pnpm', ['install', '--ignore-workspace', '--no-frozen-lockfile'], {
       cwd: consumer, stdio: 'pipe', encoding: 'utf8'
     });
@@ -560,10 +695,57 @@ for (const revision of REVISIONS) {
         'strict-TypeScript column must use this revision\'s own declarations'
       );
     }
-    execFileSync('pnpm', ['exec', 'tsc', '-p', 'tsconfig.json'], {
-      cwd: consumer, stdio: 'pipe', encoding: 'utf8'
-    });
-    typechecked = true;
+    const compilers = compilersFor(revision);
+    const compiledWith = [];
+    for (const compiler of compilers) {
+      const plain = await compile(consumer, compiler, 'tsconfig.json');
+      const needsAmbientWebgpu =
+        order(revision) >= order(AMBIENT_WEBGPU_FROM) && majorOf(compiler) < 6;
+      if (!needsAmbientWebgpu) {
+        if (!plain.ok) {
+          throw new Error(`TypeScript ${compiler}: ${plain.diagnostics.join('\n')}`);
+        }
+        compiledWith.push(compiler);
+        continue;
+      }
+      if (plain.ok) {
+        throw new Error(
+          `TypeScript ${compiler} compiled @types/three@${revision} without ` +
+          '@webgpu/types. The requirement recorded in AMBIENT_WEBGPU_FROM no longer ' +
+          'holds: correct it and the README in the same change.'
+        );
+      }
+      const unrelated = plain.diagnostics.filter((line) => !AMBIENT_WEBGPU_ERROR.test(line));
+      if (unrelated.length > 0) {
+        throw new Error(
+          `TypeScript ${compiler} without @webgpu/types fails for another reason: ` +
+          unrelated.join('\n')
+        );
+      }
+      const supplied = await compile(consumer, compiler, 'tsconfig.webgpu-types.json');
+      if (!supplied.ok) {
+        throw new Error(
+          `TypeScript ${compiler} with @webgpu/types@${WEBGPU_TYPES_VERSION}: ` +
+          supplied.diagnostics.join('\n')
+        );
+      }
+      compiledWith.push(`${compiler} with @webgpu/types`);
+    }
+    if (revision === reference) {
+      for (const compiler of compilers.filter((version) => majorOf(version) >= 6)) {
+        if ((await compile(consumer, compiler, 'tsconfig.webgpu-types.json')).ok) {
+          throw new Error(
+            `TypeScript ${compiler} accepted @webgpu/types@${WEBGPU_TYPES_VERSION} beside ` +
+            'its own lib.dom. The README tells consumers on TypeScript 6 and later to ' +
+            'leave the package out: correct it in the same change.'
+          );
+        }
+      }
+    }
+    typechecked = compiledWith.length === compilers.length;
+    if (!typechecked) {
+      throw new Error(`internal: ${compiledWith.length} of ${compilers.length} compilers recorded`);
+    }
 
     // --- column 2: the live runtime drive ---
     const output = execFileSync('node', ['drive.mjs'], {
@@ -575,7 +757,7 @@ for (const revision of REVISIONS) {
     runtimeDriven = true;
     console.log(
       `check-three-compatibility: ${revision} - strict tsc ok ` +
-      `(@types/three@${installedTypes}) - ${output.trim()}`
+      `(@types/three@${installedTypes}; TypeScript ${compiledWith.join(', ')}) - ${output.trim()}`
     );
     if (!typechecked || !runtimeDriven) {
       throw new Error(

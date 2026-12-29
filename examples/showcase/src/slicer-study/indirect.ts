@@ -88,8 +88,8 @@ export class IndirectSlicer {
     this.triangleBuffer = new StorageBufferAttribute(new Float32Array(maxVertices * 4), 4);
 
     const counter = new StorageBufferAttribute(new Uint32Array(1), 1);
-    const countNode = storage(counter, 'uint', 1).toAtomic();
-    const argsNode = storage(this.args, 'uint', 4);
+    const countNode = storage(counter, 'uint').toAtomic();
+    const argsNode = storage(this.args, 'uint');
     this.owned = [positionBuffer, tetBuffer, this.triangleBuffer, counter, this.args];
     // Let Three encode three ordered dispatches in one compute pass.
     const reset = wgslFn(`fn resetCount(n: ptr<storage, array<atomic<u32>>, read_write>) -> void {
@@ -176,10 +176,10 @@ export class IndirectSlicer {
 
     const marchPass = (
       march({
-        positions: storage(positionBuffer, 'vec4', complex.vertexCount),
-        tets: storage(tetBuffer, 'uvec4', this.tetCount),
+        positions: storage(positionBuffer, 'vec4'),
+        tets: storage(tetBuffer, 'uvec4'),
         counter: countNode,
-        tris: storage(this.triangleBuffer, 'vec4', maxVertices),
+        tris: storage(this.triangleBuffer, 'vec4'),
         rotation: this.rotationUniform,
         translation: this.translationUniform,
         frame: this.frameUniform,
@@ -208,7 +208,7 @@ export class IndirectSlicer {
     const material =
       options.material ??
       new MeshStandardNodeMaterial({ color: 0xff9d5c, side: DoubleSide, flatShading: true });
-    material.positionNode = storage(this.triangleBuffer, 'vec4', maxVertices).toAttribute().xyz;
+    material.positionNode = storage(this.triangleBuffer, 'vec4').toAttribute().xyz;
 
     this.object = new Mesh(this.geometry, material);
     this.object.frustumCulled = false; // positions live on the GPU

@@ -1,6 +1,6 @@
 {
   "name": "@holotope/three",
-  "version": "0.0.35",
+  "version": "0.0.36",
   "description": "three.js adapter for Holotope: renders projected N-dimensional geometry as three.js objects.",
   "license": "MIT",
   "repository": {
@@ -36,11 +36,11 @@
     "@holotope/core": "workspace:*"
   },
   "peerDependencies": {
-    "three": ">=0.184.0 <0.188.0"
+    "three": ">=0.184.0 <0.189.0"
   },
   "devDependencies": {
-    "three": "0.187.0",
-    "@types/three": "0.187.0"
+    "three": "0.188.0",
+    "@types/three": "0.188.0"
   },
   "keywords": [
     "three",

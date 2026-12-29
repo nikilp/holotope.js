@@ -1,8 +1,9 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Matrix4, Mesh, Vector4 } from 'three';
 import { MeshStandardNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
-import { float, instanceIndex, storage, uint, uniform, wgslFn } from 'three/tsl';
+import { float, instanceIndex, uint, uniform, wgslFn } from 'three/tsl';
 import type { CellComplex, HyperplaneSlice4, TransformN } from '@holotope/core';
 import { sliceToGpuUniforms, transformToGpuUniforms } from './convert.js';
+import { sizedStorage } from './sized-storage.js';
 
 export interface SlicedComplexGPUOptions {
   /** Material for the section mesh; positionNode is installed on it. */
@@ -170,9 +171,9 @@ export class SlicedComplexGPU {
 
     this.computeNode = (
       march({
-        positions: storage(positionBuffer, 'vec4', complex.vertexCount),
-        tets: storage(tetBuffer, 'uvec4', this.tetCount),
-        tris: storage(this.triangleBuffer, 'vec4', maxVertices),
+        positions: sizedStorage(positionBuffer, 'vec4', complex.vertexCount),
+        tets: sizedStorage(tetBuffer, 'uvec4', this.tetCount),
+        tris: sizedStorage(this.triangleBuffer, 'vec4', maxVertices),
         rotation: this.rotationUniform,
         translation: this.translationUniform,
         frame: this.frameUniform,
@@ -192,7 +193,7 @@ export class SlicedComplexGPU {
     const material =
       options.material ??
       new MeshStandardNodeMaterial({ color: 0xff9d5c, side: DoubleSide, flatShading: true });
-    material.positionNode = storage(this.triangleBuffer, 'vec4', maxVertices).toAttribute().xyz;
+    material.positionNode = sizedStorage(this.triangleBuffer, 'vec4', maxVertices).toAttribute().xyz;
 
     this.object = new Mesh(this.geometry, material);
     this.object.frustumCulled = false; // positions live on the GPU
