@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.0.36
+
+### Three.js r188
+
+`@holotope/three` now supports **Three.js r184 through r188**. The showcase
+and packed consumer use `three@0.188.0`. Existing r184–r187 projects can
+keep their current revision. The WebGPU slicer and both Julia evaluators
+preserve explicit storage counts on revisions that use them.
+
+- **TypeScript.** Pair r188 with `@types/three@0.188.0`. On TypeScript 5,
+  install `@webgpu/types` and add it to `compilerOptions.types`. TypeScript
+  6 and 7 include WebGPU in the DOM library, so omit that extra entry.
+- **Lighting.** Review ambient and hemisphere fill, especially on glossy
+  materials. [Three.js r188 changes their reflections](https://github.com/mrdoob/three.js/wiki/Migration-Guide#187--188).
+  The lighting comparison found changes of up to 11/255 per channel on
+  default Holotope materials and 74/255 on a glossy slice.
+- **Geometry.** In headless Chrome on an Apple M4 Pro and SwiftShader,
+  the sampled WebGPU slicer and Julia readbacks matched r187 on each
+  backend. Both GPU slicers still differ from the CPU reference at one
+  deliberate Float32 boundary in the [32-cut study](https://nikilp.github.io/holotope.js/slicer-study.html).
+  Fixed slots remain the default and indirect drawing remains experimental.
+
 ## v0.0.35
 
 ### The polar lab

@@ -26,8 +26,12 @@ Use `npm install @holotope/core` for headless geometry. To render with the
 Three.js revision used by the showcase:
 
 ```sh
-npm install @holotope/core @holotope/three three@0.187.0
+npm install @holotope/core @holotope/three three@0.188.0
 ```
+
+For strict TypeScript builds use `@types/three@0.188.0`. With TypeScript 5,
+also install `@webgpu/types` and add it to `compilerOptions.types`.
+TypeScript 6 and 7 include WebGPU in the DOM library, so omit the extra types.
 
 ## Quick start
 

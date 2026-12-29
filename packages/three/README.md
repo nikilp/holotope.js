@@ -28,10 +28,10 @@ with this package re-exporting the types.
 
 ## Tested three.js compatibility
 
-`@holotope/three@0.0.35` declares **`>=0.184.0 <0.188.0`** for its `three` peer dependency.
-That range also applies to v0.0.24 through v0.0.34. The earlier `@holotope/three@0.0.23` on
-npm declares `>=0.184.0 <0.187.0`, so install it with a `three` inside that
-range, such as `0.186.0`. `npm view @holotope/three@<version> peerDependencies`
+`@holotope/three@0.0.36` declares **`>=0.184.0 <0.189.0`** for its `three` peer dependency.
+On npm, v0.0.24 through v0.0.35 declare `>=0.184.0 <0.188.0` and
+`@holotope/three@0.0.23` declares `>=0.184.0 <0.187.0`, so install each with a
+`three` inside its own range. `npm view @holotope/three@<version> peerDependencies`
 shows any published version's own range.
 The source range is *tested*, not inferred from semver, and it is not a promise
 about revisions that do not exist yet.
@@ -56,6 +56,17 @@ be read as a per-patch guarantee.
 | **0.185.1** | **CI, every run** | passes | WebGL2 + WebGPU | passes |
 | **0.186.0** | **CI, every run** | passes | WebGL2 + WebGPU | passes |
 | **0.187.0** | **CI, every run** | passes | WebGL2 + WebGPU (packed; GPU-backed headless Chrome, Apple M4 Pro — see below) | passes |
+| **0.188.0** | **CI, every run** | passes | WebGL2 + WebGPU (Apple M4 Pro and SwiftShader) | passes with the setup below |
+
+**Strict TypeScript on r188.** Install `@types/three@0.188.0` alongside
+`three@0.188.0`. With TypeScript 5, install `@webgpu/types` as a dev dependency
+and append `"@webgpu/types"` to `compilerOptions.types`, preserving existing
+entries. TypeScript 6 and 7 include WebGPU in the DOM library. Omit the
+extra entry there to avoid conflicting declarations.
+
+CI tests TypeScript 5.9.3 and 6.0.3 across the five current rows and 7.1.2
+from r186 on. With 7.1.2 alone, the r184 TSL declarations produced TS2590
+and the r185.1 declarations timed out. For those two rows use 5.9.3 or 6.0.3.
 
 The r183 patches are excluded from the supported range for a **declaration
 packaging** reason rather than a runtime one, and because a supported range
@@ -63,14 +74,32 @@ must be contiguous: `0.183.2` sits between two typed revisions with no
 declarations at all. Every r183 row rendered a real WebGL *and* WebGPU frame
 with no console output.
 
-The render column is a **one-off measurement per revision**, not a CI column:
-each row rendered from freshly packed artifacts in a real browser at the time
-that revision was admitted, on one configuration only (Chrome, Apple GPU).
+The render column records **one-off measurements** at admission. CI checks
+the runtime lifecycle, bundle and types. Browser measurements use Chrome
+on an Apple GPU with additional software rendering checks as noted below.
 `WebGLRenderer` is WebGL2-only across this whole window, so "WebGL2" is what
 that column means. The compute-backed WebGPU products (`SlicedComplexGPU` and
 the other `*GPU` adapters) have **no WebGL fallback** and cannot have one —
 compute shaders have none — so a WebGL2 tick never covers them. No Firefox,
 Safari, Windows, discrete-GPU or mobile configuration has been exercised.
+
+### r188 rendering
+
+Headless Chrome 159 on an Apple M4 Pro and SwiftShader produced identical
+WebGPU readbacks across r187 and r188 on each backend for three slicer
+inputs and 4,096 samples of each Julia field. The two GPU slicers agreed
+on all 32 study cuts. Both retain the same Float32 threshold case as
+r187, where one tiny triangle survives only on the GPU against the
+study's CPU reference. Keep CPU geometry for authoritative picks.
+
+The [Three.js lighting changes](https://github.com/mrdoob/three.js/wiki/Migration-Guide#187--188)
+can affect existing scenes. Under ambient light the largest channel change
+in the default-material comparison was 11/255 on WebGL2 and 4/255 on
+WebGPU. A glossy slice reached 74/255 and 59/255 respectively. The same
+scenes with only a directional light matched exactly. Review ambient and
+hemisphere fill if you depend on the old appearance.
+
+### r187 rendering
 
 The `0.187.0` row was admitted under the same rule, with details worth
 stating. It rendered from freshly packed artifacts in a GPU-backed headless
@@ -106,7 +135,9 @@ Two upstream behaviours differ from `0.186.0`.
   Other lighting setups were not compared, and whether these changes are
   improvements is not judged here.
 
-`0.187.0` is the exact reproducibility reference — the version this repository
+### Development reference
+
+`0.188.0` is the exact reproducibility reference — the version this repository
 develops, bundles, and runs packed-consumer conformance on. The no-build CDN
 example is pinned differently, on purpose: it imports this adapter as
 published, so it uses the `three` that jsDelivr resolves the published version
@@ -114,7 +145,7 @@ against, which follows the peer range that version was published with. A peer *w
 objects, and widening the first does not move the second; this anchor moved
 because the reference was deliberately advanced, not to follow the range.
 
-CI drives the matrix (`0.184.0`, `0.185.1`, `0.186.0`, `0.187.0` — one
+CI drives the matrix (`0.184.0`, `0.185.1`, `0.186.0`, `0.187.0`, `0.188.0` — one
 representative per claimed minor) from freshly packed artifacts on every run —
 `pnpm check:three-compat` — and drives **both columns** at each revision: a
 live runtime lifecycle *and* a strict TypeScript

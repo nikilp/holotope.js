@@ -1,6 +1,6 @@
 # WebGPU slice draw study
 
-The showcase compares CPU slicing, fixed-slot compute and indirect compute using one WebGPU renderer. A second comparison times CPU and vertex-shader projection of 4D edges and surfaces. The indirect path still marches every tetrahedron and reserves the same worst-case output capacity. It draws only the vertices from tetrahedra that intersect the plane. Output order between tetrahedra is unspecified, so this experiment uses opaque materials. Three r187 is pinned for the showcase.
+The showcase compares CPU slicing, fixed-slot compute and indirect compute using one WebGPU renderer. A second comparison times CPU and vertex-shader projection of 4D edges and surfaces. The indirect path still marches every tetrahedron and reserves the same worst-case output capacity. It draws only the vertices from tetrahedra that intersect the plane. Output order between tetrahedra is unspecified, so this experiment uses opaque materials. Three r188 is pinned for the showcase.
 
 From the repository root:
 
