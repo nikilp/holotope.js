@@ -1,8 +1,9 @@
 import { AmbientLight, Color, DirectionalLight, PerspectiveCamera, RenderTarget, REVISION, Scene } from 'three';
-import { WebGPURenderer } from 'three/webgpu';
+import { GPUTimer, WebGPURenderer } from 'three/webgpu';
 import { SlicedComplex3D } from '@holotope/three';
 import { checkProjections, model, pair, pose } from './projections.mjs';
 import { order, stats, summarize } from './readiness.ts';
+import { profileFrame } from './timing.ts';
 import { SlicedComplexGPU } from '@holotope/three/webgpu';
 import { Rotor4, TransformN, VecN } from '@holotope/core';
 import { IndirectSlicer } from './indirect.ts';
@@ -106,7 +107,7 @@ export async function environment(canvas) {
   if (!adapter) throw Error('No WebGPU adapter');
   const stamps = adapter.features.has('timestamp-query');
   const device = await adapter.requestDevice({ requiredFeatures: stamps ? ['timestamp-query'] : [] });
-  const g = new WebGPURenderer({ canvas, device, antialias: false, trackTimestamp: false });
+  const g = new WebGPURenderer({ canvas, device, antialias: false });
   try {
     await g.init();
     requireIt(g.backend.isWebGPUBackend, 'WebGPU backend unavailable');
@@ -449,7 +450,7 @@ export async function bench(env, opts = {}, notify = () => {}) {
   const names = opts.names ?? ['120-cell', '8192', '32768'];
   const scene = stage(), runs = [], projectionRuns = [], sweepChecks = [];
   g.setRenderTarget(target);
-  g.backend.trackTimestamp = false;
+  const timer = env.facts.timestampQuery && profile ? new GPUTimer(g) : null;
 
   async function measure(products, info, update, output) {
     const { name, regime } = info;
@@ -487,19 +488,23 @@ export async function bench(env, opts = {}, notify = () => {}) {
            emptyCPU ? (direct === 0 || direct === frames) : direct === frames),
           'Unexpected commands ' + mode + '/' + regime + ' ' + JSON.stringify(guard.counts));
         const compute = [], render = [];
-        if (env.facts.timestampQuery && profile) {
-          g.backend.trackTimestamp = true;
-          try {
-            for (let i = 0; i < profile; i++) {
-              await frame(Math.floor((i * frames) / profile));
-              if (computePerFrame) compute.push(await g.resolveTimestampsAsync('compute'));
-              render.push(await g.resolveTimestampsAsync('render'));
+        if (timer) {
+          for (let i = 0; i < profile; i++) {
+            const [computeMs, renderMs] = await profileFrame(
+              timer, computePerFrame > 0,
+              () => update(p, mode, Math.floor((i * frames) / profile)),
+              () => g.render(scene, camera),
+            );
+            await device.queue.onSubmittedWorkDone();
+            if (renderMs === null || (computePerFrame && computeMs === null)) {
+              // Keep the independently measured wall times. Never report a
+              // partial profile or turn a missing timestamp into a zero.
+              compute.length = render.length = 0;
+              break;
             }
-          } finally {
-            g.backend.trackTimestamp = false;
+            if (computePerFrame) compute.push(computeMs);
+            render.push(renderMs);
           }
-          requireIt([...compute, ...render].every((x) => Number.isFinite(x) && x >= 0),
-            'Timestamp not available');
         }
         output.push({
           ...info, mode, block, sequence, wall, wallStats: stats(wall), compute, render,
@@ -554,7 +559,10 @@ export async function bench(env, opts = {}, notify = () => {}) {
         }
         await measure(products, { name, regime, tets: t.length / 4, offsets, emitted }, (p, mode, i) => {
           s.offset = offsets[i];
-          if (mode === 'cpu') p.update();
+          if (mode === 'cpu') {
+            p.update();
+            p.object.visible = p.triangleCount > 0;
+          }
           else p.update(undefined, g);
         }, runs);
       }
@@ -583,7 +591,7 @@ export async function bench(env, opts = {}, notify = () => {}) {
     method: {
       frames, blocks, warm, profile, reverse, unit: 'ms',
       wall: 'unpaced queue-complete frame, offscreen target, 1 frame in flight',
-      gpu: 'separate instrumented frames',
+      gpu: 'separate GPUTimer frames, empty arrays for unavailable or inapplicable passes',
       projectionOffsets: 'radians, perspective distance 5.4, clamp 1e-4',
     },
     sweepChecks, runs, projectionRuns,

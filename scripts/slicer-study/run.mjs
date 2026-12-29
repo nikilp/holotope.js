@@ -126,6 +126,17 @@ try {
     if (process.argv.includes('--verify')) opts.verifyOnly = true;
     if (process.argv.includes('--reverse')) opts.reverse = true;
     const result = await page.evaluate((opts) => window.sliceStudy.run(opts), opts);
+    if (process.argv.includes('--require-timestamps')) {
+      const m = result.measurement;
+      if (!m?.facts.timestampQuery || !m.method.profile) throw Error('GPU profiling unavailable or disabled');
+      for (const row of [...m.runs, ...m.projectionRuns]) {
+        const expected = row.mode === 'fixed' || row.mode === 'indirect' ? m.method.profile : 0;
+        if (
+          row.render.length !== m.method.profile || row.compute.length !== expected ||
+          ![...row.compute, ...row.render].every(ms => Number.isFinite(ms) && ms >= 0)
+        ) throw Error('Incomplete GPU profile for ' + [row.name, row.regime, row.mode].join('/'));
+      }
+    }
     let revision = null;
     try {
       const cwd = fileURLToPath(new URL('../../', import.meta.url));

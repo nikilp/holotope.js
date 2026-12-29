@@ -17,11 +17,18 @@ The Playwright runner starts a loopback server and closes it and its browser whe
 ```sh
 RESULT=/tmp/slicer-geometry.json node scripts/slicer-study/run.mjs --verify
 RESULT=/tmp/slicer-ui.json node scripts/slicer-study/run.mjs --smoke --canvas --verify
+RESULT=/tmp/slicer-timers.json STUDY_OPTIONS='{"names":["8192"],"frames":4,"blocks":1,"warm":1,"profile":2}' node scripts/slicer-study/run.mjs --require-timestamps
 RESULT=/tmp/gpu-normal.json node scripts/slicer-study/run.mjs
 RESULT=/tmp/gpu-reverse.json node scripts/slicer-study/run.mjs --reverse
 ```
 
 Omit `--canvas` to test modes using the same offscreen target on adapters that struggle with canvas presentation. The timing runner compares completed offscreen frames from identical slice sweeps, with readback confined to the untimed verification and optional timestamp sampling. Measure on separate integrated and discrete physical GPUs before proposing a public library mode or a default change.
+
+## Check profiling after a renderer upgrade
+
+Run the timer check above on a device with `timestamp-query`. Geometry verification skips the timing path. The check requires separate GPU render samples for every mode and compute samples for fixed and indirect slicing. The r188 study uses `GPUTimer` on extra frames, closes each interval before the next pass and submits the render before awaiting either result.
+
+The interactive comparison uses queue-complete wall times. If optional timer results are missing, that block keeps its wall samples and exports empty timing arrays. A measured zero is valid at coarse timer resolution. Geometry, command and device validation errors still fail the run.
 
 ## Decide per workload
 

@@ -54,6 +54,7 @@ function paint() {
   }
   if (!cpuOnly) renderer.setRenderTarget(offscreen ? env.target : null);
   item.update(undefined, mode === 'cpu' ? undefined : renderer);
+  if (mode === 'cpu') item.object.visible = item.triangleCount > 0;
   renderer.render(scene, cam);
 }
 window.sliceStudy = {
@@ -149,7 +150,13 @@ if (!audit) {
       const boundary = cases.find(c => c.name === 'Float32 boundary');
       $('result').textContent = `Verified ${cases.length} cuts and ${projections.length} projection images. ` +
         `At the deliberate rounding boundary, CPU emitted ${boundary.fixedVsCPU.trianglesA} triangles and GPU emitted ${boundary.fixedVsCPU.trianglesB} at the same tolerance.`;
-      if (result.measurement) renderSummary(result.measurement.summary);
+      if (result.measurement) {
+        const { runs, projectionRuns, summary, method } = result.measurement;
+        renderSummary(summary);
+        if (method.profile && [...runs, ...projectionRuns].some(r => r.render.length !== method.profile)) {
+          $('result').textContent += ' Some GPU pass timings were unavailable. The comparison uses completed frame times.';
+        }
+      }
       if (window.studyURL) URL.revokeObjectURL(window.studyURL);
       const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
       window.studyURL = URL.createObjectURL(blob);
